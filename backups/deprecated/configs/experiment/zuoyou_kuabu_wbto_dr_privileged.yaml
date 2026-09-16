@@ -1,0 +1,25 @@
+# @package _global_
+# Left/right cross-step WBTO task trained from scratch with grouped DR.
+# DR starts at zero and is advanced by the capability curriculum; the Actor
+# remains deployable while the Critic receives current, non-historical DR state.
+defaults:
+  - bst_cross_leg_wbto_dr_privileged
+  - override /algorithm: ppo
+  - _self_
+
+name: zuoyou_kuabu_wbto_dr_privileged
+
+motion:
+  bundle: assets/motions/zuoyou_kuabu_wbto
+
+train:
+  resume_mode: none
+  checkpoint: null
+  finetune_reset_critic: false
+  iteration_mode: total
+  iterations: 10000
+  num_envs: 10240
+
+randomization:
+  capability:
+    name: zuoyou_kuabu_wbto_grouped

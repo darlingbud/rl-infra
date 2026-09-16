@@ -1,0 +1,45 @@
+# @package _global_
+defaults:
+  - zuoyou_kuabu_feet_only
+  - /capability: mimic_curriculum
+  - override /observation: position_preview_feet_dr
+  - override /reward: mimic_reward
+  - override /task: mimic_termination
+  - _self_
+name: kaihe0915_feet_only
+robot:
+  stiffness: 50.0
+  damping: 4.0
+# Clear the inherited feet-only world root-position/orientation failures.
+task:
+  base_position_error_m: null
+  base_orientation_error_rad: null
+motion:
+  bundle: assets/motions/kaihe0915
+randomization:
+  encoder_group: c4
+  external_force_group: c3
+  actuator:
+    # Disable command delay at every curriculum level.
+    delay_seconds: [0.0, 0.0]
+  observation_noise:
+    motion_anchor_orientation: 0.0
+    projected_gravity: 0.0
+    base_ang_vel: 0.025
+    joint_pos_rel: 0.005
+    joint_vel_rel: 0.1
+  push_velocity:
+    x: [-0.1, 0.1]
+    y: [-0.1, 0.1]
+  foot_force:
+    enabled: true
+    magnitude_n: [0.0, 20.0]
+    duration_s: 0.1
+    interval_s: [5.0, 10.0]
+  # Material coefficients at full C1 strength; ground remains 0.8 with multiply.
+  # Dynamic friction is capped at the sampled static coefficient by the backend.
+  dynamics:
+    static_friction: [0.1, 2.0]
+    dynamic_friction: [0.1, 2.0]
+  capability:
+    name: kaihe0915_feet_only

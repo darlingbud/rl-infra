@@ -1,0 +1,11 @@
+# 日志输出彼此独立，不影响检查点、奖励、RSI 或课程统计。
+tensorboard:
+  enabled: true
+jsonl:
+  enabled: true
+console:
+  enabled: true
+# 所有输出关闭时，纯诊断指标应在计算入口跳过，不能只丢弃已算好的结果。
+# PPO 同样跳过 explained variance、日志 KL/clip fraction、裁剪后梯度范数及日志标量回传。
+# 自适应学习率 KL、观测归一化、损失、梯度裁剪、NaN/Inf 检查属于训练必需计算，保留。
+# 仍被课程或采集/可视化消费的数据按其实际需求计算，不归为纯日志开销。

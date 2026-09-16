@@ -1,0 +1,11 @@
+# Initial generic objective; tune using the new experiment, not legacy results.
+kind: joint_tracking
+scale_by_dt: false
+terms:
+  joint_tracking:
+    weight: 1.0
+    parameters:
+      std: 0.3
+  action_rate:
+    weight: -0.01
+    parameters: {}

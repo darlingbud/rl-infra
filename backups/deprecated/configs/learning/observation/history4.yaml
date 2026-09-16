@@ -1,0 +1,7 @@
+# Archived old observation contract; not selectable by the current experiment.
+actor_terms: [reference_joint_pos, reference_joint_vel, base_ang_vel, projected_gravity, joint_pos, joint_vel, last_action]
+critic_terms: [reference_joint_pos, reference_joint_vel, base_ang_vel, base_lin_vel, projected_gravity, joint_pos, joint_vel, last_action]
+history_length: 4
+history_order: oldest_first
+reset_fill: repeat_first
+normalization: running

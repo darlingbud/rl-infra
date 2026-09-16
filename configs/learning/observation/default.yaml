@@ -1,0 +1,100 @@
+# ZEST Table S3 观测设计：本体 + 参考输入 Actor，Critic 另加特权信息。
+# 当前训练观测契约；噪声由 DR 控制，辅助 wrench 仍未实现。
+# 不逐项缩放/裁剪；normalization=running 是网络侧经验归一化，不是逐项手工缩放。
+# Go2: nj=na=12，nkb=4（四足）；Actor=64，Critic 基础观测=115 维。
+# DR 新增 n_link + 3*n_collision_shape + 46 维，需加载实际模型后确定总维度。
+# 辅助 wrench 的 7 维暂不启用；实现并取消注释后才额外增加。
+# term 名称及顺序是后续实现契约，禁止用旧名称的不同物理量静默替代。
+actor_terms:
+  # 本体观测：3 + 3 + nj + nj + na。
+  - torso_ang_vel_b
+  - torso_gravity_b
+  - joint_pos
+  - joint_vel
+  - last_action
+  # 参考观测：1 + 3 + 3 + 3 + nj。
+  - reference_base_height
+  - reference_base_lin_vel_b
+  - reference_base_ang_vel_b
+  - reference_gravity_b
+  - reference_joint_pos
+
+critic_terms:
+  # Actor 同类输入的无噪声真值；噪声仅加到 Actor 的本体观测。
+  - torso_ang_vel_b
+  - torso_gravity_b
+  - joint_pos
+  - joint_vel
+  - last_action
+  - reference_base_height
+  - reference_base_lin_vel_b
+  - reference_base_ang_vel_b
+  - reference_gravity_b
+  - reference_joint_pos
+  # 当前特权信息：3 + 1 + 3 + 3*nkb + 3*nkb + 3*nkb + 7 + 1。
+  - base_lin_vel
+  - base_height
+  - base_contact_force_b
+  - keybody_contact_forces_b
+  - keybody_positions_b
+  - keybody_linear_velocities_b
+  # TODO：辅助 wrench 待实现，暂不占用输入维度，也不填零占位。
+  # - assistive_force          # 3 维
+  # - assistive_torque         # 3 维
+  # - assistive_wrench_scale   # 1 维
+  - tracking_rewards
+  - task_phase
+  # DR 特权观测：仅取每个环境当前实际生效值，不取配置上下限或其他环境均值。
+  # 以下 DR 特权项读取当前参数；链接数/碰撞形状数由 PhysX 实际拓扑确定。
+  - dr_link_masses               # n_link：每个物理连杆实际质量，kg
+  - dr_shape_materials           # 3*n_collision_shape：逐碰撞形状静/动摩擦、恢复系数
+  - dr_base_com_offset_b         # 3：基座质心相对标称值的局部偏移，m；当前 y/z=0
+  - dr_joint_stiffness           # nj：实际 Kp（不是随机倍率）
+  - dr_joint_damping             # nj：实际 Kd（不是随机倍率）
+  - dr_applied_base_delta_v_xy_w # 2：当前步实际施加的基座世界系水平速度增量，m/s
+  - dr_applied_foot_forces_w     # 3*nkb：当前步实际施加的足端外力，世界系，N
+  - dr_observation_noise_std     # 4：当前课程强度下实际标准差，不是本步随机噪声样本
+  - dr_curriculum_strength      # 1：当前统一 DR 强度，0～1
+
+# 不堆叠历史、不输入未来多帧；参考输入采用下一控制步对应的参考状态。
+# reference_time_offset_steps 相对当前控制时刻；不可用当前参考帧冒充下一步。
+reference_time_offset_steps: 1
+future_reference_steps: 0
+future_reference_offsets: []
+future_reference_boundary: clamp
+actor_history_terms: []
+critic_history_terms: []
+history_length: 1
+history_offsets: [0]
+history_order: oldest_first
+history_layout: term_major
+reset_fill: repeat_first
+normalization: running
+# q 是实际关节位置，不减去站姿偏置。
+
+# 观测噪声统一由 learning/dr/randomization/default.yaml 的 observation_noise 管理。
+# 此处不重复配置；输入项和维度不随 DR 等级改变。
+
+# 坐标系/实现约定：
+# - Go2 torso 使用机器人配置声明的基座连杆；不默认使用惯性 COM 坐标原点。
+# - torso_gravity_b/reference_gravity_b 为各自坐标系中的单位重力方向，不乘 9.81。
+# - height 为世界系竖直高度（去除并行环境原点的高度偏移），不是相对参考误差。
+# - 参考线/角速度、参考重力分别用参考基座旋转变换，不能用实际基座旋转。
+# - keybody position = R_B^T*(p_keybody-p_B)，去除完整 roll/pitch/yaw。
+# - keybody linear velocity = R_B^T*v_keybody_world，是绝对速度的基座表达；
+#   不能减去基座速度，不能用仅由关节 q/dq 计算的相对足端 FK 速度替代。
+# - 接触力在本配置约定为完整基座坐标系表达；四足顺序与 robot.keybody_names 一致。
+# - tracking_rewards 固定为原始 ZEST 七项 [0,1] 核输出，顺序同奖励表，
+#   不乘 weight/dt，不包含新增足滑/接触力、正则化或存活奖励。
+# - task_phase 为当前参考运动的归一化进度 [0,1]；参考预览仍只取下一步。
+# - assistive_force/torque/scale 是辅助 wrench 的实际值，不是 DR 外力或 PD 力矩；
+#   本项目尚未实现该机制，三项已注释，不纳入当前 Critic 输入。
+#   辅助 wrench 坐标系需在机制实现时与观测接口共同明确，当前不推定。
+# - DR 质量/材料应读实际写入物理引擎后的值，不以旧版全身均值/总质量代替。
+#   形状材料按 [static_friction, dynamic_friction, restitution] 排列。
+#   连杆/碰撞形状顺序须记录到观测接口清单；Kp/Kd 按策略关节顺序排列。
+# - dr_observation_noise_std 顺序：torso_ang_vel_b、torso_gravity_b、joint_pos、joint_vel。
+# - 基座冲击增量应记录事件前后实际速度差；非施加步为零，不把上一次冲击永久保留。
+# - 足端外力与接触反力、辅助 wrench 是不同物理量；无外力时对应向量为零。
+# - DR 关闭时，质量/材料/Kp/Kd 仍填标称实际值；偏移、外扰、噪声标准差和强度填零。
+# - DR 特权输入不加观测噪声、不进 Actor，不恢复已删除的延迟/电机强度/编码器偏置项。

@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0",
+  "id": "go2-keyframe-studio-mjcf",
+  "version": "b56123ea2bf0",
+  "format": "mjcf",
+  "entrypoint": "model/scene.xml",
+  "files": {
+    "model/CHANGELOG.md": "202433fe3b98beb29fa07b8b7257defcfc8fcb9e1c0d69d8ff92be68c54fcbfd",
+    "model/LICENSE": "7e2dfda59b98e38d123f539b59ecb637ffd8908d19e09f7765884a309f010d40",
+    "model/README.md": "b1384664f8bd60ef4333e340aa06c6f2b1175a5329e3ea9345da3dde20362069",
+    "model/assets/base_0.obj": "8cdc53719002a5ee737d867904e534a6d6fa930b616bdcc1b3131e577d4e46c0",
+    "model/assets/base_1.obj": "39d2f4724ff64dd5a0640c308fd98902a2946660a8d033ec8dbf368fd5af0dd6",
+    "model/assets/base_2.obj": "29cae463f95d678e4ede863c36c9b19b0d356b8340412add10670d70bdcc3095",
+    "model/assets/base_3.obj": "f51ba43bf300e68957a0c1aa83eaf3e4926f4ac7e64a0d6c33ae5d21fcbcf5f6",
+    "model/assets/base_4.obj": "49ddec0129546e5dd2075d5beacf7f207baa2860aeff7626818e64d2efbf3821",
+    "model/assets/calf_0.obj": "4a818cd563c5b7e2a271504442d05fd777d38cbaa028d4a10ad29c9f87bb355e",
+    "model/assets/calf_1.obj": "51950c3a153ae3208592df86ea11c9d6756f8f645ebca5caf6910c61aeb03817",
+    "model/assets/calf_mirror_0.obj": "6dc0406207a1c08a5953fd5962aca1a270fd06593d30d100205e05c1b32d4af2",
+    "model/assets/calf_mirror_1.obj": "f84f5af90b914633165beb3a5493ee499169144c5797dcf04c6eb5842f74b31a",
+    "model/assets/foot.obj": "df9e78a7c0110d02557439010f2a5f11f0ec4fd907b32704145dbd6aa7affc0b",
+    "model/assets/hip_0.obj": "cc29932ab4d251ce3f72389ec4c1f757e44eee138b87e772b648c2bc76b506cd",
+    "model/assets/hip_1.obj": "3fd5bd9b2ef6abe622c0739d3c67eaa1679b19b47132951972c4892a779ea7cf",
+    "model/assets/thigh_0.obj": "bb3edfe6a7b04f4f4dff1ce7b05d426ddce941e276cc6372fb542055893c71ec",
+    "model/assets/thigh_1.obj": "3a631822f9f7d2114b1b79dcdff5abf95103630abb7d91d1f3b8b18117132ed2",
+    "model/assets/thigh_mirror_0.obj": "07abaedce761f1dd48647384ac14ba1959276bc78d5a2a62051e8f1c6093933b",
+    "model/assets/thigh_mirror_1.obj": "db984a3e983eabbc9b38183427cca9ab0bb3bdb049f9eab030e06edda36579d6",
+    "model/go2.png": "838924da23e5034f7210a14e3540194750ab1469110c6d3832909dc55968a5e9",
+    "model/go2.xml": "1945fe9e3c0a6216755efed8184608ead5ca3f5a9ad3ff757d5f26b1fe982b08",
+    "model/go2_mjx.png": "6f2cdfa110b0826122b296bc7db4fd5212f688b177ea70d65a9331bee11ca469",
+    "model/go2_mjx.xml": "b5e0e5aba72fd36c12b12fa6abdf99712867a15b2644f55aba65d9c8be2601e0",
+    "model/scene.xml": "b56123ea2bf09070bf4054f0be9aa418e49041ddddce44dbbf7ab35e8b732641",
+    "model/scene_mjx.xml": "e6754ed3a6e7fbf031edfdffbcc70583a3c46f10d2510f0ac9314789573acf21"
+  },
+  "robot_interface_id": "go2-12dof-v1",
+  "base_body_name": "base",
+  "joint_names": [
+    "FL_hip_joint",
+    "FL_thigh_joint",
+    "FL_calf_joint",
+    "FR_hip_joint",
+    "FR_thigh_joint",
+    "FR_calf_joint",
+    "RL_hip_joint",
+    "RL_thigh_joint",
+    "RL_calf_joint",
+    "RR_hip_joint",
+    "RR_thigh_joint",
+    "RR_calf_joint"
+  ],
+  "contacts": [
+    {
+      "name": "FL_foot",
+      "body_name": "FL_calf",
+      "local_position_m": [
+        -0.002,
+        0.0,
+        -0.213
+      ]
+    },
+    {
+      "name": "FR_foot",
+      "body_name": "FR_calf",
+      "local_position_m": [
+        -0.002,
+        0.0,
+        -0.213
+      ]
+    },
+    {
+      "name": "RL_foot",
+      "body_name": "RL_calf",
+      "local_position_m": [
+        -0.002,
+        0.0,
+        -0.213
+      ]
+    },
+    {
+      "name": "RR_foot",
+      "body_name": "RR_calf",
+      "local_position_m": [
+        -0.002,
+        0.0,
+        -0.213
+      ]
+    }
+  ]
+}

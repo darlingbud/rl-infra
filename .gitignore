@@ -1,0 +1,25 @@
+# Keep directory documentation, not machine-local training/deployment artifacts.
+!/runs/
+/runs/*
+!/runs/README.md
+/imports/*
+!/imports/README.md
+/releases/*
+!/releases/README.md
+/outputs/*
+!/outputs/README.md
+/backups/training_logs/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+# Vendored RSL environment adapters are source code.
+!/third_party/rsl_rl/rsl_rl/env/

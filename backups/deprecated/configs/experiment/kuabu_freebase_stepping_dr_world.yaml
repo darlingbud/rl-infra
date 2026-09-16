@@ -1,0 +1,14 @@
+# @package _global_
+# Fine-tune with world-trajectory foot rewards; reset curriculum gate history.
+defaults:
+  - kuabu_freebase_stepping_dr_grouped5
+  - _self_
+name: kuabu_freebase_stepping_dr_world
+randomization:
+  levels: {c1: 0.2, c2: 0.2, c3: 0.2, c4: 0.05}
+  reset:
+    enabled: true
+    mode: foot_disk
+    foot_radius_m: 0.05
+    joint_position_rad: 0.0
+    check_self_collision: false

@@ -1,0 +1,67 @@
+# Go2 adaptation of TWIST's public G1 mimic reward.  The four feet replace
+# G1's nine key bodies; arm- and ankle-only regularizers are omitted.
+kind: twist_mimic
+scale_by_dt: true
+zest: null
+twist_mimic:
+  keybody_names: [FL_foot, FR_foot, RL_foot, RR_foot]
+  joint_weights:
+    FL_hip_joint: 1.0
+    FL_thigh_joint: 0.8
+    FL_calf_joint: 0.8
+    FR_hip_joint: 1.0
+    FR_thigh_joint: 0.8
+    FR_calf_joint: 0.8
+    RL_hip_joint: 1.0
+    RL_thigh_joint: 0.8
+    RL_calf_joint: 0.8
+    RR_hip_joint: 1.0
+    RR_thigh_joint: 0.8
+    RR_calf_joint: 0.8
+terms:
+  keybody_tracking:
+    weight: 2.0
+    parameters: {scale: 10.0}
+  joint_position_tracking:
+    weight: 0.6
+    parameters: {scale: 0.15}
+  joint_velocity_tracking:
+    weight: 0.2
+    parameters: {scale: 0.01}
+  root_pose_tracking:
+    weight: 0.6
+    parameters: {scale: 5.0, orientation_scale: 0.1}
+  root_velocity_tracking:
+    weight: 1.0
+    parameters: {scale: 1.0, angular_scale: 0.5}
+  feet_slip:
+    weight: -0.1
+    parameters: {contact_force_threshold_n: 5.0}
+  feet_contact_force:
+    weight: -0.0005
+    parameters: {max_force_n: 100.0}
+  feet_stumble:
+    weight: -1.25
+    parameters: {horizontal_vertical_ratio: 4.0}
+  joint_position_limit:
+    weight: -5.0
+    parameters: {soft_limit_factor: 0.95}
+  joint_torque_limit:
+    weight: -1.0
+    # Penalty starts at 0.90 * 0.95 = 85.5% of the asset effort limit.
+    parameters: {safety_factor: 0.9, soft_limit_factor: 0.95}
+  joint_velocity:
+    weight: -0.0001
+    parameters: {}
+  joint_acceleration:
+    weight: -0.00000005
+    parameters: {}
+  action_rate:
+    weight: -0.01
+    parameters: {}
+  feet_air_time:
+    weight: 5.0
+    parameters: {target_s: 0.5, moving_speed_m_s: 0.05, contact_force_threshold_n: 5.0}
+  root_angular_velocity_xy:
+    weight: -0.01
+    parameters: {}

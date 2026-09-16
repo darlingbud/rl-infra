@@ -1,0 +1,11 @@
+# @package _global_
+# Same training setup as server 09; only motion and run identity differ.
+defaults:
+  - kaihetiao0915_mimic_dr
+  - _self_
+name: bst_cross_leg_wbto_mimic_dr
+motion:
+  bundle: assets/motions/bst_cross_leg_wbto
+randomization:
+  capability:
+    name: bst_cross_leg_wbto_mimic_dr

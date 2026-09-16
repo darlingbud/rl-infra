@@ -1,0 +1,25 @@
+# 当前 Go2 mimic 的完整任务/终止配置，不依赖旧任务文件。
+# 文件名表示方案，name 是后端任务标识。
+name: joint_tracking
+# 最大 episode 时长（秒）；时限或参考末帧属于正常结束。
+episode_length_s: 10.0
+terminate_at_motion_end: false
+
+# 基座当前接触力超过 1 N 即失败，不取接触历史峰值。
+base_contact_force_n: 1.0
+# 相对参考高度偏差上限（米）。不限制完整世界位置误差。
+base_height_error_m: 0.15
+# 绝对 roll/pitch 上限（弧度）。
+base_roll_pitch_rad: 1.0
+# 基座世界线速度范数上限（m/s）。
+base_speed_m_s: 5.0
+
+foot_names: [FL_foot, FR_foot, RL_foot, RR_foot]
+# 任一足三维位置误差超过 15 cm 即失败；不单独限制足端高度。
+foot_position_error_m: 0.15
+# 统一实现约定：实际/参考足端分别减去各自基座位置，再乘各自基座旋转的转置。
+# 必须去除完整 roll/pitch/yaw；禁止仅去 yaw，也禁止把参考足端转换到实际基座。
+# 终止取 max_foot ||e_F||；课程统计其 <=5cm 的环境步比例，不使用 RMS 门槛。
+# 终止与日志/课程均使用完整基座局部坐标，与足端位置奖励保持一致。
+foot_error_frame: base
+foot_metric_frame: base

@@ -1,0 +1,3 @@
+backend: unitree
+mode: readonly
+control_dt: 0.02

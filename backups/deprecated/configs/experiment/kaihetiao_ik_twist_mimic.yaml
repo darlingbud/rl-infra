@@ -1,0 +1,8 @@
+# @package _global_
+# Kaihetiao IK reference trained with the Go2 TWIST-style mimic objective.
+defaults:
+  - kaihetiao_ik
+  - override /reward: twist_mimic_go2
+  - override /task: twist_mimic_tracking
+  - _self_
+name: kaihetiao_ik_twist_mimic

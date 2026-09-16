@@ -1,0 +1,13 @@
+# 通用参考轨迹配置，不绑定具体动作；由 experiment 覆盖 bundle。
+# RSI 采样配置独立放在 configs/learning/rsi/。
+
+# 轨迹资产目录，例如 assets/motions/kaihe0915；必须由实验显式指定。
+bundle: null
+# 要求轨迹具备训练所需的数据字段。
+required_profile: training
+# repeat：重复循环；manifest：使用轨迹清单的循环设置。
+# 是否在轨迹末帧终止 episode，由 task 另行决定。
+loop_mode: repeat
+# 循环间静止段时长，单位秒；0 表示不增加静止段。
+loop_stationary_s: 0.0
+# 训练参考轨迹固定 50 Hz（每帧 0.02 s）；启动前校验，不在训练时自动重采样。

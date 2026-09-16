@@ -1,0 +1,8 @@
+# Generic reference tracking; no stepping-specific contact or phase rewards.
+name: joint_tracking
+episode_length_s: 10.0
+base_contact_force_n: 1.0
+base_height_error_m: 0.25
+base_gravity_z_error: 0.8
+foot_position_error_m: 0.15
+foot_names: [FL_foot, FR_foot, RL_foot, RR_foot]

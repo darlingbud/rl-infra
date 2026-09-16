@@ -1,0 +1,5 @@
+# Shared source model. MJCF training backend support is not implemented yet.
+defaults:
+  - go2
+  - _self_
+asset_manifest: assets/robots/go2/mujoco/asset_manifest.json

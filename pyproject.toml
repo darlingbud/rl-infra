@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sim2real"
+version = "0.1.0"
+description = "Independent Sim2Real motion and policy tooling"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24,<3"]
+
+[project.optional-dependencies]
+mujoco = ["mujoco>=3.11,<4"]
+config = ["hydra-core>=1.3,<1.4", "omegaconf>=2.3,<2.4"]
+train = ["hydra-core>=1.3,<1.4", "omegaconf>=2.3,<2.4", "torch>=2.6", "tensordict>=0.7", "tensorboard", "GitPython"]
+
+[project.scripts]
+sim2real-motion = "sim2real.cli.motion:main"
+sim2real-play-motion = "sim2real.cli.play_motion:main"
+sim2real-config = "sim2real.cli.config:main"
+sim2real-train = "sim2real.cli.train:main"
+sim2real-export = "sim2real.cli.export:main"
+sim2real-play = "sim2real.cli.play:main"
+sim2real-prepare-motion = "sim2real.cli.prepare_motion:main"
+sim2real-prepare-source-bundle = "sim2real.motions.prepare:main"
+sim2real-revise-motion-velocities = "sim2real.motions.revise_velocities:main"
+sim2real-reward-visualize = "sim2real.cli.reward_visualize:main"
+sim2real-asset = "sim2real.cli.asset:main"
+sim2real-import-human2go2 = "sim2real.motions.import_human2go2:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["sim2real*"]

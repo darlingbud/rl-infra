@@ -1,0 +1,13 @@
+name: ppo
+learning_rate: 0.001
+gamma: 0.99
+lam: 0.95
+clip_param: 0.2
+entropy_coef: 0.001
+num_learning_epochs: 5
+num_mini_batches: 4
+max_grad_norm: 1.0
+value_loss_coef: 0.5
+use_clipped_value_loss: true
+schedule: adaptive
+desired_kl: 0.01

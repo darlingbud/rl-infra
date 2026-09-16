@@ -1,0 +1,45 @@
+# @package randomization.capability
+# 统一 DR 课程：所有启用的随机化共享一个难度，不再区分 C1/C2/C3/C4。
+# 已接入统一调度器：每次 PPO 更新后判定，不运行额外评估 episode。
+name: unified_dr
+enabled: true
+initial_level: 0
+num_levels: 20
+step_size: 0.05
+# 0 级是无扰动起点；1～20 级对应 5%～100%，共 20 次升级。
+# 只有当前等级通过门槛才升一级，不按训练迭代数自动增加。
+# 所有启用项同步使用 strength = level * step_size。
+# 质量、PD 倍率从 1 向配置范围插值；质心/外力/速度从 0 增大。
+# 摩擦/恢复系数从仿真标称值向配置范围插值。
+# 观测高斯噪声的标准差从 0 按统一强度增加，满级取 DR 配置的 std。
+# 外扰间隔和持续时间不随等级缩短；0 级不施加外扰。
+
+passing:
+  # 保留成功率门槛；下方两个误差门槛必须同时满足。
+  success_rate_min: 0.95
+  # 足端使用完整基座局部坐标的位置误差，不能沿用历史 heading 口径。
+  # e_F = R_B^T*(p_F-p_B) - R_B_ref^T*(p_F_ref-p_B_ref)。
+  # 与终止共享误差定义：足端取 max_foot ||e_F||，高度取 abs(z_base-z_base_ref)。
+  # 每个环境每个控制步各产生一个足端最大误差、一个基座高度绝对误差。
+  # 窗口内分别统计 error <= threshold 的样本数 / 总样本数，均须 >= 95%。
+  # 包含失败终止步（重置前）；非有限误差计作未达标，不得静默丢弃。
+  # 聚合原始计数，不对各迭代比例简单平均；无样本/窗口未满时不得升级。
+  # 两项分别达标，不要求同一批 95% 的样本同时满足两项。
+  # 无需排序、计算精确 P95 或保存逐步误差，只累计 GPU 达标计数和总数。
+  # 字段由统一调度器读取；历史分组调度器不再使用。
+  reduction: within_threshold_fraction
+  error_gates:
+    foot_position_max_m:
+      threshold: 0.05
+      fraction_min: 0.95
+    base_height_error_m:
+      threshold: 0.05
+      fraction_min: 0.95
+  window_iterations: 20
+
+scheduler:
+  strategy: unified
+  # 升级后清空通过统计，用新等级下的新数据重新判定，避免连续空升。
+  reset_window_on_upgrade: true
+  # 达到 20 级后保持 100%；不自动降级。
+  allow_demotion: false

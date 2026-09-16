@@ -1,0 +1,16 @@
+# @package _global_
+defaults:
+  - kaihetiao_wbto_dr_grouped
+  - override /observation: stepping_mimic_dr_privileged
+  - _self_
+name: bst_cross_leg_wbto_dr_privileged
+action:
+  # Match the server's frozen BST phase-1 contract (older schema default).
+  clip_target_to_limits: true
+motion:
+  bundle: assets/motions/bst_cross_leg_wbto
+train:
+  finetune_reset_critic: true
+randomization:
+  capability:
+    name: bst_cross_leg_wbto_grouped

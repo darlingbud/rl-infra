@@ -1,0 +1,198 @@
+{
+  "schema_version": "1.0",
+  "id": "go2-training-urdf",
+  "version": "baseline-20260907",
+  "robot_interface_id": "go2-12dof-v1",
+  "format": "urdf",
+  "entrypoint": "urdf/go2_description.urdf",
+  "package_name": "go2_description",
+  "base_body_name": "base",
+  "body_names": [
+    "base",
+    "Head_upper",
+    "Head_lower",
+    "FL_hip",
+    "FL_hip_rotor",
+    "FL_thigh",
+    "FL_thigh_rotor",
+    "FL_calf",
+    "FL_calflower",
+    "FL_calflower1",
+    "FL_calf_rotor",
+    "FL_foot",
+    "FR_hip",
+    "FR_hip_rotor",
+    "FR_thigh",
+    "FR_thigh_rotor",
+    "FR_calf",
+    "FR_calflower",
+    "FR_calflower1",
+    "FR_calf_rotor",
+    "FR_foot",
+    "RL_hip",
+    "RL_hip_rotor",
+    "RL_thigh",
+    "RL_thigh_rotor",
+    "RL_calf",
+    "RL_calflower",
+    "RL_calflower1",
+    "RL_calf_rotor",
+    "RL_foot",
+    "RR_hip",
+    "RR_hip_rotor",
+    "RR_thigh",
+    "RR_thigh_rotor",
+    "RR_calf",
+    "RR_calflower",
+    "RR_calflower1",
+    "RR_calf_rotor",
+    "RR_foot",
+    "imu",
+    "radar",
+    "front_camera"
+  ],
+  "joints": {
+    "FL_hip_joint": {
+      "lower": -1.0472,
+      "upper": 1.0472,
+      "velocity": 30.1,
+      "effort": 23.7
+    },
+    "FL_thigh_joint": {
+      "lower": -1.5708,
+      "upper": 3.4907,
+      "velocity": 30.1,
+      "effort": 23.7
+    },
+    "FL_calf_joint": {
+      "lower": -2.7227,
+      "upper": -0.83776,
+      "velocity": 15.7,
+      "effort": 45.43
+    },
+    "FR_hip_joint": {
+      "lower": -1.0472,
+      "upper": 1.0472,
+      "velocity": 30.1,
+      "effort": 23.7
+    },
+    "FR_thigh_joint": {
+      "lower": -1.5708,
+      "upper": 3.4907,
+      "velocity": 30.1,
+      "effort": 23.7
+    },
+    "FR_calf_joint": {
+      "lower": -2.7227,
+      "upper": -0.83776,
+      "velocity": 15.7,
+      "effort": 45.43
+    },
+    "RL_hip_joint": {
+      "lower": -1.0472,
+      "upper": 1.0472,
+      "velocity": 30.1,
+      "effort": 23.7
+    },
+    "RL_thigh_joint": {
+      "lower": -0.5236,
+      "upper": 4.5379,
+      "velocity": 30.1,
+      "effort": 23.7
+    },
+    "RL_calf_joint": {
+      "lower": -2.7227,
+      "upper": -0.83776,
+      "velocity": 15.7,
+      "effort": 45.43
+    },
+    "RR_hip_joint": {
+      "lower": -1.0472,
+      "upper": 1.0472,
+      "velocity": 30.1,
+      "effort": 23.7
+    },
+    "RR_thigh_joint": {
+      "lower": -0.5236,
+      "upper": 4.5379,
+      "velocity": 30.1,
+      "effort": 23.7
+    },
+    "RR_calf_joint": {
+      "lower": -2.7227,
+      "upper": -0.83776,
+      "velocity": 15.7,
+      "effort": 45.43
+    }
+  },
+  "joint_sdk_names": [
+    "FR_hip_joint",
+    "FR_thigh_joint",
+    "FR_calf_joint",
+    "FL_hip_joint",
+    "FL_thigh_joint",
+    "FL_calf_joint",
+    "RR_hip_joint",
+    "RR_thigh_joint",
+    "RR_calf_joint",
+    "RL_hip_joint",
+    "RL_thigh_joint",
+    "RL_calf_joint"
+  ],
+  "contacts": [
+    {
+      "name": "FL_foot",
+      "body_name": "FL_foot",
+      "local_position_m": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "FR_foot",
+      "body_name": "FR_foot",
+      "local_position_m": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "RL_foot",
+      "body_name": "RL_foot",
+      "local_position_m": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "RR_foot",
+      "body_name": "RR_foot",
+      "local_position_m": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "contact_point_semantics": "Foot frame origin used for reference tracking, not collision surface.",
+  "files": {
+    "urdf/go2_description.urdf": "7d19fe48e2e689ee1a032ab99f2a4a8b671d87e73de48d3e65811682a5b48b9e",
+    "dae/base.dae": "e52bebbb5c7ff1f6aedee620c9b5b349f6e965360ecc63a9bb743eeff2d0be64",
+    "dae/calf.dae": "29872fa1a435b92bc2b395fdfa7f0aee26101db3c494681896bd4ef24ee7883c",
+    "dae/calf_mirror.dae": "79c66be7ed06760bd5001c067a1fb0ac517f639d8b1a5f89be471903b3f359e1",
+    "dae/foot.dae": "ffbd95fd641866ce9bd277aa249b92dafc9148d70131fa2c52709a35ce5b710b",
+    "dae/hip.dae": "8735e10617afe252cef0844c1d139d15bc6d4c653660d742fea9fe05c2704d8f",
+    "dae/thigh.dae": "a622381ae308897ff143b8bbf02f075457c342b22984205040424a5a983246fa",
+    "dae/thigh_mirror.dae": "c7bae0b0565c2aa4b7cc15a538d795e9153e0f10c821cc18429e92693172bdc6",
+    "LICENSE": "84aac59fd3246e3ddc49d1387644e8fcf43b0def4f0b9fe687f372e90446df2d"
+  },
+  "provenance": {
+    "source_package": "/home/donquiheto/work/go2_rl_lab/unitree_rl_lab/unitree_ros/robots/go2_description",
+    "source_commit": "9d22e9dfcf5c75d68aed4697bc09410f1c1772b0",
+    "note": "Snapshot of working-tree bytes; hashes include any uncommitted changes."
+  },
+  "runtime_configuration": "URDF limits only; simulator actuators, PD and USD conversion settings are not migrated."
+}

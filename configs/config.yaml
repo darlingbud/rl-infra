@@ -1,0 +1,4 @@
+defaults:
+  - experiment: default
+  - /validation/collection: disabled
+  - _self_

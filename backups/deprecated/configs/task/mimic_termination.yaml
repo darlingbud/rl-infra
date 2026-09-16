@@ -1,0 +1,16 @@
+defaults:
+  - joint_tracking
+  - _self_
+# TWIST-compatible failure checks, adapted to Go2. Reward/metrics use heading;
+# pose failure intentionally uses full base-local coordinates, as in TWIST.
+base_position_error_m: null
+base_orientation_error_rad: null
+base_height_error_m: 0.10
+base_roll_pitch_rad: 1.0
+base_speed_m_s: 5.0
+foot_position_error_m: 0.15
+foot_error_frame: base
+foot_metric_frame: heading
+base_contact_force_n: 1.0
+base_contact_use_history: false
+terminate_at_motion_end: true

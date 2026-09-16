@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - keyframe_kuabu
+  - override /observation: stepping_mimic
+  - _self_
+name: jumping_jack_boss
+motion:
+  bundle: assets/motions/boss_11_3
+  loop_mode: manifest
+# Retain current ZEST/PPO/action settings; do not silently import old Boss shaping.

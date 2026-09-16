@@ -1,0 +1,8 @@
+# @package _global_
+# Same current cross-step stack; only the reference asset and run namespace differ.
+defaults:
+  - keyframe_kuabu
+  - _self_
+name: kuabu_soft_dynamics
+motion:
+  bundle: assets/motions/kuabu_soft_dynamics

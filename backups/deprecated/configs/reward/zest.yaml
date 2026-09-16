@@ -1,0 +1,84 @@
+# ZEST 扩展奖励：7 项跟踪 + 4 项正则化 + 2 项足端接触惩罚 + 1 项存活。
+# 接触惩罚为本项目扩展，不属于原始 ZEST 通用 12 项。
+# tracking 标记供 RSI 识别跟踪项；本次仅整理配置，schema/读取代码待适配。
+# 总奖励 = dt * sum(weight * term)。惩罚函数取非负幅值，故 weight 使用负数。
+kind: zest
+scale_by_dt: true
+zest:
+  kappa: 0.25
+  keybody_names: ${robot.keybody_names}
+  # 关键刚体位置、姿态在各自基座的完整局部坐标系中比较。
+  keybody_frame: base
+  # Explicit PD demand before actuator saturation; applied torque is also supported.
+  torque_source: computed
+terms:
+  # 跟踪项：exp(-kappa * squared_error / effective_sigma^2)。
+  base_position:
+    tracking: true
+    weight: 1.0
+    parameters: {sigma: 0.4}
+  base_orientation:
+    tracking: true
+    # 姿态误差使用 SO(3) 旋转角，不直接相减欧拉角。
+    weight: 1.0
+    parameters: {sigma: 0.5}
+  base_angular_velocity:
+    tracking: true
+    weight: 1.0
+    parameters: {sigma: 1.5}
+  base_linear_velocity:
+    tracking: true
+    weight: 1.0
+    parameters: {sigma: 0.6}
+  joint_position:
+    tracking: true
+    weight: 1.0
+    # Effective sigma = sigma * sqrt(number of joints).
+    parameters: {sigma: 0.3}
+  keybody_position:
+    tracking: true
+    weight: 1.0
+    # Effective sigma = sigma * sqrt(number of keybodies), not sqrt(3*n).
+    parameters: {sigma: 0.2}
+  keybody_orientation:
+    tracking: true
+    weight: 1.0
+    # Effective sigma = 0.4 * sqrt(number of keybodies).
+    parameters: {sigma: 0.4}
+  # 正则化：动作差、关节加速度使用 L2 范数（不平方）。
+  action_smoothness:
+    tracking: false
+    weight: -0.15
+    parameters: {}
+  joint_acceleration:
+    tracking: false
+    weight: -0.00001
+    parameters: {}
+  joint_position_limit:
+    tracking: false
+    weight: -1.0
+    parameters: {}
+  joint_torque_limit:
+    tracking: false
+    weight: -0.1
+    parameters: {}
+  # 足端接触：使用仿真实际接触力判断，不要求参考轨迹提供接触标签。
+  # 以下两项仅定义配置，ZEST 计算和接触传感器接入待实现。
+  feet_slip:
+    tracking: false
+    # 沿用 Go2 mimic：sum_i 1(Fz_i > 2.5N) * sqrt(||v_i,xy_world||_2)。
+    # 只惩罚接触足的水平滑动，不惩罚摆动足速度。
+    weight: -0.05
+    parameters: {contact_force_threshold_n: 2.5}
+  feet_contact_force:
+    tracking: false
+    # 沿用 Go2 mimic：max(sqrt(sum_i Fz_i^2) - 200N, 0)。
+    # 200N 是四足竖直接触力向量的 L2 阈值，不是单足阈值或四足力之和。
+    # 不因超过阈值而终止；仅对超出部分线性扣分。
+    weight: -0.0010689760054702555
+    parameters: {max_force_n: 200.0}
+  survival:
+    tracking: false
+    # 未失败终止的控制步获得常数 1；不参与 RSI 跟踪相似度。
+    weight: 1.0
+    parameters: {}

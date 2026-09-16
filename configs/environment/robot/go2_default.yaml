@@ -1,0 +1,34 @@
+# Go2 完整配置：合并原 go2 -> go2_dual -> go2_mimic 的有效参数。
+# 由统一 experiment/default 组合；源资产与运行时加载后的质量仍需独立核验。
+name: go2
+interface_id: go2-12dof-v1
+# 训练资产别名指向 Isaac Lab 模型；MuJoCo 模型单独声明。
+asset_manifest: ${robot.models.isaaclab.asset_manifest}
+# 名义 PD；实验可覆盖（当前 mimic 实验使用 50/4）。
+stiffness: 50.0
+damping: 4
+actuator_kind: unitree_go2
+soft_joint_limit_factor: 0.9
+joint_friction: 0.01
+# 力矩—转速包络：转速单位 rad/s，力矩单位 N·m。
+torque_speed:
+  x1: 13.5
+  x2: 30.0
+  y1: 20.2
+  y2: 23.4
+# 轨迹跟随的关键刚体及参考运动学一致性校验容差。
+keybody_names: [FL_foot, FR_foot, RL_foot, RR_foot]
+reference_position_tolerance_m: 0.005
+reference_orientation_tolerance_rad: 0.02
+models:
+  mujoco:
+    asset_manifest: assets/robots/go2/mujoco_grounded/asset_manifest.json
+    timestep: ${sim.dt}
+  isaaclab:
+    asset_manifest: assets/robots/go2/isaaclab/asset_manifest.json
+    fix_base: false
+    # Match Unitree's importer: fold fixed auxiliaries; URDF dont_collapse keeps feet.
+    merge_fixed_joints: true
+    self_collisions: true
+    replace_cylinders_with_capsules: true
+    mimic_rigid_properties: true

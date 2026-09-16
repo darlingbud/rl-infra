@@ -1,0 +1,355 @@
+"""Typed configuration contracts. Parameter values live in YAML only."""
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+from omegaconf import MISSING
+
+
+@dataclass
+class Task:
+    foot_error_frame: str = 'base'
+    foot_metric_frame: str = 'base'
+    terminate_at_motion_end: bool = False
+    base_roll_pitch_rad: float = MISSING
+    base_speed_m_s: float = MISSING
+    name: str = MISSING
+    episode_length_s: float = MISSING
+    base_contact_force_n: float = MISSING
+    base_height_error_m: float = MISSING
+    foot_position_error_m: float = MISSING
+    foot_names: List[str] = MISSING
+
+
+@dataclass
+class MujocoModel:
+    asset_manifest: Optional[str] = MISSING
+    timestep: float = MISSING
+
+
+@dataclass
+class IsaacLabModel:
+    replace_cylinders_with_capsules: bool = False
+    mimic_rigid_properties: bool = False
+    asset_manifest: Optional[str] = MISSING
+    fix_base: bool = MISSING
+    merge_fixed_joints: bool = MISSING
+    self_collisions: bool = MISSING
+
+
+@dataclass
+class RobotModels:
+    mujoco: MujocoModel = field(default_factory=MujocoModel)
+    isaaclab: IsaacLabModel = field(default_factory=IsaacLabModel)
+
+
+@dataclass
+class Robot:
+    actuator_kind: str = 'ideal_pd'
+    soft_joint_limit_factor: float = 1.0
+    joint_friction: float = 0.0
+    torque_speed: Dict[str, float] = field(default_factory=dict)
+    name: str = MISSING
+    interface_id: str = MISSING
+    asset_manifest: Optional[str] = MISSING
+    stiffness: float = MISSING
+    damping: float = MISSING
+    keybody_names: List[str] = MISSING
+    models: RobotModels = field(default_factory=RobotModels)
+    reference_position_tolerance_m: float = MISSING
+    reference_orientation_tolerance_rad: float = MISSING
+
+
+@dataclass
+class RSI:
+    start_mode: str = 'adaptive'
+    alpha: float = 0.005
+    base_temperature: float = 1.0
+    uniform_floor_weight: float = 0.15
+
+
+@dataclass
+class Motion:
+    bundle: Optional[str] = MISSING
+    required_profile: str = MISSING
+    loop_mode: str = 'manifest'
+    loop_stationary_s: float = 0.0
+
+
+@dataclass
+class Observation:
+    actor_terms: List[str] = MISSING
+    critic_terms: List[str] = MISSING
+    history_length: int = MISSING
+    history_offsets: List[int] = field(default_factory=lambda: [0])
+    reference_time_offset_steps: int = 1
+    reference_horizon_s: Optional[float] = None
+    future_reference_terms: List[str] = field(default_factory=list)
+    future_reference_steps: int = 0
+    future_reference_offsets: Optional[List[int]] = None
+    future_reference_boundary: str = 'loop'
+    actor_history_terms: Optional[List[str]] = None
+    critic_history_terms: Optional[List[str]] = None
+    history_order: str = MISSING
+    reset_fill: str = MISSING
+    normalization: str = MISSING
+    history_layout: str = 'frame_major'
+
+
+@dataclass
+class Action:
+    kind: str = MISSING
+    scale: float = MISSING
+    squash: str = MISSING
+    clip: Optional[float] = MISSING
+    # Clamp reference-residual targets to the configured soft joint limits.
+    clip_target_to_limits: bool = True
+
+
+@dataclass
+class RewardTerm:
+    weight: float = MISSING
+    tracking: bool = False
+    parameters: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class ZestSettings:
+    kappa: float = MISSING
+    keybody_names: List[str] = MISSING
+    torque_source: str = MISSING
+    keybody_frame: str = 'base'
+
+
+@dataclass
+class Reward:
+    kind: str = MISSING
+    scale_by_dt: bool = MISSING
+    terms: Dict[str, RewardTerm] = MISSING
+    zest: Optional[ZestSettings] = None
+
+
+@dataclass
+class DRDynamics:
+    static_friction: List[float] = MISSING
+    dynamic_friction: List[float] = MISSING
+    restitution: List[float] = MISSING
+    mass_scale: List[float] = MISSING
+
+
+@dataclass
+class BaseCoM:
+    x: List[float] = MISSING
+    y: List[float] = MISSING
+    z: List[float] = MISSING
+
+
+@dataclass
+class DRActuator:
+    stiffness_scale: List[float] = MISSING
+    damping_scale: List[float] = MISSING
+
+
+@dataclass
+class BaseImpulse:
+    kind: str = MISSING
+    direction: str = MISSING
+    operation: str = MISSING
+    interval_s: List[float] = MISSING
+    vxy_m_s: float = MISSING
+
+
+@dataclass
+class FootForceRandomization:
+    enabled: bool = MISSING
+    magnitude_n: List[float] = MISSING
+    duration_s: float = MISSING
+    interval_s: List[float] = MISSING
+
+
+@dataclass
+class ObservationNoise:
+    enabled: bool = MISSING
+    distribution: str = MISSING
+    actor_only: bool = MISSING
+    std: Dict[str, float] = MISSING
+
+
+@dataclass
+class ErrorGate:
+    threshold: float = MISSING
+    fraction_min: float = MISSING
+
+
+@dataclass
+class DRPassing:
+    success_rate_min: float = MISSING
+    reduction: str = MISSING
+    error_gates: Dict[str, ErrorGate] = MISSING
+    window_iterations: int = MISSING
+
+
+@dataclass
+class DRScheduler:
+    strategy: str = MISSING
+    reset_window_on_upgrade: bool = MISSING
+    allow_demotion: bool = MISSING
+
+
+@dataclass
+class DRCurriculum:
+    name: str = MISSING
+    enabled: bool = MISSING
+    initial_level: int = MISSING
+    num_levels: int = MISSING
+    step_size: float = MISSING
+    passing: DRPassing = field(default_factory=DRPassing)
+    scheduler: DRScheduler = field(default_factory=DRScheduler)
+
+
+@dataclass
+class Randomization:
+    enabled: bool = MISSING
+    dynamics: DRDynamics = field(default_factory=DRDynamics)
+    base_com_offset: BaseCoM = field(default_factory=BaseCoM)
+    actuator: DRActuator = field(default_factory=DRActuator)
+    external_disturbance: BaseImpulse = field(default_factory=BaseImpulse)
+    foot_force: FootForceRandomization = field(default_factory=FootForceRandomization)
+    observation_noise: ObservationNoise = field(default_factory=ObservationNoise)
+    capability: DRCurriculum = field(default_factory=DRCurriculum)
+
+
+@dataclass
+class Network:
+    kind: str = MISSING
+    actor_hidden_dims: List[int] = MISSING
+    critic_hidden_dims: List[int] = MISSING
+    activation: str = MISSING
+    init_noise_std: float = MISSING
+    min_noise_std: float = MISSING
+    max_noise_std: float = MISSING
+
+
+@dataclass
+class Algorithm:
+    name: str = MISSING
+    learning_rate: float = MISSING
+    gamma: float = MISSING
+    lam: float = MISSING
+    clip_param: float = MISSING
+    entropy_coef: float = MISSING
+    num_learning_epochs: int = MISSING
+    num_mini_batches: int = MISSING
+    max_grad_norm: float = MISSING
+    value_loss_coef: float = MISSING
+    use_clipped_value_loss: bool = MISSING
+    schedule: str = MISSING
+    desired_kl: float = MISSING
+
+
+@dataclass
+class Sim:
+    material_combine_mode: str = 'average'
+    gpu_max_rigid_patch_count: int = 163840
+    backend: str = MISSING
+    dt: float = MISSING
+    decimation: int = MISSING
+    env_spacing: float = MISSING
+    ground_size: float = MISSING
+    friction: float = MISSING
+    solver_position_iterations: int = MISSING
+    solver_velocity_iterations: int = MISSING
+
+
+@dataclass
+class Train:
+    finetune_reset_critic: bool = False
+    randomize_initial_episode_length: bool = False
+    finetune_keep_iteration: bool = False
+    finetune_load_optimizer: bool = False
+    finetune_override_learning_rate: bool = False
+    finetune_load_curriculum: bool = False
+    num_envs: int = MISSING
+    steps_per_env: int = MISSING
+    iterations: int = MISSING
+    iteration_mode: str = MISSING
+    save_interval: int = MISSING
+    seed: int = MISSING
+    resume_mode: str = MISSING
+    checkpoint: Optional[str] = MISSING
+
+
+@dataclass
+class Evaluation:
+    foot_amplitude_axes: List[str] = field(default_factory=lambda: ['z'])
+    backend: str = MISSING
+    num_envs: int = MISSING
+    duration_s: float = MISSING
+
+
+@dataclass
+class Deployment:
+    backend: str = MISSING
+    mode: str = MISSING
+    control_dt: float = MISSING
+
+
+@dataclass
+class Machine:
+    device: str = MISSING
+    runs_dir: str = MISSING
+    imports_dir: str = MISSING
+    releases_dir: str = MISSING
+    rsl_rl_dir: str = MISSING
+
+
+@dataclass
+class Collection:
+    memory_recording: dict[str, Any] = field(default_factory=dict)
+    enabled: bool = False
+    schema_version: str = '1.0'
+    robot_interface_id: str = 'go2-12dof-v1'
+    backend: str = 'isaaclab'
+    duration_s: float = 60.0
+    output_dir: str = 'outputs/collection'
+    policy_every_steps: int = 1
+    feedback_sampling: str = 'native'
+    missing_value: str = 'nan'
+    capture_pre_action: bool = True
+    capture_post_physics_before_reset: bool = True
+    signal_groups: List[str] = field(default_factory=list)
+    metadata: List[str] = field(default_factory=list)
+
+
+@dataclass
+class LogOutput:
+    enabled: bool = True
+
+
+@dataclass
+class Logging:
+    tensorboard: LogOutput = field(default_factory=LogOutput)
+    jsonl: LogOutput = field(default_factory=LogOutput)
+    console: LogOutput = field(default_factory=LogOutput)
+
+
+@dataclass
+class Experiment:
+    schema_version: str = MISSING
+    name: str = MISSING
+    logging: Logging = field(default_factory=Logging)
+    task: Task = field(default_factory=Task)
+    robot: Robot = field(default_factory=Robot)
+    motion: Motion = field(default_factory=Motion)
+    rsi: RSI = field(default_factory=RSI)
+    observation: Observation = field(default_factory=Observation)
+    action: Action = field(default_factory=Action)
+    reward: Reward = field(default_factory=Reward)
+    randomization: Randomization = field(default_factory=Randomization)
+    network: Network = field(default_factory=Network)
+    algorithm: Algorithm = field(default_factory=Algorithm)
+    sim: Sim = field(default_factory=Sim)
+    train: Train = field(default_factory=Train)
+    evaluation: Evaluation = field(default_factory=Evaluation)
+    deployment: Deployment = field(default_factory=Deployment)
+    machine: Machine = field(default_factory=Machine)
+    collection: Collection = field(default_factory=Collection)

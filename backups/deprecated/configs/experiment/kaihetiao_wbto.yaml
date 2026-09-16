@@ -1,0 +1,8 @@
+# @package _global_
+# Paired baseline: identical to IK except reference and experiment identity.
+defaults:
+  - kaihetiao_ik
+  - _self_
+name: kaihetiao_wbto
+motion:
+  bundle: assets/motions/kaihetiao_wbto

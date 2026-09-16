@@ -1,0 +1,4 @@
+kind: reference_residual
+scale: 0.5
+squash: tanh
+clip: null

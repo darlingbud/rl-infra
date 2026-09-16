@@ -1,0 +1,37 @@
+# @package _global_
+defaults:
+  - jumping_jack_boss_dr
+  - _self_
+name: jumping_jack_boss_dr_grouped
+train:
+  finetune_load_optimizer: true
+robot:
+  stiffness: 25.0
+  damping: 0.5
+randomization:
+  level: 0.0
+  levels: {c1: 0.0, c2: 0.0, c3: 0.0, c4: 0.0}
+  ramp:
+    enabled: false
+  capability:
+    name: boss_zest_grouped
+    enabled: true
+    level_step: {c1: 0.2, c2: 0.2, c3: 0.2, c4: 0.2}
+    passing:
+      success_rate_min: 0.95
+      tracking_error_max: 0.08
+      metric_max: {foot_rms: 0.02}
+      metric_min: {feet_within_2cm: 0.8}
+      window_iterations: 20
+    performance_key: mean_reward
+    scheduler:
+      strategy: adaptive_easy_first
+      one_group_per_upgrade: true
+      bootstrap_order: [c1, c2, c3, c4]
+      immediate_eval_iterations: 3
+      difficulty:
+        drop_weight: 0.5
+        recovery_weight: 0.5
+        ema_alpha: 0.3
+        max_consecutive_same_group: 2
+        coverage_window_upgrades: 8

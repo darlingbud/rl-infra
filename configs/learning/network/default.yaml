@@ -1,0 +1,21 @@
+# 通用 Actor/Critic MLP，隐藏层和激活函数对齐用户提供的 ZEST 超参数表。
+# 由统一 experiment/default 组合，维度取实际 Actor/Critic 契约。
+kind: actor_critic_mlp
+
+# Actor 与 Critic 是独立网络，以下只列隐藏层宽度。
+# 输入维度由 observation 配置决定，不在这里固定。
+# Actor 输出动作均值（Go2 为 12 维）；Critic 输出一个状态价值。
+actor_hidden_dims: [512, 256, 128]
+critic_hidden_dims: [512, 512, 256]
+# 隐藏层激活函数；不在输出层添加 ELU。
+activation: elu
+
+# 训练时高斯动作分布的初始标准差，作用于 tanh/残差缩放前的原始动作。
+# 标准差使用可学习的 log_std 参数，与观测噪声、PD 增益无关。
+init_noise_std: 0.5
+# 可学习动作标准差的上下限，并非动作值的限幅。
+min_noise_std: 0.0001
+max_noise_std: 2.0
+
+# 观测归一化由 observation.normalization 控制，不在网络配置中重复声明。
+# 确定性导出/播放使用 Actor 均值，不额外采样这里的训练动作噪声。

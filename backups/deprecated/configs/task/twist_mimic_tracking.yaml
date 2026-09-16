@@ -1,0 +1,10 @@
+defaults:
+  - joint_tracking
+  - _self_
+# TWIST-style termination adapted to the Go2 base and four feet.
+base_position_error_m: null
+base_orientation_error_rad: null
+base_height_error_m: 0.2
+base_roll_pitch_rad: 1.0
+base_speed_m_s: 5.0
+foot_position_error_m: 0.7

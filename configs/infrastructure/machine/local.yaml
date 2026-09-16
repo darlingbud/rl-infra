@@ -1,0 +1,5 @@
+device: cuda:0
+runs_dir: runs
+imports_dir: imports
+releases_dir: releases
+rsl_rl_dir: third_party/rsl_rl

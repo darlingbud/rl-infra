@@ -1,0 +1,50 @@
+# mimic_reward: TWIST structure; kernels from resolved zuoyou_kuabu_wbto_dr_privileged.
+defaults:
+  - twist_mimic_go2
+  - _self_
+twist_mimic:
+  # The source Go2 kernels weight all joints equally. Preserve that geometry.
+  joint_weights:
+    FL_hip_joint: 1.0
+    FL_thigh_joint: 1.0
+    FL_calf_joint: 1.0
+    FR_hip_joint: 1.0
+    FR_thigh_joint: 1.0
+    FR_calf_joint: 1.0
+    RL_hip_joint: 1.0
+    RL_thigh_joint: 1.0
+    RL_calf_joint: 1.0
+    RR_hip_joint: 1.0
+    RR_thigh_joint: 1.0
+    RR_calf_joint: 1.0
+terms:
+  keybody_tracking:
+    # feet_only: exp(-kappa * sum(error^2) / std^2), std=.1, kappa=1.
+    # Keep the sum over four feet and xyz; do not replace it with a mean.
+    parameters: {scale: 100.0}
+  joint_position_tracking:
+    # 1 / (0.12 * sqrt(12))^2; SUM squared joint errors.
+    parameters: {scale: 5.787037037037037}
+  joint_velocity_tracking:
+    weight: 0.1
+    # Old kernel uses MEAN squared velocity errors / 1.0^2.
+    parameters: {scale: 0.08333333333333333}
+  root_pose_tracking:
+    # exp(-height_error^2/.07^2 - angle_error^2/.21^2).
+    parameters: {scale: 204.0816326530612, orientation_scale: 0.1111111111111111}
+  root_velocity_tracking:
+    weight: 0.5
+    # exp(-linear_error^2/.30^2 - angular_error^2/.50^2).
+    parameters: {scale: 11.11111111111111, angular_scale: 0.36}
+  feet_contact_force:
+    # Keep the mass-normalized weight; allow normal landing loads before penalizing.
+    weight: -0.0010689760054702555
+    parameters: {max_force_n: 200.0}
+  feet_slip:
+    # Two G1 feet -> four Go2 feet, same sum and sqrt(speed) function.
+    weight: -0.05
+    parameters: {contact_force_threshold_n: 2.5}
+  feet_air_time:
+    # Same per-foot event function; normalize the doubled foot count.
+    weight: 2.5
+    parameters: {contact_force_threshold_n: 2.5}

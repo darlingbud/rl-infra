@@ -1,0 +1,12 @@
+defaults:
+  - twist_mimic_tracking
+  - _self_
+# TWIST pose termination uses full root-local coordinates, unlike yaw-local reward.
+foot_error_frame: base
+foot_metric_frame: heading
+base_contact_use_history: false
+terminate_at_motion_end: true
+base_contact_force_n: 1.0
+# Go2 starting values: 10 cm height / 15 cm single-foot local error.
+base_height_error_m: 0.1
+foot_position_error_m: 0.15

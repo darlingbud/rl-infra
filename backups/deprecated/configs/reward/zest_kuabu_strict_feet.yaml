@@ -1,0 +1,37 @@
+# Kuabu-specific ZEST variant, not the original universal parameterization.
+defaults:
+  - zest
+  - _self_
+zest:
+  # Support feet use world coordinates; swing feet use base-relative coordinates.
+  keybody_frame: contact
+  # Fixed single kernel; initialization-noise curriculum remains independent.
+  keybody_position_sigma_start: null
+terms:
+  base_position:
+    parameters: {sigma: 0.12}
+  base_orientation:
+    weight: 0.25
+    parameters: {sigma: 0.25}
+  base_linear_velocity:
+    parameters: {sigma: 0.7}
+  base_angular_velocity:
+    weight: 0.25
+    parameters: {sigma: 1.0}
+  joint_position:
+    weight: 1.5
+    parameters: {sigma: 0.06}
+  joint_velocity:
+    weight: 0.5
+    # kappa=0.25: effective RMS velocity scale is 1.0 rad/s.
+    parameters: {sigma: 0.5}
+  keybody_position:
+    weight: 4.0
+    # Wide kernel supplies gradient at large errors; tight kernel refines near target.
+    parameters: {sigma: 0.01, sigma_wide: 0.05, wide_mix: 0.7}
+  keybody_orientation:
+    weight: 0.0
+    parameters: {sigma: 0.15}
+  joint_acceleration:
+    # Reference peak is about 214 rad/s^2; only punish clearly excessive motion.
+    parameters: {threshold: 250.0}

@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rsl-rl-lib"
+version = "3.0.1+ad.v1"
+description = "rsl_rl_ad_v1: maintained PPO fork for Sim2Real training"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+dependencies = [
+    "torch>=2.6.0",
+    "torchvision>=0.5.0",
+    "tensordict>=0.7.0",
+    "numpy>=1.16.4",
+    "GitPython",
+    "onnx",
+]
+
+[tool.setuptools.packages.find]
+include = ["rsl_rl*"]

@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.0",
+  "id": "go2-training-urdf-mjcf",
+  "version": "1",
+  "format": "mjcf",
+  "entrypoint": "model.xml",
+  "robot_interface_id": "go2-12dof-v1",
+  "base_body_name": "base",
+  "joint_names": [
+    "FL_hip_joint",
+    "FL_thigh_joint",
+    "FL_calf_joint",
+    "FR_hip_joint",
+    "FR_thigh_joint",
+    "FR_calf_joint",
+    "RL_hip_joint",
+    "RL_thigh_joint",
+    "RL_calf_joint",
+    "RR_hip_joint",
+    "RR_thigh_joint",
+    "RR_calf_joint"
+  ],
+  "contacts": [
+    {
+      "name": "FL_foot",
+      "body_name": "FL_foot",
+      "local_position_m": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "FR_foot",
+      "body_name": "FR_foot",
+      "local_position_m": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "RL_foot",
+      "body_name": "RL_foot",
+      "local_position_m": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "RR_foot",
+      "body_name": "RR_foot",
+      "local_position_m": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "source_asset_manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde",
+  "source_urdf_sha256": "7d19fe48e2e689ee1a032ab99f2a4a8b671d87e73de48d3e65811682a5b48b9e",
+  "files": {
+    "model.xml": "08948e8c5f2a524c926d3d43a5a8c5a9bb6d788c68b114611fddddb7708cd0e0",
+    "legacy_template.xml": "b0f4cdbd8bbfb9bf039a8a6833aed8cec24508758c34fbe790530726fae321e8"
+  },
+  "provenance": {
+    "template_source": "go2_rl_lab/unitree_rl_lab/scripts/deploy/models/go2/go2_urdf_sim.xml",
+    "converter": "sim2real.backends.mujoco.training_model.convert",
+    "collision_geometry": "legacy simplified primitives",
+    "inertials": "rebuilt from training URDF full tensors",
+    "actuators": "torque motors; PD from saved policy config"
+  }
+}

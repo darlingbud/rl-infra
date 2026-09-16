@@ -1,0 +1,240 @@
+"""Compose, validate and snapshot project configuration without launching backends."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+import importlib.metadata
+import json
+import math
+from pathlib import Path
+import subprocess
+
+from hydra import compose, initialize_config_dir
+from omegaconf import DictConfig, OmegaConf
+
+from sim2real.config.schema import Experiment
+
+
+class ConfigurationError(ValueError):
+    pass
+
+
+def check(ok, path, message):
+    if not ok:
+        raise ConfigurationError(f'{path}: {message}')
+
+
+def project_path(root: Path, value: str) -> Path:
+    path = Path(value).expanduser()
+    return (path if path.is_absolute() else root / path).resolve()
+
+
+def locate_project(root=None) -> Path:
+    if root is not None:
+        candidates = [Path(root).expanduser().resolve()]
+    else:
+        candidates = [Path.cwd(), Path(__file__).resolve().parents[3]]
+    for candidate in candidates:
+        if (candidate / 'configs/config.yaml').is_file() and (candidate / 'pyproject.toml').is_file():
+            return candidate.resolve()
+    raise ConfigurationError('project_root: provide --project-root pointing to the refactor project')
+
+
+def validate(c: DictConfig) -> None:
+    """Validate only the current contract, before importing simulation backends."""
+    from sim2real.config.rsi import validate_rsi
+    from sim2real.policy.observation_spec import validate_observation
+    from sim2real.config.reward import validate_config as validate_reward
+    from sim2real.config.randomization import validate_randomization
+    from sim2real.config.collection import validate_collection
+
+    check(c.schema_version == '1.0', 'schema_version', 'unsupported version')
+    check(bool(c.name.strip()) and '/' not in c.name and '\\\\' not in c.name,
+          'name', 'expected experiment name, not path')
+
+    def positive(path, integer=False):
+        value = OmegaConf.select(c,path)
+        check(not isinstance(value,bool) and isinstance(value,(int,float)) and math.isfinite(value) and value > 0
+              and (not integer or type(value) is int),path,'expected positive finite '+('integer' if integer else 'number'))
+
+    for path in ('sim.decimation','train.num_envs','train.steps_per_env','train.iterations','train.save_interval',
+                 'algorithm.num_learning_epochs','algorithm.num_mini_batches','evaluation.num_envs',
+                 'sim.solver_position_iterations','sim.solver_velocity_iterations','sim.gpu_max_rigid_patch_count'):
+        positive(path,True)
+    for path in ('sim.dt','sim.env_spacing','sim.ground_size','sim.friction','robot.stiffness','robot.damping',
+                 'robot.models.mujoco.timestep','robot.reference_position_tolerance_m','robot.reference_orientation_tolerance_rad',
+                 'task.episode_length_s','task.base_contact_force_n','task.base_height_error_m','task.foot_position_error_m',
+                 'task.base_roll_pitch_rad','task.base_speed_m_s',
+                 'action.scale','algorithm.learning_rate','algorithm.max_grad_norm','algorithm.clip_param',
+                 'algorithm.value_loss_coef','algorithm.desired_kl','network.init_noise_std','network.min_noise_std',
+                 'network.max_noise_std','evaluation.duration_s','deployment.control_dt'):
+        positive(path)
+    for path,allowed in {
+        'task.name':('joint_tracking',), 'robot.name':('go2',), 'motion.required_profile':('training',),
+        'motion.loop_mode':('repeat','manifest'), 'task.foot_error_frame':('base',), 'task.foot_metric_frame':('base',),
+        'action.kind':('reference_residual',), 'action.squash':('tanh','none'),
+        'network.kind':('actor_critic_mlp',), 'network.activation':('elu','relu','tanh'),
+        'algorithm.name':('ppo',), 'algorithm.schedule':('adaptive','fixed'), 'sim.backend':('isaaclab',),
+        'train.iteration_mode':('total','additional'), 'train.resume_mode':('none','full','weights_only','finetune'),
+        'evaluation.backend':('isaaclab','mujoco'), 'deployment.backend':('unitree',),
+        'deployment.mode':('readonly','shadow','execute'), 'robot.actuator_kind':('unitree_go2','ideal_pd'),
+        'sim.material_combine_mode':('average','min','max','multiply'),
+    }.items():
+        check(OmegaConf.select(c,path) in allowed,path,'unsupported value')
+    check(not c.robot.models.isaaclab.fix_base and c.robot.models.isaaclab.merge_fixed_joints,
+          'robot.models.isaaclab','requires floating base and fixed-joint merging; URDF dont_collapse preserves feet')
+    check(list(c.robot.keybody_names) == list(c.task.foot_names) == list(c.reward.zest.keybody_names),
+          'task.foot_names','robot, reward, termination and critic must share keybody ordering')
+    check(len(c.robot.keybody_names)==4 and len(set(c.robot.keybody_names))==4,
+          'robot.keybody_names','Go2 requires four unique feet')
+    check(0 < c.robot.soft_joint_limit_factor <= 1,'robot.soft_joint_limit_factor','must be in (0,1]')
+    check(math.isfinite(c.robot.joint_friction) and c.robot.joint_friction >= 0,'robot.joint_friction','must be nonnegative')
+    if c.robot.actuator_kind == 'unitree_go2':
+        curve=c.robot.torque_speed
+        check(set(curve)=={'x1','x2','y1','y2'} and all(math.isfinite(v) and v > 0 for v in curve.values())
+              and curve.x2>curve.x1,'robot.torque_speed','invalid torque-speed envelope')
+    check(c.network.min_noise_std <= c.network.init_noise_std <= c.network.max_noise_std,
+          'network.init_noise_std','outside configured bounds')
+    for name in ('actor_hidden_dims','critic_hidden_dims'):
+        values=c.network[name]
+        check(bool(values) and all(type(v) is int and v>0 for v in values),'network.'+name,'positive integer widths required')
+    for name in ('gamma','lam'):
+        check(math.isfinite(c.algorithm[name]) and 0<c.algorithm[name]<=1,'algorithm.'+name,'must be in (0,1]')
+    check(math.isfinite(c.algorithm.entropy_coef) and c.algorithm.entropy_coef>=0,'algorithm.entropy_coef','must be nonnegative')
+    if c.action.clip is not None:
+        positive('action.clip')
+    check(math.isfinite(c.motion.loop_stationary_s) and c.motion.loop_stationary_s>=0,'motion.loop_stationary_s','must be nonnegative')
+    dt=c.sim.dt*c.sim.decimation
+    check(math.isclose(dt,c.deployment.control_dt,rel_tol=1e-9),'deployment.control_dt','must equal control dt')
+    check((c.train.checkpoint is None)==(c.train.resume_mode=='none'),'train.checkpoint','required only when resuming')
+    finetune_flags = ('finetune_reset_critic','finetune_keep_iteration','finetune_load_optimizer',
+                      'finetune_override_learning_rate','finetune_load_curriculum')
+    if c.train.resume_mode != 'finetune':
+        check(not any(c.train[name] for name in finetune_flags),'train.finetune',
+              'finetune options require resume_mode=finetune')
+    check(not (c.train.finetune_reset_critic and c.train.finetune_load_optimizer),
+          'train.finetune_reset_critic','resetting critic requires a fresh optimizer')
+    check(not c.train.finetune_override_learning_rate or c.train.finetune_load_optimizer,
+          'train.finetune_override_learning_rate','requires finetune_load_optimizer=true')
+    check(not c.train.finetune_load_curriculum or (c.randomization.enabled and c.randomization.capability.enabled),
+          'train.finetune_load_curriculum','requires enabled DR and curriculum')
+    samples=c.train.num_envs*c.train.steps_per_env
+    check(samples>=c.algorithm.num_mini_batches and samples%c.algorithm.num_mini_batches==0,
+          'algorithm.num_mini_batches','must evenly partition rollout samples')
+    for path,validator,value in [('rsi',validate_rsi,c.rsi),('observation',validate_observation,c.observation),
+                                 ('reward',validate_reward,c.reward)]:
+        try:
+            validator(value)
+        except ValueError as exc:
+            raise ConfigurationError(f'{path}: {exc}') from exc
+    try:
+        validate_randomization(c.randomization,c.observation.actor_terms)
+    except ValueError as exc:
+        raise ConfigurationError(f'randomization: {exc}') from exc
+    if c.observation.future_reference_boundary=='episode_clamp':
+        check(c.motion.loop_mode=='repeat' and not c.task.terminate_at_motion_end,
+              'observation.future_reference_boundary','episode preview requires repeat motion and no clip-end termination')
+        check(c.observation.reference_horizon_s==c.task.episode_length_s,
+              'observation.reference_horizon_s','must match episode horizon')
+    validate_collection(c)
+
+
+@dataclass
+class ComposedExperiment:
+    config: DictConfig
+    root: Path
+    overrides: list[str]
+    source_hashes: dict[str, str]
+
+    def paths(self):
+        paths = {}
+        for key in ('robot.asset_manifest', 'robot.models.mujoco.asset_manifest',
+                    'robot.models.isaaclab.asset_manifest', 'motion.bundle', 'train.checkpoint',
+                    'machine.runs_dir', 'machine.imports_dir', 'machine.releases_dir', 'machine.rsl_rl_dir'):
+            value = OmegaConf.select(self.config, key)
+            check(value is None or bool(value.strip()), key, 'empty path is not allowed')
+            paths[key] = None if value is None else str(project_path(self.root, value))
+        return paths
+
+    def resources(self, strict=False):
+        paths = self.paths()
+        issues = []
+        for key, directory in (('robot.asset_manifest', False), ('motion.bundle', True)):
+            value = paths[key]
+            if value is None:
+                issues.append(f'{key}: not selected')
+            elif not (Path(value).is_dir() if directory else Path(value).is_file()):
+                issues.append(f'{key}: missing {value}')
+        checkpoint = paths['train.checkpoint']
+        if checkpoint is not None and not Path(checkpoint).is_file():
+            issues.append(f'train.checkpoint: missing {checkpoint}')
+        if not issues:
+            from sim2real.artifacts.robot_asset import check_motion_asset
+            from sim2real.motions.validation import inspect_motion
+            try:
+                motion = inspect_motion(paths['motion.bundle'])
+                from sim2real.motions.requirements import check_training_rate
+                check_training_rate(motion)
+                check(motion.manifest['profile'] == 'training', 'motion.required_profile', 'training package required')
+                check_motion_asset(motion, Path(paths['robot.asset_manifest']))
+                from sim2real.artifacts.robot_asset import resolve_asset
+                from sim2real.motions.requirements import check_reward_reference
+                asset = resolve_asset(Path(paths['robot.asset_manifest']))
+                check_reward_reference(self.config.reward, motion, asset)
+                from sim2real.artifacts.kinematics import reference_fk_report
+                from sim2real.artifacts.robot_asset import contained
+                reference_fk_report(motion, contained(Path(paths['robot.asset_manifest']).parent,asset['entrypoint']),
+                                    self.config.robot.reference_position_tolerance_m,
+                                    self.config.robot.reference_orientation_tolerance_rad)
+                check(motion.manifest['robot_interface_id'] == self.config.robot.interface_id,
+                      'robot.interface_id', 'motion interface mismatch')
+            except ValueError as exc:
+                issues.append(str(exc))
+        if strict and issues:
+            raise ConfigurationError('; '.join(issues))
+        return {'issues': issues, 'training_ready': False,
+                'note': 'Training entrypoint exists; full kinematic validation and GPU rollout verification remain pending.'}
+
+    def snapshot(self, directory):
+        # Refuse overwriting any snapshot; never use cwd for resource resolution.
+        destination = project_path(self.root, str(directory))
+        payload = OmegaConf.to_yaml(self.config, resolve=True)
+        metadata = {'schema_version': '1.0', 'project_root': str(self.root), 'overrides': self.overrides,
+                    'resolved_paths': self.paths(), 'resources': self.resources(),
+                    'config_sha256': hashlib.sha256(payload.encode()).hexdigest(),
+                    'config_sources': self.source_hashes, 'versions': {}}
+        for name in ('sim2real', 'hydra-core', 'omegaconf', 'numpy'):
+            try:
+                metadata['versions'][name] = importlib.metadata.version(name)
+            except importlib.metadata.PackageNotFoundError:
+                metadata['versions'][name] = 'not-installed'
+        def git(*args):
+            result = subprocess.run(['git', '-C', str(self.root), *args], capture_output=True, text=True)
+            return result.stdout.strip() if result.returncode == 0 else None
+        metadata['git'] = {'commit': git('rev-parse', 'HEAD'), 'status': git('status', '--short', '--', '.')}
+        destination.mkdir(parents=True, exist_ok=False)
+        (destination / 'resolved_config.yaml').write_text(payload, encoding='utf-8')
+        (destination / 'config_manifest.json').write_text(json.dumps(metadata, indent=2, ensure_ascii=False, allow_nan=False)+'\n', encoding='utf-8')
+        return destination
+
+
+def compose_experiment(root=None, overrides=None) -> ComposedExperiment:
+    root = locate_project(root)
+    overrides = list(overrides or [])
+    try:
+        with initialize_config_dir(version_base='1.3', config_dir=str(root / 'configs')):
+            raw = compose(config_name='config', overrides=overrides)
+        config = OmegaConf.merge(OmegaConf.structured(Experiment), raw)
+        OmegaConf.to_container(config, resolve=True, throw_on_missing=True)
+        OmegaConf.resolve(config)
+        validate(config)
+        OmegaConf.set_readonly(config, True)
+        hashes = {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+                  for path in sorted((root / 'configs').rglob('*.yaml'))}
+        result = ComposedExperiment(config, root, overrides, hashes)
+        result.paths()
+        return result
+    except ConfigurationError:
+        raise
+    except Exception as exc:
+        raise ConfigurationError(f'configuration: {exc}') from exc

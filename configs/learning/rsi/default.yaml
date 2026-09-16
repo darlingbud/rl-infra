@@ -1,0 +1,10 @@
+# RSI（参考状态初始化）：选择重置时的参考起始帧。
+# 选帧后叠加的初始状态随机扰动属于 DR，不在此处配置。
+# first：第一帧；random：均匀随机；adaptive：ZEST 风格逐帧采样。
+start_mode: adaptive
+# episode 平均跟踪相似度的 1-s 更新至起始帧；同批同帧先平均。
+alpha: 0.005
+# 实际温度 = base_temperature / log(1 + 帧数)。
+base_temperature: 1.0
+# 固定 15% 均匀概率 + 85% softmax(失败 EMA / 温度)。
+uniform_floor_weight: 0.15

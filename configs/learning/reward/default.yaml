@@ -1,0 +1,98 @@
+# ZEST 扩展奖励：7 项跟踪 + 4 项正则化 + 2 项足端接触惩罚 + 1 项存活。
+# 接触惩罚为本项目扩展，不属于原始 ZEST 通用 12 项。
+# tracking 标记由 RSI 读取，初始化时确定跟踪项及归一化分母。
+# 总奖励 = dt * sum(weight * term)。惩罚函数取非负幅值，故 weight 使用负数。
+kind: zest
+scale_by_dt: true
+zest:
+  kappa: 0.25
+  keybody_names: ${robot.keybody_names}
+  # 关键刚体位置、姿态在各自基座的完整局部坐标系中比较。
+  # 实现约定：r_BF = R_B^T * (p_F_world - p_B_world)。
+  # 参考端必须使用参考基座的 p_B_ref、R_B_ref 做同样转换，不能用实际基座转换参考足端。
+  # e_F = r_BF_actual - r_BF_reference；去除完整 roll/pitch/yaw，不是仅去 yaw。
+  # 姿态同理：R_BF = R_B^T * R_F，比较实际/参考相对姿态的 SO(3) 误差。
+  # 整机刚性平移/旋转不产生此相对足端误差；基座位姿需由独立跟踪/终止项约束。
+  # 奖励、足端终止、RMS 日志、课程门槛必须统一该位置误差定义。
+  # Critic 的 keybody position 也使用 r_BF。
+  # Critic 若采用 ZEST 的 keybody linear velocity：v_F_in_B = R_B^T * v_F_world，
+  # 是绝对线速度在基座坐标中的表达，不减基座速度，不等于相对位置的时间导数。
+  # 后者为 R_B^T*(v_F_world-v_B_world) - omega_B_in_B × r_BF，禁止混用。
+  keybody_frame: base
+  # Explicit PD demand before actuator saturation; applied torque is also supported.
+  torque_source: computed
+terms:
+  # 跟踪项：exp(-kappa * squared_error / effective_sigma^2)。
+  base_position:
+    tracking: true
+    weight: 1.0
+    parameters: {sigma: 0.4}
+  base_orientation:
+    tracking: true
+    # 姿态误差使用 SO(3) 旋转角，不直接相减欧拉角。
+    weight: 1.0
+    parameters: {sigma: 0.5}
+  base_angular_velocity:
+    tracking: true
+    weight: 1.0
+    parameters: {sigma: 1.5}
+  base_linear_velocity:
+    tracking: true
+    weight: 1.0
+    parameters: {sigma: 0.6}
+  joint_position:
+    tracking: true
+    weight: 1.0
+    # Effective sigma = sigma * sqrt(number of joints).
+    parameters: {sigma: 0.3}
+  keybody_position:
+    tracking: true
+    weight: 1.0
+    # Effective sigma = sigma * sqrt(number of keybodies), not sqrt(3*n).
+    parameters: {sigma: 0.1}
+  keybody_orientation:
+    tracking: true
+    weight: 1.0
+    # Effective sigma = 0.4 * sqrt(number of keybodies).
+    parameters: {sigma: 0.4}
+  # 正则化：动作差、关节加速度使用 L2 范数（不平方）。
+  action_smoothness:
+    tracking: false
+    weight: -0.15
+    parameters: {}
+  joint_acceleration:
+    tracking: false
+    weight: -0.00001
+    parameters: {}
+  joint_position_limit:
+    tracking: false
+    weight: -1.0
+    parameters: {}
+  joint_torque_limit:
+    tracking: false
+    weight: -0.1
+    parameters: {}
+  # 足滑使用参考轨迹接触标志；过大接触力惩罚仍使用仿真实际接触力。
+  # 两项已接入 ZEST：足滑使用参考 contact 标志；过力使用当前传感器接触力。
+  feet_slip:
+    tracking: false
+    # sum_i 1(contact_state_i == 1) * sqrt(||v_i,xy_world||_2)。
+    # 使用当前参考帧的足端 contact_state：1=接触，0=摆动。
+    # 要求足端标签为已知 0/1，缺失或未知标签应报错，不回退到力阈值。
+    # 参考接触阶段计算水平滑动惩罚，不额外要求实际接触力超过阈值。
+    # 足滑速度必须相对地面；静止水平地面取世界系足端水平速度。
+    # 禁止用相对基座速度或上述 Critic 的基座坐标速度直接替代水平地面滑动速度。
+    weight: -0.05
+    parameters: {contact_source: reference_contact_state}
+  feet_contact_force:
+    tracking: false
+    # 沿用 Go2 mimic：max(sqrt(sum_i Fz_i^2) - 200N, 0)。
+    # 200N 是四足竖直接触力向量的 L2 阈值，不是单足阈值或四足力之和。
+    # 不因超过阈值而终止；仅对超出部分线性扣分。
+    weight: -0.0010689760054702555
+    parameters: {max_force_n: 200.0}
+  survival:
+    tracking: false
+    # 未失败终止的控制步获得常数 1；不参与 RSI 跟踪相似度。
+    weight: 1.0
+    parameters: {}

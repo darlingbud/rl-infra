@@ -1,0 +1,38 @@
+# @package randomization
+# Archived: superseded by the unified DR default; not a selectable training profile.
+# 保留当前 09/15 mimic 任务的 DR 项目与幅度。
+defaults:
+  - go2_sim2real
+  - _self_
+enabled: true
+level: 0.0
+levels: {c1: 0.0, c2: 0.0, c3: 0.0, c4: 0.0}
+ramp:
+  enabled: false
+reset:
+  enabled: true
+  joint_position_rad: 0.02
+  max_attempts: 5
+  penetration_tolerance_m: 0.001
+  check_self_collision: true
+encoder_group: c4
+external_force_group: c3
+actuator:
+  delay_seconds: [0.0, 0.0]
+observation_noise:
+  motion_anchor_orientation: 0.0
+  projected_gravity: 0.0
+  base_ang_vel: 0.025
+  joint_pos_rel: 0.005
+  joint_vel_rel: 0.1
+push_velocity:
+  x: [-0.1, 0.1]
+  y: [-0.1, 0.1]
+foot_force:
+  enabled: true
+  magnitude_n: [0.0, 20.0]
+  duration_s: 0.1
+  interval_s: [5.0, 10.0]
+dynamics:
+  static_friction: [0.1, 2.0]
+  dynamic_friction: [0.1, 2.0]

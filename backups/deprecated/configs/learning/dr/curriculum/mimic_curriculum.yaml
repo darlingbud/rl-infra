@@ -1,0 +1,25 @@
+# @package randomization.capability
+# Archived: superseded by the unified DR default; not a selectable training profile.
+# Used with reward=mimic_reward and task=mimic_termination.
+# foot_rms is per-foot Euclidean error RMS in heading coordinates, NOT world.
+name: mimic_curriculum
+enabled: true
+level_step: {c1: 0.2, c2: 0.2, c3: 0.2, c4: 0.2}
+passing:
+  success_rate_min: 0.95
+  tracking_error_max: null
+  metric_max: {foot_rms: 0.02}
+  metric_min: {}
+  window_iterations: 20
+performance_key: mean_reward
+scheduler:
+  strategy: adaptive_easy_first
+  one_group_per_upgrade: true
+  bootstrap_order: [c1, c2, c3, c4]
+  immediate_eval_iterations: 3
+  difficulty:
+    drop_weight: 0.5
+    recovery_weight: 0.5
+    ema_alpha: 0.3
+    max_consecutive_same_group: 2
+    coverage_window_upgrades: 8

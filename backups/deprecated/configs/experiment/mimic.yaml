@@ -1,0 +1,37 @@
+# @package _global_
+# 通用 mimic 方案，轨迹通过 motion.bundle 指定，不绑定具体动作。
+# 配置结构确认阶段：尚未完成代码/schema 和其他配置组的整体适配。
+defaults:
+  - /environment/robot@robot: go2
+  - /environment/sim@sim: isaaclab
+  - /environment/motion@motion: default
+  - /environment/task@task: mimic
+  - /learning/observation@observation: position_preview_feet_dr
+  - /learning/action@action: residual_tanh
+  - /learning/reward@reward: default
+  - /learning/algorithm@algorithm: ppo
+  - /learning/network@network: stepping_mimic
+  - /learning/train@train: default
+  - /learning/rsi@rsi: default
+  - /learning/dr/randomization@randomization: mimic
+  - /learning/dr/curriculum@randomization.capability: default
+  - /learning/motion_curriculum@motion_curriculum: disabled
+  - /validation/evaluation@evaluation: default
+  - /validation/deployment@deployment: unitree
+  - /infrastructure/machine@machine: local
+  - _self_
+schema_version: "1.0"
+name: mimic
+robot:
+  stiffness: 50.0
+  damping: 4.0
+motion:
+  bundle: null
+action:
+  clip_target_to_limits: true
+train:
+  resume_mode: none
+  checkpoint: null
+  iterations: 10000
+  iteration_mode: total
+  num_envs: 10240

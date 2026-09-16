@@ -1,0 +1,65 @@
+# @package randomization
+# ZEST Table S5 的五项域随机化 + Table S3 观测噪声，以及本项目扩展。
+# 不继承历史 DR 配置。
+# 来源：https://arxiv.org/html/2602.00401v1#S0.T5
+# 配置设计阶段：schema、事件实现及实验引用待适配，不能直接用于训练。
+# 后续实现必须仅启用此处列出的项目，不能从旧 schema 默认值隐式补入其他扰动。
+enabled: true
+
+dynamics:
+  # 静摩擦系数，均匀分布 U(0.6, 1.0)。
+  static_friction: [0.6, 1.0]
+  # 动摩擦系数，均匀分布 U(0.5, 0.9)。
+  dynamic_friction: [0.5, 0.9]
+  # 恢复系数，均匀分布 U(0.0, 0.2)。
+  restitution: [0.0, 0.2]
+  # 连杆质量：U(0.9, 1.1) × 各连杆默认质量，不是仅修改 base。
+  mass_scale: [0.9, 1.1]
+
+base_com_offset:
+  # 本项目扩展：仅改变基座连杆质心相对标称值的位置，不移动基座位姿。
+  # 仅在基座局部 x 轴（前后）均匀采样 ±0.1 m，即 ±10 cm。
+  # y 轴（左右）、z 轴（上下）不扰动。
+  x: [-0.1, 0.1]
+  y: [0.0, 0.0]
+  z: [0.0, 0.0]
+
+actuator:
+  # 本项目扩展：分别在标称 Kp、Kd 上乘以 U(0.9, 1.1)。
+  # 标称值来自 robot.stiffness / robot.damping，不改变标称 PD 配置。
+  stiffness_scale: [0.9, 1.1]
+  damping_scale: [0.9, 1.1]
+
+external_disturbance:
+  # 对基座施加瞬时速度扰动，不是持续力，也不是足端外力。
+  kind: base_impulsive_push
+  interval_s: [0.0, 10.0]
+  # 已确认实现：水平角度 U(0,2*pi)，速度增量的模长为 vxy × 课程强度。
+  # 叠加到原有速度，不覆盖速度；不是 x/y 各 U(-vxy,vxy)。
+  direction: uniform_angle
+  operation: add_velocity
+  vxy_m_s: 0.5
+
+foot_force:
+  # 本项目扩展，非 ZEST 表 S5 项；沿用之前的足端外力参数。
+  # 受 DR 总开关控制，与基座瞬时速度扰动分开。
+  enabled: true
+  magnitude_n: [0.0, 20.0]
+  duration_s: 0.1
+  interval_s: [5.0, 10.0]
+
+observation_noise:
+  # Table S3；数值为标准差，不是方差，使用零均值加性高斯噪声。
+  # 受 DR 总开关和统一课程控制：实际标准差 = 下列满级值 × 课程强度。
+  enabled: true
+  distribution: gaussian
+  actor_only: true
+  std:
+    torso_ang_vel_b: 0.10       # rad/s
+    torso_gravity_b: 0.015     # 无量纲单位重力方向，不乘 9.81。
+    joint_pos: 0.005           # rad
+    joint_vel: 0.25            # rad/s
+  # last_action、参考项和整个 Critic 不加噪声；不能再叠加旧 DR 噪声。
+
+# 不包含：电机强度、编码器/目标角偏置、动作延迟、重力变化、初始化扰动。
+# 此处不引入旧 C1–C4 课程；课程策略另行配置。

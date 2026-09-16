@@ -1,0 +1,53 @@
+# @package _global_
+# Shared Go2 diagnostic profile. No model, motion or reward is selected here.
+# This is a collection contract; backend CSV writers must explicitly consume it.
+collection:
+  enabled: true
+  schema_version: '1.0'
+  robot_interface_id: go2-12dof-v1
+  backend: isaaclab # isaaclab | sdk_sim2sim | real
+  duration_s: 60.0
+  output_dir: outputs/collection
+  memory_recording:
+    max_bytes: 536870912 # 512 MiB total fixed buffers; fail safely, never overwrite
+    table_capacity_rows: {} # optional overrides; otherwise duration/rate + margin
+  policy_every_steps: 1 # record every control step; frequency comes from sim/control dt
+  feedback_sampling: native # preserve received samples/timestamps; never upsample
+  missing_value: nan
+  capture_pre_action: true
+  capture_post_physics_before_reset: true
+  signal_groups:
+    - timing
+    - reference
+    - raw_feedback
+    - policy_observation
+    - command
+    - base_state
+    - foot_contact
+    - reward_termination
+    - hardware_status
+  metadata:
+    - model_sha256
+    - normalization_sha256
+    - motion_hashes
+    - resolved_config
+    - policy_interface
+    - software_versions
+    - hardware_calibration
+    - signal_sources_units_frames
+    - clock_definitions
+    - effective_randomization
+
+# Nominal diagnostics, independent of the training experiment's DR settings.
+randomization:
+  enabled: false
+  capability:
+    enabled: false
+rsi:
+  start_mode: first
+train:
+  num_envs: 1
+  resume_mode: none
+  checkpoint: null
+evaluation:
+  num_envs: 1

@@ -1,0 +1,16 @@
+defaults:
+  - go2_dual
+  - _self_
+actuator_kind: unitree_go2
+soft_joint_limit_factor: 0.9
+joint_friction: 0.01
+torque_speed:
+  x1: 13.5
+  x2: 30.0
+  y1: 20.2
+  y2: 23.4
+models:
+  isaaclab:
+    self_collisions: true
+    replace_cylinders_with_capsules: true
+    mimic_rigid_properties: true

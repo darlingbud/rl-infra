@@ -1,0 +1,415 @@
+{
+  "schema_version": "1.0",
+  "profile": "training",
+  "motion_id": "side_step_keyframe",
+  "revision": "training-urdf-50hz-v1",
+  "robot_interface_id": "go2-12dof-v1",
+  "asset": {
+    "id": "go2-training-urdf",
+    "version": "baseline-20260907",
+    "manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde"
+  },
+  "base_body_name": "base",
+  "coordinates": {
+    "handedness": "right",
+    "up_axis": "Z",
+    "base_axes": {
+      "x": "forward",
+      "y": "left",
+      "z": "up"
+    },
+    "quaternion_order": "wxyz",
+    "rotation_direction": "local_to_world",
+    "units": "SI",
+    "world_origin": "Unchanged editor MuJoCo world origin; no environment offsets or recentering.",
+    "initial_heading_rad": 0.0
+  },
+  "environment": {
+    "kind": "flat",
+    "ground_height_m": 0.0
+  },
+  "sampling": {
+    "frames": 141,
+    "mode": "uniform",
+    "fps": 50.0,
+    "span_s": 2.8
+  },
+  "loop": {
+    "mode": "none"
+  },
+  "contacts": {
+    "points": [
+      {
+        "name": "FL_foot",
+        "body_name": "FL_foot",
+        "local_position_m": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "name": "FR_foot",
+        "body_name": "FR_foot",
+        "local_position_m": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "name": "RL_foot",
+        "body_name": "RL_foot",
+        "local_position_m": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "name": "RR_foot",
+        "body_name": "RR_foot",
+        "local_position_m": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "source": "authored keyframes and segment support plan",
+    "method": "preserved source labels on unchanged 50 Hz time grid",
+    "parameters": {
+      "keyframe_contact_overrides_interval": true
+    },
+    "unknown_count": 0
+  },
+  "provenance": {
+    "inputs": [
+      {
+        "path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe/motion.npz",
+        "sha256": "30cc04a96da79b3bb9f9c519adf0fbebb51287401a28092c9910c91343b65200"
+      },
+      {
+        "path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe/motion_manifest.json",
+        "sha256": "6fa3d4613a88d0d4252b3e5f10b7a8df2e3c67e4b87fb91ed4e000bbc93b6975"
+      },
+      {
+        "path": "/home/donquiheto/work/sim2real/refactor/assets/robots/go2/isaaclab-urdf-9d22e9df/asset_manifest.json",
+        "sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde"
+      },
+      {
+        "path": "/home/donquiheto/work/sim-lab/robot-keyframe-studio/scripts/export_urdf_training.py",
+        "sha256": "a24fd428e7f01e80278046cb95d6d63041013ef0fb9b0eb740347f2660ef17a9"
+      }
+    ],
+    "generator": {
+      "name": "export_urdf_training",
+      "version": "1.0.0"
+    },
+    "parameters": {
+      "source_path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe",
+      "source_joint_mapping": "identity by verified names, signs and zero frames",
+      "foot_point_mapping": "URDF foot link origin = MJCF foot site + R_foot * [0.002,0,0]; joint angles unchanged",
+      "base_translation_applied_m": [
+        0,
+        0,
+        0
+      ],
+      "resampling": "none: input already exact 50 Hz",
+      "position_derivative": "second-order central; second-order one-sided endpoints",
+      "angular_derivative": "world Log(R_next R_prev^T)/(2dt); first-order one-sided endpoints",
+      "filter": "none",
+      "dt_s": 0.02,
+      "float32_before_fk": true,
+      "no_clipping": true,
+      "no_contact_inference": true
+    },
+    "seed": null,
+    "parent": {
+      "motion_id": "side_step_keyframe",
+      "revision": "r20260907_50hz_grounded",
+      "manifest_sha256": "6fa3d4613a88d0d4252b3e5f10b7a8df2e3c67e4b87fb91ed4e000bbc93b6975"
+    }
+  },
+  "processing": [
+    {
+      "operation": "explicit_ground_alignment_before_generation",
+      "tool": "robot-keyframe-studio",
+      "version": "global-uniform-sampling-v5",
+      "parameters": {
+        "translation_w_m": [
+          0,
+          0,
+          0.018372500499036087
+        ],
+        "reason": "Correct foot collision sphere bottom to floor; rigid translation of all authored frames, no joint or timing changes",
+        "backup": "snapshots/20260907_183931_b7eb2d.json"
+      },
+      "input_sampling": {
+        "frames": 141,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 2.8
+      },
+      "output_sampling": {
+        "frames": 141,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 2.8
+      }
+    },
+    {
+      "operation": "source_field_mapping",
+      "tool": "export_motion_source_v1",
+      "version": "1.0",
+      "parameters": {
+        "resample": false,
+        "normalize_quaternion": false,
+        "derivatives_exported": false,
+        "joint_mapping": "MJCF hinge joint qpos addresses, names exported",
+        "original_generation": "See frozen generator_source and project.json for splines, IK and timing"
+      },
+      "input_sampling": {
+        "frames": 141,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 2.8
+      },
+      "output_sampling": {
+        "frames": 141,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 2.8
+      }
+    },
+    {
+      "operation": "verified_joint_and_point_mapping",
+      "tool": "export_urdf_training",
+      "version": "1.0.0",
+      "parameters": {
+        "source_path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe",
+        "source_joint_mapping": "identity by verified names, signs and zero frames",
+        "foot_point_mapping": "URDF foot link origin = MJCF foot site + R_foot * [0.002,0,0]; joint angles unchanged",
+        "base_translation_applied_m": [
+          0,
+          0,
+          0
+        ],
+        "resampling": "none: input already exact 50 Hz",
+        "position_derivative": "second-order central; second-order one-sided endpoints",
+        "angular_derivative": "world Log(R_next R_prev^T)/(2dt); first-order one-sided endpoints",
+        "filter": "none",
+        "dt_s": 0.02,
+        "float32_before_fk": true,
+        "no_clipping": true,
+        "no_contact_inference": true
+      },
+      "input_sampling": {
+        "frames": 141,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 2.8
+      },
+      "output_sampling": {
+        "frames": 141,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 2.8
+      }
+    },
+    {
+      "operation": "final_dtype_and_quaternion_normalization",
+      "tool": "export_urdf_training",
+      "version": "1.0.0",
+      "parameters": {
+        "source_path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe",
+        "source_joint_mapping": "identity by verified names, signs and zero frames",
+        "foot_point_mapping": "URDF foot link origin = MJCF foot site + R_foot * [0.002,0,0]; joint angles unchanged",
+        "base_translation_applied_m": [
+          0,
+          0,
+          0
+        ],
+        "resampling": "none: input already exact 50 Hz",
+        "position_derivative": "second-order central; second-order one-sided endpoints",
+        "angular_derivative": "world Log(R_next R_prev^T)/(2dt); first-order one-sided endpoints",
+        "filter": "none",
+        "dt_s": 0.02,
+        "float32_before_fk": true,
+        "no_clipping": true,
+        "no_contact_inference": true
+      },
+      "input_sampling": {
+        "frames": 141,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 2.8
+      },
+      "output_sampling": {
+        "frames": 141,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 2.8
+      }
+    },
+    {
+      "operation": "fk",
+      "tool": "export_urdf_training",
+      "version": "1.0.0",
+      "parameters": {
+        "source_path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe",
+        "source_joint_mapping": "identity by verified names, signs and zero frames",
+        "foot_point_mapping": "URDF foot link origin = MJCF foot site + R_foot * [0.002,0,0]; joint angles unchanged",
+        "base_translation_applied_m": [
+          0,
+          0,
+          0
+        ],
+        "resampling": "none: input already exact 50 Hz",
+        "position_derivative": "second-order central; second-order one-sided endpoints",
+        "angular_derivative": "world Log(R_next R_prev^T)/(2dt); first-order one-sided endpoints",
+        "filter": "none",
+        "dt_s": 0.02,
+        "float32_before_fk": true,
+        "no_clipping": true,
+        "no_contact_inference": true
+      },
+      "input_sampling": {
+        "frames": 141,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 2.8
+      },
+      "output_sampling": {
+        "frames": 141,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 2.8
+      },
+      "asset_manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde"
+    },
+    {
+      "operation": "differentiate",
+      "tool": "export_urdf_training",
+      "version": "1.0.0",
+      "parameters": {
+        "source_path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe",
+        "source_joint_mapping": "identity by verified names, signs and zero frames",
+        "foot_point_mapping": "URDF foot link origin = MJCF foot site + R_foot * [0.002,0,0]; joint angles unchanged",
+        "base_translation_applied_m": [
+          0,
+          0,
+          0
+        ],
+        "resampling": "none: input already exact 50 Hz",
+        "position_derivative": "second-order central; second-order one-sided endpoints",
+        "angular_derivative": "world Log(R_next R_prev^T)/(2dt); first-order one-sided endpoints",
+        "filter": "none",
+        "dt_s": 0.02,
+        "float32_before_fk": true,
+        "no_clipping": true,
+        "no_contact_inference": true
+      },
+      "input_sampling": {
+        "frames": 141,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 2.8
+      },
+      "output_sampling": {
+        "frames": 141,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 2.8
+      }
+    }
+  ],
+  "arrays": {
+    "timestamps": {
+      "shape": [
+        141
+      ],
+      "dtype": "float64"
+    },
+    "fps": {
+      "shape": [],
+      "dtype": "float64"
+    },
+    "joint_names": {
+      "shape": [
+        12
+      ],
+      "dtype": "<U14"
+    },
+    "joint_pos": {
+      "shape": [
+        141,
+        12
+      ],
+      "dtype": "float32"
+    },
+    "joint_vel": {
+      "shape": [
+        141,
+        12
+      ],
+      "dtype": "float32"
+    },
+    "body_names": {
+      "shape": [
+        5
+      ],
+      "dtype": "<U7"
+    },
+    "body_pos_w": {
+      "shape": [
+        141,
+        5,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "body_quat_w": {
+      "shape": [
+        141,
+        5,
+        4
+      ],
+      "dtype": "float32"
+    },
+    "body_lin_vel_w": {
+      "shape": [
+        141,
+        5,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "body_ang_vel_w": {
+      "shape": [
+        141,
+        5,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "contact_names": {
+      "shape": [
+        4
+      ],
+      "dtype": "<U7"
+    },
+    "contact_state": {
+      "shape": [
+        141,
+        4
+      ],
+      "dtype": "int8"
+    }
+  },
+  "files": {
+    "motion.npz": {
+      "sha256": "98c5c666b9c0b82441c848fdeab2754438a7ce4abe4cf649ee398134017dda98"
+    }
+  }
+}
