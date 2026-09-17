@@ -1,4 +1,4 @@
-"""ZEST-adapted six tracking kernels, four regularizers, two contact costs, survival.
+"""ZEST-adapted tracking kernels, four regularizers, two contact costs, survival.
 
 All quaternions are wxyz, local-to-world. All base velocities are world-frame
 velocities of the base link origin. Actual vertical contact forces gate slip.
@@ -84,6 +84,10 @@ def evaluate(current, reference, raw_action, previous_action, joint_acceleration
         # E4^2 = sqrt(mean(d_i^4)); d_i is a per-foot 3D distance.
         'keybody_position': (p-rp).square().sum(-1).norm(dim=-1)/(bodies**0.5),
     }
+    if 'joint_velocity' in config.terms:
+        if current.joint_vel is None or reference.joint_vel is None:
+            raise ValueError('Joint velocity tracking requires actual and reference joint velocities')
+        errors['joint_velocity'] = (current.joint_vel-reference.joint_vel).square().mean(-1)
     values = {name: torch.exp(-config.zest.kappa*error/config.terms[name].parameters['sigma']**2)
               for name,error in errors.items() if name in config.terms}
     selected_tracking = tracking_names(config) if selected_tracking is None else selected_tracking

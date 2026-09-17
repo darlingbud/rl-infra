@@ -3,7 +3,7 @@ import math
 
 TRACKING_TERMS = (
     'base_position', 'base_orientation', 'base_angular_velocity', 'base_linear_velocity',
-    'joint_position', 'keybody_position',
+    'joint_position', 'joint_velocity', 'keybody_position',
 )
 PENALTY_TERMS = ('action_smoothness', 'joint_acceleration', 'raw_action_limits', 'joint_torque_limit')
 

@@ -1,4 +1,4 @@
-# ZEST 适配奖励：6 项跟踪 + 4 项正则化 + 2 项接触惩罚 + 1 项存活。
+# ZEST 适配奖励：7 项跟踪 + 4 项正则化 + 2 项接触惩罚 + 1 项存活。
 # 当前实验将两项接触惩罚权重设为0，保留参数供后续调整。
 # tracking 标记由 RSI 读取，初始化时确定跟踪项及归一化分母。
 # 总奖励 = dt * sum(weight * term)。惩罚函数取非负幅值，故 weight 使用负数。
@@ -24,7 +24,7 @@ terms:
   # 跟踪项：exp(-kappa * squared_error / effective_sigma^2)。
   # 对齐旧 freebase DR stepping_legacy 的已有跟踪项：旧 kappa=1，当前为0.25，
   # 同一误差定义下 sigma=旧std/2；双方均乘dt，故权重直接沿用旧值。
-  # 不恢复旧关节速度项；保留当前局部足端坐标与四次方聚合，见足端注释。
+  # 关节速度新增标定见下；保留当前局部足端坐标与四次方聚合。
   base_position:
     tracking: true
     weight: 3.0
@@ -48,6 +48,13 @@ terms:
     # 旧std=0.4156921938165305作用于12关节平方和；当前使用RMS。
     # sigma=旧std/(2*sqrt(12))=0.06 rad，此标定针对Go2的12关节。
     parameters: {sigma: 0.06}
+  joint_velocity:
+    tracking: true
+    weight: 1.0
+    # r = exp(-kappa * sum_j((dq_j-dq_ref_j)^2) / (n_j * sigma^2))。
+    # n_j 为实际关节总数（Go2=12）；使用平方均值，不是平方和。
+    # kappa=0.25，sigma=0.25 rad/s，等价于 kappa=1、std=0.5 rad/s。
+    parameters: {sigma: 0.25}
   keybody_position:
     tracking: true
     weight: 3.0

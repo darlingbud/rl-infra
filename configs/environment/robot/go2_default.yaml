@@ -4,9 +4,9 @@ name: go2
 interface_id: go2-12dof-v1
 # 训练资产别名指向 Isaac Lab 模型；MuJoCo 模型单独声明。
 asset_manifest: ${robot.models.isaaclab.asset_manifest}
-# 名义 PD；实验可覆盖（当前 mimic 实验使用 50/4）。
+# 名义 PD；实验可覆盖。当前开合跳与点地实验统一使用 50/2。
 stiffness: 50.0
-damping: 4
+damping: 2
 actuator_kind: unitree_go2
 # 不收缩关节范围：目标角按模型原始上下限裁剪。
 soft_joint_limit_factor: 1.0
