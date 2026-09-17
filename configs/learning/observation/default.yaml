@@ -84,7 +84,8 @@ normalization: running
 # - keybody linear velocity = R_B^T*v_keybody_world，是绝对速度的基座表达；
 #   不能减去基座速度，不能用仅由关节 q/dq 计算的相对足端 FK 速度替代。
 # - 接触力在本配置约定为完整基座坐标系表达；四足顺序与 robot.keybody_names 一致。
-# - tracking_rewards 固定为原始 ZEST 七项 [0,1] 核输出，顺序同奖励表，
+# - tracking_rewards 按 reward.terms 配置顺序选择 tracking=true 且 weight>0 的项；
+#   当前默认六项（不含足端姿态），维度随配置自动确定，与 RSI 使用同一筛选函数。
 #   不乘 weight/dt，不包含新增足滑/接触力、正则化或存活奖励。
 # - task_phase 为当前参考运动的归一化进度 [0,1]；参考预览仍只取下一步。
 # - assistive_force/torque/scale 是辅助 wrench 的实际值，不是 DR 外力或 PD 力矩；

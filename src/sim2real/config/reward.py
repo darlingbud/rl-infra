@@ -3,9 +3,14 @@ import math
 
 TRACKING_TERMS = (
     'base_position', 'base_orientation', 'base_angular_velocity', 'base_linear_velocity',
-    'joint_position', 'keybody_position', 'keybody_orientation',
+    'joint_position', 'keybody_position',
 )
-PENALTY_TERMS = ('action_smoothness', 'joint_acceleration', 'joint_position_limit', 'joint_torque_limit')
+PENALTY_TERMS = ('action_smoothness', 'joint_acceleration', 'raw_action_limits', 'joint_torque_limit')
+
+
+def tracking_names(config):
+    """Configuration order; active normalized kernels shared by RSI and Critic."""
+    return tuple(name for name, term in config.terms.items() if term.tracking and term.weight > 0)
 
 
 def validate_config(config):
@@ -22,8 +27,8 @@ def validate_config(config):
     if not names or len(set(names)) != len(names):
         raise ValueError('Reward keybody names must be nonempty and unique')
     required = set(TRACKING_TERMS) | set(PENALTY_TERMS) | {'feet_slip', 'feet_contact_force', 'survival'}
-    if set(config.terms) != required:
-        raise ValueError('Reward requires exactly the configured 14 ZEST/contact terms')
+    if set(config.terms) - required:
+        raise ValueError('Unknown reward terms: '+str(sorted(set(config.terms)-required)))
     for name,term in config.terms.items():
         if not math.isfinite(term.weight):
             raise ValueError('Reward weights must be finite')
@@ -36,11 +41,19 @@ def validate_config(config):
             raise ValueError('Tracking/survival weights nonnegative; penalties nonpositive')
         params = term.parameters
         if name in TRACKING_TERMS:
-            if set(params) != {'sigma'} or not math.isfinite(params['sigma']) or params['sigma'] <= 0:
+            expected = {'sigma', 'aggregation'} if name == 'keybody_position' else {'sigma'}
+            if set(params) != expected or not math.isfinite(params['sigma']) or params['sigma'] <= 0:
                 raise ValueError('Each tracking kernel requires a positive sigma')
+            if name == 'keybody_position' and params['aggregation'] != 'power_mean_4':
+                raise ValueError('Keybody position requires power_mean_4 aggregation')
+        elif name == 'raw_action_limits':
+            if set(params) != {'threshold'} or not math.isfinite(params['threshold']) or params['threshold'] <= 0:
+                raise ValueError('Raw action penalty requires a positive threshold')
         elif name == 'feet_slip':
-            if dict(params) != {'contact_source': 'reference_contact_state'}:
-                raise ValueError('Feet slip must use reference contact_state')
+            if set(params) != {'speed_scale', 'contact_force_threshold_n'} or any(
+                not math.isfinite(v) or v <= 0 for v in params.values()
+            ):
+                raise ValueError('Feet slip requires positive speed scale and force threshold')
         elif name == 'feet_contact_force':
             if set(params) != {'max_force_n'} or not math.isfinite(params['max_force_n']) or params['max_force_n'] <= 0:
                 raise ValueError('Contact penalty requires a positive force threshold')

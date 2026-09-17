@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>奖励指数核</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: light-dark(#fafafa, #17191d); color: light-dark(#20242b, #e7eaf0); }
+    main { max-width: 960px; margin: 48px auto; padding: 0 20px; }
+    h1 { font-size: 20px; font-weight: 500; margin-bottom: 24px; }
+    h2 { font-size: 16px; font-weight: 500; margin: 28px 0 0; }
+    label { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    input { flex: 1; min-width: 140px; accent-color: #4588e8; }
+    output { font-variant-numeric: tabular-nums; }
+    svg { width: 100%; display: block; margin-top: 20px; overflow: visible; }
+    svg text { fill: currentColor; font-size: 12px; }
+    .grid { stroke: currentColor; opacity: .13; }
+    .curve { fill: none; stroke: #4588e8; stroke-width: 3; }
+    .guide { stroke: currentColor; opacity: .55; stroke-dasharray: 5 5; }
+    .point { fill: #4588e8; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>r = exp(−0.25 × error² / std²)</h1>
+  <label for="std">std <output id="value" for="std">0.100</output>
+    <input id="std" type="range" min="0" max="1" step="0.005" value="0.1">
+  </label>
+  <h2>全范围 · 固定横轴</h2>
+  <svg id="plot" role="img" aria-labelledby="plot-title plot-desc"></svg>
+  <h2>细节 · 横轴自动缩放至 1% 位置的 1.1 倍</h2>
+  <svg id="detail" role="img" aria-labelledby="detail-title detail-desc"></svg>
+  <output id="summary" aria-live="polite"></output>
+</main>
+<script>
+(() => {
+  const slider = document.getElementById('std');
+  const value = document.getElementById('value');
+  const plot = document.getElementById('plot');
+  const detail = document.getElementById('detail');
+  const summary = document.getElementById('summary');
+  const ns = 'http://www.w3.org/2000/svg';
+  // Fixed error axis: changing std visibly changes the curve's width.
+  // At the slider maximum, both threshold crossings still fit on the chart.
+  function drawChart(plot, std, xMax, title) {
+  function node(tag, attributes, content) {
+    const element = document.createElementNS(ns, tag);
+    for (const [key, v] of Object.entries(attributes)) element.setAttribute(key, v);
+    if (content !== undefined) element.textContent = content;
+    plot.appendChild(element);
+    return element;
+  }
+    const width = plot.getBoundingClientRect().width;
+    const height = 360;
+    const left = 56, right = width - 16, top = 22, bottom = height - 52;
+    const x = error => left + error / xMax * (right - left);
+    const y = reward => bottom - reward * (bottom - top);
+    const half = std * Math.sqrt(-Math.log(0.5) / 0.25);
+    const one = std * Math.sqrt(-Math.log(0.01) / 0.25);
+    plot.replaceChildren();
+    plot.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    node('title', {id: `${plot.id}-title`}, title);
+    node('desc', {id: `${plot.id}-desc`}, `std=${std}。${summary.textContent}。error 与 std 单位相同。`);
+    if (plot.id === 'detail' && std === 0) {
+      node('text', {x: width / 2, y: height / 2, 'text-anchor': 'middle'}, 'std=0：无有效的 1% 缩放范围');
+      return;
+    }
+    for (const tick of [0, 0.25, 0.5, 0.75, 1]) {
+      node('line', {x1: left, x2: right, y1: y(tick), y2: y(tick), class: 'grid'});
+      node('text', {x: left - 10, y: y(tick) + 4, 'text-anchor': 'end'}, `${tick * 100}%`);
+    }
+    const count = width < 500 ? 3 : 5;
+    for (let i = 0; i <= count; i++) {
+      const tick = xMax * i / count;
+      node('text', {x: x(tick), y: bottom + 22, 'text-anchor': i === count ? 'end' : 'middle'}, tick.toFixed(xMax < 0.1 ? 4 : 2));
+    }
+    node('text', {x: left, y: 12}, '奖励比例');
+    node('text', {x: right, y: height - 5, 'text-anchor': 'end'}, 'error（与 std 同单位）');
+    if (std === 0) {
+      node('path', {d: `M${x(0)},${y(0)} L${x(xMax)},${y(0)}`, class: 'curve'});
+      node('circle', {cx: x(0), cy: y(1), r: 4, class: 'point'});
+      return;
+    }
+    // Sample densely around the narrowest part, then include the entire tail.
+    const errors = [0, xMax];
+    for (let i = 1; i <= 600; i++) errors.push(Math.min(xMax, std * 6 * i / 600));
+    errors.sort((a, b) => a - b);
+    const path = errors.map((error, i) => `${i ? 'L' : 'M'}${x(error)},${y(Math.exp(-0.25 * (error / std) ** 2))}`).join(' ');
+    node('path', {d: path, class: 'curve'});
+    for (const [error, fraction, label] of [[half, 0.5, '50%'], [one, 0.01, '1%']]) {
+      node('line', {x1: left, x2: x(error), y1: y(fraction), y2: y(fraction), class: 'guide'});
+      node('line', {x1: x(error), x2: x(error), y1: y(fraction), y2: bottom, class: 'guide'});
+      node('circle', {cx: x(error), cy: y(fraction), r: 4, class: 'point'});
+      const nearRight = x(error) > right - 140;
+      node('text', {x: x(error) + (nearRight ? -8 : 8), y: y(fraction) - 12,
+        'text-anchor': nearRight ? 'end' : 'start'}, `${label} · ${error.toFixed(4)}`);
+    }
+  }
+  function draw() {
+    const std = Number(slider.value);
+    const half = std * Math.sqrt(-Math.log(0.5) / 0.25);
+    const one = std * Math.sqrt(-Math.log(0.01) / 0.25);
+    value.textContent = std.toFixed(3);
+    summary.textContent = std === 0
+      ? 'std=0 时公式未定义；上图显示 std→0⁺ 的极限。50% 和 1% 交点均趋近 0，极限曲线上无这两个取值。'
+      : `50%：error = ${half.toFixed(4)}　｜　1%：error = ${one.toFixed(4)}`;
+    drawChart(plot, std, 4.6, '指数奖励曲线：固定横轴');
+    drawChart(detail, std, one * 1.1, '指数奖励曲线：1% 范围细节');
+  }
+  slider.addEventListener('input', draw);
+  new ResizeObserver(draw).observe(plot);
+  draw();
+})();
+</script>
+</body>
+</html>

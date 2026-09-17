@@ -15,25 +15,30 @@ step_size: 0.05
 # 外扰间隔和持续时间不随等级缩短；0 级不施加外扰。
 
 passing:
-  # 保留成功率门槛；下方两个误差门槛必须同时满足。
+  # 只调此比例：0.5=终止阈值50%，0.4=40%，0.6=60%。
+  termination_ratio: 0.5
+  # 保留成功率门槛；下方三个跟踪误差门槛必须同时满足。
   success_rate_min: 0.95
   # 足端使用完整基座局部坐标的位置误差，不能沿用历史 heading 口径。
   # e_F = R_B^T*(p_F-p_B) - R_B_ref^T*(p_F_ref-p_B_ref)。
-  # 与终止共享误差定义：足端取 max_foot ||e_F||，高度取 abs(z_base-z_base_ref)。
-  # 每个环境每个控制步各产生一个足端最大误差、一个基座高度绝对误差。
+  # 与终止共享误差定义：足端最大误差、基座世界三维距离、相对参考SO(3)角。
+  # 不再使用单独的基座高度门槛。碰撞、绝对倾斜和速度安全条件不作为跟踪课程门槛。
   # 窗口内分别统计 error <= threshold 的样本数 / 总样本数，均须 >= 95%。
   # 包含失败终止步（重置前）；非有限误差计作未达标，不得静默丢弃。
   # 聚合原始计数，不对各迭代比例简单平均；无样本/窗口未满时不得升级。
-  # 两项分别达标，不要求同一批 95% 的样本同时满足两项。
+  # 三项分别达标，不要求同一批 95% 的样本同时满足三项。
   # 无需排序、计算精确 P95 或保存逐步误差，只累计 GPU 达标计数和总数。
   # 字段由统一调度器读取；历史分组调度器不再使用。
   reduction: within_threshold_fraction
   error_gates:
     foot_position_max_m:
-      threshold: 0.05
+      threshold: ${termination_fraction:${task.foot_position_error_m},${randomization.capability.passing.termination_ratio}}
       fraction_min: 0.95
-    base_height_error_m:
-      threshold: 0.05
+    base_position_error_m:
+      threshold: ${termination_fraction:${task.base_position_error_m},${randomization.capability.passing.termination_ratio}}
+      fraction_min: 0.95
+    base_orientation_error_rad:
+      threshold: ${termination_fraction:${task.base_orientation_error_rad},${randomization.capability.passing.termination_ratio}}
       fraction_min: 0.95
   window_iterations: 20
 

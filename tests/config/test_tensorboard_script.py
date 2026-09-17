@@ -29,8 +29,10 @@ class TensorboardScriptTests(unittest.TestCase):
                     self.assertIn(f'127.0.0.1:{port}:127.0.0.1:6006',result.stdout)
                 account = 'xiaoyang' if port == 16001 else 'ubuntu'
                 self.assertIn(f'/home/{account}/miniconda3/envs/env_isaaclab/bin/python',result.stdout)
+                self.assertIn(f'/home/{account}/work/rl-infra/runs',result.stdout)
+                self.assertNotIn('/sim2real/refactor/runs',result.stdout)
+                self.assertNotIn('/sim2real-v2-smoke/refactor/runs',result.stdout)
                 if port == 16001:
-                    self.assertIn('/home/xiaoyang/work/sim2real/refactor/runs',result.stdout)
                     self.assertIn('\nserver1\n',result.stdout)
 
     def test_failed_http_is_not_reported_as_success(self):

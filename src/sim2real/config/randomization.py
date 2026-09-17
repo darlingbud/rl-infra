@@ -3,7 +3,7 @@ import math
 from omegaconf import OmegaConf
 
 
-def validate_randomization(c, actor_terms):
+def validate_randomization(c, actor_terms, task):
     def pair(values, name, minimum=None, maximum=None, positive=False):
         if (len(values) != 2 or any(not math.isfinite(v) for v in values) or values[0] > values[1]
                 or (minimum is not None and values[0] < minimum)
@@ -40,5 +40,15 @@ def validate_randomization(c, actor_terms):
     from sim2real.curricula.unified import UnifiedCurriculum
     course = OmegaConf.to_container(c.capability,resolve=True)
     UnifiedCurriculum(course)
-    if set(course['passing']['error_gates']) != {'foot_position_max_m','base_height_error_m'}:
-        raise ValueError('Unified course requires foot and base-height fraction gates')
+    passing = course['passing']
+    ratio = passing['termination_ratio']
+    if not math.isfinite(ratio) or not 0 < ratio < 1:
+        raise ValueError('Curriculum termination_ratio must be between 0 and 1')
+    sources = {'foot_position_max_m':'foot_position_error_m',
+               'base_position_error_m':'base_position_error_m',
+               'base_orientation_error_rad':'base_orientation_error_rad'}
+    if set(passing['error_gates']) != set(sources):
+        raise ValueError('Course requires foot, base-position and reference-orientation gates')
+    for name, source in sources.items():
+        if not math.isclose(passing['error_gates'][name]['threshold'],getattr(task,source)*ratio,rel_tol=1e-12,abs_tol=0):
+            raise ValueError('Course thresholds must equal termination_ratio times termination: '+name)

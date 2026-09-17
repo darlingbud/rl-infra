@@ -36,9 +36,15 @@ class RewardContractTests(unittest.TestCase):
 
     def test_perfect_tracking_and_raw_kernels(self):
         total,terms,kernels = self.evaluate()
-        self.assertEqual(len(terms),14)
-        torch.testing.assert_close(total,torch.full((2,),.16))
-        torch.testing.assert_close(kernels,torch.ones(2,7))
+        self.assertEqual(len(terms),13)
+        maximum = sum(t.weight for t in self.c.terms.values() if t.weight > 0)*.02
+        torch.testing.assert_close(total,torch.full((2,),maximum))
+        torch.testing.assert_close(kernels,torch.ones(2,6))
+
+    def test_foot_orientation_does_not_affect_reward(self):
+        current = self.state()
+        current.keybody_quat_w[:] = torch.tensor([0.,1.,0.,0.])
+        torch.testing.assert_close(self.evaluate(current=current), self.evaluate())
 
     def test_resolved_runtime_config_preserves_every_term(self):
         from sim2real.config.schema import Reward
@@ -53,15 +59,54 @@ class RewardContractTests(unittest.TestCase):
         torch.testing.assert_close(actual,expected)
         self.c.terms.base_position.weight = 0
         _,_,kernels = self.evaluate()
-        torch.testing.assert_close(kernels,torch.ones(2,7))
+        torch.testing.assert_close(kernels,torch.ones(2,5))
 
-    def test_slip_reference_mask_not_force(self):
+    def test_config_selection_shared_by_reward_rsi_and_critic(self):
+        from sim2real.config.reward import tracking_names
+        from sim2real.motions.sampling import TrackingSimilarity
+        from sim2real.policy.observation_spec import widths
+        del self.c.terms.base_orientation
+        self.c.terms.base_position.tracking = False
+        self.c.terms.base_linear_velocity.weight = 0
+        validate_config(self.c)
+        names = tracking_names(self.c)
+        self.assertEqual(names, ('base_angular_velocity','joint_position','keybody_position'))
+        current = self.state()
+        current.joint_pos.fill_(.3)
+        _, components, kernels = self.evaluate(current=current)
+        self.assertEqual(kernels.shape, (2,3))
+        expected = torch.stack([components[n]/(.02*self.c.terms[n].weight) for n in names],-1)
+        torch.testing.assert_close(kernels,expected)
+        similarity = TrackingSimilarity(self.c,.02)
+        self.assertEqual(similarity.selected,names)
+        weights = torch.tensor([self.c.terms[n].weight for n in names])
+        torch.testing.assert_close(similarity(components),(kernels*weights).sum(-1)/weights.sum())
+        self.assertEqual(widths(12,4,31,27,0,len(names))['tracking_rewards'],3)
+
+    def test_slip_huber_actual_force_mask_and_average(self):
         r = self.state()
-        r.keybody_contact[:] = torch.tensor([1.,0.,1.,0.])
+        r.keybody_contact = None
         v = torch.zeros(2,4,3)
-        v[:,:,0] = torch.tensor([4.,100.,1.,100.])
-        _,terms,_ = self.evaluate(reference=r,foot_velocity_w=v,dt=1.)
-        torch.testing.assert_close(terms['feet_slip'],torch.full((2,),-.15))
+        v[:,:,0] = torch.tensor([.05,.2,100.,100.])
+        forces = torch.zeros(2,4,3)
+        forces[0,:,2] = torch.tensor([6.,-6.,5.,0.])
+        # Large horizontal force alone must not activate the vertical-force gate.
+        forces[:,3,0] = 100.
+        _,terms,_ = self.evaluate(reference=r,foot_velocity_w=v,contact_force_w=forces,dt=.02)
+        expected = -.25*.02*(.125+1.5)/2
+        torch.testing.assert_close(terms['feet_slip'],torch.tensor([expected,0.]))
+        v[:,:,0] = .1
+        forces[:,:,2] = 6.
+        _,terms,_ = self.evaluate(reference=r,foot_velocity_w=v,contact_force_w=forces,dt=1.)
+        torch.testing.assert_close(terms['feet_slip'],torch.full((2,),-.25*.5))
+
+    def test_slip_parameters_validated(self):
+        for key in ('speed_scale','contact_force_threshold_n'):
+            for value in (0.,-1.,float('nan'),float('inf')):
+                c = deepcopy(self.c)
+                c.terms.feet_slip.parameters[key] = value
+                with self.assertRaisesRegex(ValueError,'positive speed scale'):
+                    validate_config(c)
 
     def test_contact_force_l2_and_dt_once(self):
         forces = torch.zeros(2,4,3)
@@ -84,14 +129,55 @@ class RewardContractTests(unittest.TestCase):
         c.keybody_pos_w = rotate(q[:,None,:].expand(-1,4,-1),r.keybody_pos_w)+c.base_pos_w[:,None,:]
         c.keybody_quat_w = multiply(q[:,None,:].expand(-1,4,-1),r.keybody_quat_w)
         _,_,kernels = self.evaluate(c,r)
-        torch.testing.assert_close(kernels[:,5:],torch.ones(2,2))
+        torch.testing.assert_close(kernels[:,5:],torch.ones(2,1))
 
     def test_sigma_dimension_and_survival(self):
         c = self.state()
         c.keybody_pos_w[:,:,0] = .1
         _,terms,kernels = self.evaluate(c,terminated=torch.tensor([True,False]))
-        torch.testing.assert_close(kernels[:,5],torch.full((2,),math.exp(-.25)))
+        expected = math.exp(-.25*.1**2/self.c.terms.keybody_position.parameters.sigma**2)
+        torch.testing.assert_close(kernels[:,5],torch.full((2,),expected))
         torch.testing.assert_close(terms['survival'],torch.tensor([0.,.02]))
+
+    def test_fourth_power_foot_aggregation(self):
+        self.c.terms.keybody_position.parameters.sigma = .05
+        for feet, expected in [(1,math.exp(-.5)),(2,math.exp(-math.sqrt(.5))),(4,math.exp(-1.))]:
+            current = self.state()
+            # Each selected foot is 10 cm away along a 3D direction.
+            current.keybody_pos_w[:,:feet,:2] = torch.tensor([.06,.08])
+            _,_,kernels = self.evaluate(current=current)
+            torch.testing.assert_close(kernels[:,5],torch.full((2,),expected))
+
+    def test_legacy_calibration_of_existing_tracking_terms(self):
+        # Common base frames isolate kernel calibration from coordinate semantics.
+        current = self.state()
+        current.base_pos_w[:,0] = .03
+        current.base_quat_w[:] = torch.tensor([math.cos(.05),0.,0.,math.sin(.05)])
+        current.base_lin_vel_w[:,0] = .2
+        current.base_ang_vel_w[:,0] = .3
+        current.joint_pos[:] = .07
+        local = torch.zeros(2,4,3)
+        local[:,:,0] = .04
+        current.keybody_pos_w = rotate(current.base_quat_w[:,None,:].expand(-1,4,-1),local)+current.base_pos_w[:,None,:]
+        _,terms,_ = self.evaluate(current=current)
+        legacy = {
+            'base_position': (3., .03**2, .07),
+            'base_orientation': (3., .1**2, .21),
+            'base_linear_velocity': (1., .2**2, .3),
+            'base_angular_velocity': (1., .3**2, .5),
+            'joint_position': (1.5, 12*.07**2, .4156921938165305),
+            'keybody_position': (3., 4*.04**2, .1),
+        }
+        for name,(weight,error,std) in legacy.items():
+            with self.subTest(term=name):
+                self.assertEqual(self.c.terms[name].weight,weight)
+                expected = .02*weight*math.exp(-error/std**2)
+                torch.testing.assert_close(terms[name],torch.full((2,),expected))
+
+    def test_reject_ambiguous_foot_aggregation(self):
+        self.c.terms.keybody_position.parameters.aggregation = 'rms'
+        with self.assertRaisesRegex(ValueError,'power_mean_4'):
+            validate_config(self.c)
 
     def test_unsquared_regularizers(self):
         action = torch.zeros(2,12)
@@ -105,10 +191,34 @@ class RewardContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_config(self.c)
 
-    def test_unknown_reference_contacts_rejected(self):
+    def test_raw_action_limits_use_squared_excess_mean_and_dt(self):
+        self.assertNotIn('joint_position_limit', self.c.terms)
+        action = torch.zeros(2,12)
+        action[0,:4] = torch.tensor([3.,-3.,2.99,-2.99])
+        action[1,:2] = torch.tensor([4.,-5.])
+        _,terms,kernels = self.evaluate(raw_action=action)
+        torch.testing.assert_close(terms['raw_action_limits'],torch.tensor([0.,-.1*.02*5/12]))
+        self.assertEqual(kernels.shape[-1],6)
+        self.c.terms.raw_action_limits.parameters.threshold = 1.
+        _,terms,_ = self.evaluate(raw_action=torch.full((2,12),2.),dt=1.)
+        torch.testing.assert_close(terms['raw_action_limits'],torch.full((2,),-.1))
+        del self.c.terms['raw_action_limits']
+        _,terms,_ = self.evaluate(raw_action=action)
+        self.assertNotIn('raw_action_limits',terms)
+
+    def test_raw_action_threshold_validation(self):
+        for threshold in (0.,-1.,float('nan'),float('inf')):
+            with self.subTest(threshold=threshold):
+                self.c.terms.raw_action_limits.parameters.threshold = threshold
+                with self.assertRaisesRegex(ValueError,'positive threshold'):
+                    validate_config(self.c)
+
+    def test_reward_does_not_require_reference_contacts(self):
         names = list(self.c.zest.keybody_names)
         motion = NS(manifest={'base_body_name':'base'},arrays={
             'body_names':np.array(['base']+names),'contact_names':np.array(names),
             'contact_state':np.array([[1,0,-1,0]])})
-        with self.assertRaises(MotionValidationError):
-            check_reward_reference(self.c,motion,{'body_names':['base']+names})
+        check_reward_reference(self.c,motion,{'body_names':['base']+names})
+        del motion.arrays['contact_state']
+        del motion.arrays['contact_names']
+        check_reward_reference(self.c,motion,{'body_names':['base']+names})

@@ -28,24 +28,25 @@ class TerminationTests(unittest.TestCase):
         self.force[1,0,0] = 1.
         self.assertEqual(self.evaluate(), [True,False])
 
-    def test_reference_height_not_absolute_height(self):
+    def test_vertical_error_uses_reference_position_distance(self):
         self.assertEqual(self.evaluate(), [False,False])
         pos = self.pos.clone()
-        pos[:,2] = torch.tensor([-.151,.15])
+        pos[:,2] = torch.tensor([-.101,.09])
         self.assertEqual(self.evaluate(pos=pos, feet=self.feet+pos[:,None,:]), [True,False])
 
     def test_any_foot_full_xyz_error(self):
         feet = self.feet.clone()
-        feet[0,2,:2] = torch.tensor([.091,.12])
-        feet[1,1,:2] = torch.tensor([.09,.12])
+        feet[0,2,:2] = torch.tensor([.049,.065])
+        feet[1,1,0] = .08
         self.assertEqual(self.evaluate(feet=feet), [True,False])
 
-    def test_absolute_roll_not_reference_tilt_or_yaw(self):
+    def test_relative_yaw_and_independent_absolute_roll(self):
         quat = self.quat.clone()
-        # Absolute roll fails even if the reference shares that roll; yaw is free.
+        # Reference-relative yaw fails, but matching reference yaw does not.
+        # Absolute roll still fails even when the reference shares that roll.
         quat[0] = torch.tensor([2**-.5,2**-.5,0.,0.])
         quat[1] = torch.tensor([0.,0.,0.,1.])
-        self.assertEqual(self.evaluate(quat=quat), [True,False])
+        self.assertEqual(self.evaluate(quat=quat), [True,True])
         self.quat.copy_(quat)
         self.assertEqual(self.evaluate(), [True,False])
 

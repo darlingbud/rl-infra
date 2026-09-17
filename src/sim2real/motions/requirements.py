@@ -21,14 +21,3 @@ def check_reward_reference(reward, motion, asset):
         missing = sorted(set(names)-set(available))
         require(not missing, f'{path} ({source})',
                 f'missing keybodies {missing}; supply body_pos_w/body_quat_w for every selected body')
-    if 'feet_slip' in reward.terms:
-        require('contact_names' in motion.arrays and 'contact_state' in motion.arrays,
-                'motion.contacts', 'foot slip requires reference contact labels')
-        contact_names = motion.arrays['contact_names'].tolist()
-        missing = sorted(set(names)-set(contact_names))
-        require(not missing, 'reward.zest.keybody_names (contacts)',
-                f'missing contact labels {missing}; foot slip requires one label per keybody')
-        indices = [contact_names.index(name) for name in names]
-        labels = motion.arrays['contact_state'][:,indices]
-        require(bool(((labels == 0) | (labels == 1)).all()), 'motion.contact_state',
-                'foot slip requires known binary contact labels for every selected keybody')

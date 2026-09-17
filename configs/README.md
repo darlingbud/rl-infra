@@ -12,7 +12,7 @@
 | `environment/task` | 足端/基座误差、接触、倾角、速度终止条件 |
 | `learning/observation` | `default` 单帧；`history10_future10` 稀疏历史与未来参考 |
 | `learning/action` | 参考关节位置加残差、限幅 |
-| `learning/reward` | 唯一 `default`：七项跟踪、四项正则、存活、足滑与接触力 |
+| `learning/reward` | 唯一 `default`：六项跟踪（无足端姿态）、四项正则、存活、足滑与接触力；RSI/Critic 按配置选择跟踪项 |
 | `learning/algorithm` | PPO、学习率和 KL 调度 |
 | `learning/network` | Actor/Critic MLP |
 | `learning/train` | 环境数、采样步数、迭代、检查点恢复 |

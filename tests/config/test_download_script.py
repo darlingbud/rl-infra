@@ -35,7 +35,7 @@ class DownloadTests(unittest.TestCase):
             if args[0] == 'ssh':
                 return subprocess.CompletedProcess(args, 0, json.dumps(metadata))
             self.assertEqual(args[0], 'scp')
-            self.assertTrue(args[-2].startswith('vm-48-9:/home/ubuntu/'))
+            self.assertTrue(args[-2].startswith('vm-48-9:/home/ubuntu/work/rl-infra/runs/'))
             target = Path(args[-1])
             target.write_bytes(contents[target.name])
             return subprocess.CompletedProcess(args, 0)

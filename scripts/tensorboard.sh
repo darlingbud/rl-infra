@@ -7,18 +7,18 @@ case "${1:-}" in
     1|server1|sever1)
         server=server1
         local_port=16001
-        logdir=/home/xiaoyang/work/sim2real/refactor/runs
+        logdir=/home/xiaoyang/work/rl-infra/runs
         remote_python=/home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python
         ;;
     9|vm-48-9|xiaoyang-server)
         server=vm-48-9
         local_port=16009
-        logdir=/home/ubuntu/work/sim2real-v2-smoke/refactor/runs
+        logdir=/home/ubuntu/work/rl-infra/runs
         ;;
     15|vm-48-15)
         server=vm-48-15
         local_port=16015
-        logdir=/home/ubuntu/work/sim2real-v2-smoke/refactor/runs
+        logdir=/home/ubuntu/work/rl-infra/runs
         ;;
     *) echo "Usage: $0 1|9|15 (or server1|sever1|vm-48-9|vm-48-15)" >&2; exit 2 ;;
 esac
@@ -44,7 +44,8 @@ healthy() { curl --noproxy '*' --fail --silent --max-time 3 http://127.0.0.1:600
 test -d "$1" || { echo "Log directory missing: $1" >&2; exit 1; }
 if port_open; then
     healthy || { echo 'Remote 6006 is occupied but HTTP health check failed.' >&2; exit 1; }
-    echo "Remote TensorBoard responds."
+    echo "Remote TensorBoard responds; reusing it without changing its log directory."
+    echo "If it was started for the old project, restart that TensorBoard with --logdir $1."
     exit 0
 fi
 test -x "$2" || { echo "Python executable missing: $2" >&2; exit 1; }

@@ -31,7 +31,9 @@ class ActionTargetLimitsTests(unittest.TestCase):
         lower, upper = center - half, center + half
         self.assertEqual(reference.shape[1],12)
         self.assertTrue(c.action.clip_target_to_limits)
-        self.assertIn('joint_position_limit', c.reward.terms)
+        # Removing a reward penalty does not remove target clipping.
+        self.assertNotIn('joint_position_limit', c.reward.terms)
+        self.assertIn('raw_action_limits', c.reward.terms)
         zeros = np.zeros_like(reference)
         expected = np.clip(reference,lower,upper)
         np.testing.assert_array_equal(numpy_target(zeros, reference, c.action, lower, upper), expected)

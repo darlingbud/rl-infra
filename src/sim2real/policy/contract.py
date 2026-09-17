@@ -1,5 +1,6 @@
 """Current policy metadata only; historical observation layouts are rejected."""
 from sim2real.policy.observation_spec import layout, widths, validate_observation, REFERENCE
+from sim2real.config.reward import tracking_names
 
 
 def interface(config, joint_names, topology=None):
@@ -13,7 +14,8 @@ def interface(config, joint_names, topology=None):
             raise ValueError('Unknown shape material ordering')
     sizes = widths(len(joint_names),len(config.robot.keybody_names),
                    len(topology['link_names']) if topology else 0,
-                   topology['shape_count'] if topology else 0,len(config.observation.future_reference_offsets))
+                   topology['shape_count'] if topology else 0,len(config.observation.future_reference_offsets),
+                   len(tracking_names(config.reward)))
     obs = config.observation
     return {
         'schema_version':'2.0', 'joint_names':list(joint_names),
@@ -39,7 +41,8 @@ def interface(config, joint_names, topology=None):
                      'gravity':'unit gravity in full base frame',
                      'keybody_positions_b':'R_base^T (p_keybody-p_base)',
                      'keybody_linear_velocities_b':'R_base^T v_keybody_world; not relative velocity',
-                     'tracking_rewards':'seven unweighted exponential kernels, no dt',
+                     'tracking_rewards':{'names':list(tracking_names(config.reward)),
+                                         'values':'unweighted exponential kernels, no dt'},
                      'task_phase':'current clip phase normalized by clip period',
                      'materials':'each PhysX shape: static friction, dynamic friction, restitution',
                      'actor_noise':'DR Gaussian noise before history insertion; Critic clean'},

@@ -14,6 +14,9 @@ from omegaconf import DictConfig, OmegaConf
 
 from sim2real.config.schema import Experiment
 
+if not OmegaConf.has_resolver('termination_fraction'):
+    OmegaConf.register_new_resolver('termination_fraction',lambda threshold,ratio: float(threshold)*float(ratio))
+
 
 class ConfigurationError(ValueError):
     pass
@@ -63,8 +66,9 @@ def validate(c: DictConfig) -> None:
         positive(path,True)
     for path in ('sim.dt','sim.env_spacing','sim.ground_size','sim.friction','robot.stiffness','robot.damping',
                  'robot.models.mujoco.timestep','robot.reference_position_tolerance_m','robot.reference_orientation_tolerance_rad',
-                 'task.episode_length_s','task.base_contact_force_n','task.base_height_error_m','task.foot_position_error_m',
-                 'task.base_roll_pitch_rad','task.base_speed_m_s',
+                 'task.episode_length_s','task.base_contact_force_n','task.foot_position_error_m',
+                 'task.base_roll_pitch_rad','task.base_speed_m_s','task.base_position_error_m',
+                 'task.base_orientation_error_rad',
                  'action.scale','algorithm.learning_rate','algorithm.max_grad_norm','algorithm.clip_param',
                  'algorithm.value_loss_coef','algorithm.desired_kl','network.init_noise_std','network.min_noise_std',
                  'network.max_noise_std','evaluation.duration_s','deployment.control_dt'):
@@ -128,7 +132,7 @@ def validate(c: DictConfig) -> None:
         except ValueError as exc:
             raise ConfigurationError(f'{path}: {exc}') from exc
     try:
-        validate_randomization(c.randomization,c.observation.actor_terms)
+        validate_randomization(c.randomization,c.observation.actor_terms,c.task)
     except ValueError as exc:
         raise ConfigurationError(f'randomization: {exc}') from exc
     if c.observation.future_reference_boundary=='episode_clamp':

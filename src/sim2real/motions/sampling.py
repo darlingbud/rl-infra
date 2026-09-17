@@ -53,7 +53,8 @@ class AdaptiveFrameSampler:
 class TrackingSimilarity:
     """Compile tracking selection once; no config traversal in the step loop."""
     def __init__(self, config, dt):
-        self.selected = tuple(name for name,term in config.terms.items() if term.tracking and term.weight > 0)
+        from sim2real.config.reward import tracking_names
+        self.selected = tracking_names(config)
         if not self.selected:
             raise ValueError('Adaptive RSI requires a positive tracking reward')
         factor = dt if config.scale_by_dt else 1.0

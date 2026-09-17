@@ -24,10 +24,24 @@ def test_preflight_does_not_invent_critic_dimensions():
         validate_interface(c,metadata,names)
 
 
+def test_critic_tracking_layout_follows_reward_configuration():
+    c,names,topology = setup_contract()
+    original = interface(c,names,topology)
+    c = compose_experiment(ROOT, ['reward.terms.base_position.tracking=false',
+                                  'reward.terms.joint_position.weight=0']).config
+    changed = interface(c,names,topology)
+    assert changed['observations']['critic']['dimension'] == original['observations']['critic']['dimension']-2
+    assert changed['observations']['actor'] == original['observations']['actor']
+    assert changed['semantics']['tracking_rewards']['names'] == [
+        'base_orientation','base_angular_velocity','base_linear_velocity','keybody_position']
+    with pytest.raises(ValueError):
+        validate_interface(c,original,names)
+
+
 def test_resolved_interface_dimensions_and_endpoint_semantics():
     c,names,topology = setup_contract()
     metadata = interface(c,names,topology)
-    assert metadata['observations']['critic']['dimension'] == 241
+    assert metadata['observations']['critic']['dimension'] == 240
     assert metadata['reference']['action_target_offset_steps'] == 1
     assert metadata['reference']['reward_target_offset_steps'] == 1
     validate_interface(c,metadata,names)

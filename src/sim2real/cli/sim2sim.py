@@ -181,10 +181,13 @@ def run(args):
                 w,x,y,z=data.xquat[base_id]/np.linalg.norm(data.xquat[base_id])
                 roll=np.arctan2(2*(w*x+y*z),1-2*(x*x+y*y))
                 pitch=np.arcsin(np.clip(2*(w*y-z*x),-1,1))
+                ref_unit=reference_quat/np.linalg.norm(reference_quat)
+                rotation_error=2*np.arccos(np.clip(abs(np.dot(np.array([w,x,y,z]),ref_unit)),0.,1.))
                 failed={
                     'base_contact':bool(np.linalg.norm(force)>c.task.base_contact_force_n),
-                    'base_height':bool(height>c.task.base_height_error_m),
+                    'base_position':bool(np.linalg.norm(data.xpos[base_id]-reference_pos[base])>c.task.base_position_error_m),
                     'base_orientation':bool(abs(roll)>c.task.base_roll_pitch_rad or abs(pitch)>c.task.base_roll_pitch_rad),
+                    'base_orientation_tracking':bool(rotation_error>c.task.base_orientation_error_rad),
                     'base_speed':bool(np.linalg.norm(data.qvel[bv:bv+3])>c.task.base_speed_m_s),
                     'foot_position':bool(norms.max()>c.task.foot_position_error_m),
                 }

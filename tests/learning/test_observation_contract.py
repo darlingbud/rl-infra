@@ -21,10 +21,10 @@ class ObservationContractTests(unittest.TestCase):
         return c
 
     def test_default_and_sparse_dimensions(self):
-        for preview,actor,critic in [(False,64,161+17+3*21),(True,704,801+17+3*21)]:
+        for preview,actor,critic in [(False,64,160+17+3*21),(True,704,800+17+3*21)]:
             c = self.config(preview)
             validate_observation(c)
-            s = widths(12,4,17,21,len(c.future_reference_offsets))
+            s = widths(12,4,17,21,len(c.future_reference_offsets),6)
             self.assertEqual(layout(c,'actor',s)['dimension'],actor)
             self.assertEqual(layout(c,'critic',s)['dimension'],critic)
 
@@ -34,7 +34,7 @@ class ObservationContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_observation(c)
         with self.assertRaises(ValueError):
-            layout(c,'actor',widths(12,4,17,21,0))
+            layout(c,'actor',widths(12,4,17,21,0,6))
 
     def test_actor_rejects_privilege(self):
         c = self.config()
@@ -89,13 +89,13 @@ class ObservationContractTests(unittest.TestCase):
 
     def test_assembler_default_no_history_allocation(self):
         c = self.config()
-        sizes = widths(12,4,17,21,0)
+        sizes = widths(12,4,17,21,0,6)
         assembler = ObservationAssembler(c,sizes,2,'cpu')
         self.assertFalse(assembler.histories)
         state = {name:torch.zeros(2,width) for name,width in sizes.items()}
         result = assembler.assemble({'actor':state,'critic':state},0)
         self.assertEqual(result['actor'].shape,(2,64))
-        self.assertEqual(result['critic'].shape,(2,241))
+        self.assertEqual(result['critic'].shape,(2,240))
         self.assertIs(result,assembler.assemble({},0))
         del state['dr_link_masses']
         with self.assertRaises(KeyError):
@@ -103,13 +103,13 @@ class ObservationContractTests(unittest.TestCase):
 
     def test_assembler_sparse_clean_critic_and_partial_reset(self):
         c = self.config(True)
-        sizes = widths(12,4,17,21,10)
+        sizes = widths(12,4,17,21,10,6)
         assembler = ObservationAssembler(c,sizes,2,'cpu')
         clean = {name:torch.zeros(2,width) for name,width in sizes.items()}
         actor = {name:value+5 for name,value in clean.items()}
         result = assembler.assemble({'actor':actor,'critic':clean},0)
         self.assertEqual(result['actor'].shape,(2,704))
-        self.assertEqual(result['critic'].shape,(2,881))
+        self.assertEqual(result['critic'].shape,(2,880))
         self.assertTrue(torch.all(result['actor'] == 5))
         self.assertTrue(torch.all(result['critic'] == 0))
         assembler.reset(torch.tensor([0]))

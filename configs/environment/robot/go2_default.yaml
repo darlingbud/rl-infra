@@ -8,7 +8,8 @@ asset_manifest: ${robot.models.isaaclab.asset_manifest}
 stiffness: 50.0
 damping: 4
 actuator_kind: unitree_go2
-soft_joint_limit_factor: 0.9
+# 不收缩关节范围：目标角按模型原始上下限裁剪。
+soft_joint_limit_factor: 1.0
 joint_friction: 0.01
 # 力矩—转速包络：转速单位 rad/s，力矩单位 N·m。
 torque_speed:

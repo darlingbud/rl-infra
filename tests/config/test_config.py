@@ -78,6 +78,8 @@ class ConfigTests(unittest.TestCase):
     def test_current_termination_requires_thresholds_and_rejects_history_switch(self):
         for override in ('task.base_roll_pitch_rad=null','task.base_speed_m_s=null',
                          'task.base_roll_pitch_rad=0','task.base_speed_m_s=.nan',
+                         'task.base_orientation_error_rad=null','task.base_orientation_error_rad=0',
+                         'task.base_orientation_error_rad=.nan',
                          '+task.base_contact_use_history=true',
                          '+task.base_position_error_m=0.2','+task.base_orientation_error_rad=0.5',
                          '+task.base_gravity_z_error=0.8','+task.foot_height_error_m=0.1'):

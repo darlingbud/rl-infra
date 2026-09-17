@@ -27,4 +27,4 @@ export PYTHONPATH="${refactor_root}/src${PYTHONPATH:+:${PYTHONPATH}}"
 exec "$player_python" -B -m sim2real.cli.play_motion \
     --project-root "$refactor_root" \
     --motion "$motion_package" \
-    robot=go2_dual "$@"
+    "$@"

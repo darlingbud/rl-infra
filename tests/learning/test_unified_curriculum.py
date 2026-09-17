@@ -9,7 +9,8 @@ from sim2real.curricula.unified import GateAccumulator, UnifiedCurriculum
 class UnifiedCourseTests(unittest.TestCase):
     def setUp(self):
         root = Path(__file__).resolve().parents[2]
-        self.config = OmegaConf.to_container(OmegaConf.load(root/'configs/learning/dr/curriculum/default.yaml'))
+        from sim2real.config.runtime import compose_experiment
+        self.config = OmegaConf.to_container(compose_experiment(root).config.randomization.capability,resolve=True)
 
     def counts(self, samples=100, within=95, episodes=100, successes=95):
         return dict(samples=samples,within={n:within for n in self.config['passing']['error_gates']},
@@ -36,7 +37,7 @@ class UnifiedCourseTests(unittest.TestCase):
         self.config['passing']['window_iterations'] = 1
         course = UnifiedCurriculum(self.config)
         bad = self.counts()
-        bad['within']['base_height_error_m'] = 94
+        bad['within']['base_position_error_m'] = 94
         self.assertFalse(course.observe(bad)['upgraded'])
         self.assertFalse(course.observe(self.counts(successes=94))['upgraded'])
         self.assertFalse(course.observe(self.counts(episodes=0,successes=0))['upgraded'])
@@ -73,10 +74,11 @@ class UnifiedCourseTests(unittest.TestCase):
     def test_terminal_and_nonfinite_counts(self):
         acc = GateAccumulator(self.config['passing'],'cpu')
         acc.add({'foot_position_max_m':torch.tensor([.04,.1,float('nan')]),
-                 'base_height_error_m':torch.tensor([.01,.04,.04])},
+                 'base_position_error_m':torch.tensor([.01,.04,.04]),
+                 'base_orientation_error_rad':torch.tensor([.01,.04,.04])},
                 torch.tensor([False,True,True]),torch.tensor([True,False,True]))
         counts = acc.drain()
-        self.assertEqual(counts,dict(samples=3,within={'foot_position_max_m':1,'base_height_error_m':3},
+        self.assertEqual(counts,dict(samples=3,within={'foot_position_max_m':1,'base_position_error_m':3,'base_orientation_error_rad':3},
                                      episodes=3,successes=1))
         self.assertEqual(acc.drain()['samples'],0)
 

@@ -16,10 +16,13 @@ def main(argv=None):
     parser.add_argument('--gui', action='store_true', help='Show Isaac Sim (default headless)')
     parser.add_argument('--run-name', help='New run directory name, never overwritten')
     parser.add_argument('--rerun-url', help='Rerun SDK endpoint, for example 127.0.0.1:9876')
-    parser.add_argument('--rerun-envs', type=int, default=5, help='Number of live training environments to visualize')
+    parser.add_argument('--rerun-recording-id', help='Shared recording name for local model rendering')
+    parser.add_argument('--rerun-envs', type=int, default=1, help='Number of live training environments to visualize (default: env_0 only)')
     parser.add_argument('--rerun-every', type=int, default=5, help='Log every N control steps')
     parser.add_argument('overrides', nargs='*')
     args = parser.parse_args(argv)
+    if args.rerun_envs <= 0 or args.rerun_every <= 0:
+        parser.error('--rerun-envs and --rerun-every must be positive')
     started = boundary = time.perf_counter()
     timing = {}
     def mark(name):
@@ -57,7 +60,8 @@ def main(argv=None):
         from isaaclab_rl.rsl_rl import RslRlVecEnvWrapper
         env_cfg = environment_config(c, asset, Path(paths['robot.asset_manifest']), motion, directory/'asset_cache')
         rerun_options = None if args.rerun_url is None else {
-            'url':args.rerun_url,'count':args.rerun_envs,'every':args.rerun_every}
+            'url':args.rerun_url,'count':args.rerun_envs,'every':args.rerun_every,
+            'recording_id':args.rerun_recording_id}
         env = RslRlVecEnvWrapper(JointReferenceEnv(env_cfg, c, motion, asset,rerun_options), clip_actions=None)
         mark('environment_creation_s')
         from sim2real.policy.contract import interface

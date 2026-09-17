@@ -20,6 +20,7 @@ from sim2real.mdp.zest import TrackingState, evaluate as zest_reward
 from sim2real.motions.loop import effective_loop, runtime_reference_arrays
 from sim2real.learning.metrics import RolloutMetrics
 from sim2real.mdp.zest import orientation_error_squared
+from sim2real.config.reward import tracking_names
 
 
 @configclass
@@ -73,7 +74,7 @@ def environment_config(c, asset, asset_path, motion, cache):
         actuators={'joints': actuator})
     return JointEnvCfg(decimation=c.sim.decimation, episode_length_s=c.task.episode_length_s,
         action_space=len(names), observation_space=layout(c.observation,'actor',
-            widths(len(names),len(c.robot.keybody_names),0,0,len(c.observation.future_reference_offsets)))['dimension'],
+            widths(len(names),len(c.robot.keybody_names),0,0,len(c.observation.future_reference_offsets),len(tracking_names(c.reward))))['dimension'],
         # Critic width is resolved after PhysX loads the articulation.
         state_space=0,
         seed=c.train.seed, robot_cfg=robot,
@@ -87,7 +88,7 @@ class JointReferenceEnv(DirectRLEnv):
     def _configure_gym_env_spaces(self):
         c = self.project_config
         self.observation_sizes = widths(len(self.motion.arrays['joint_names']),len(c.robot.keybody_names),
-            len(self.robot.body_names),self.robot.root_physx_view.max_shapes,len(c.observation.future_reference_offsets))
+            len(self.robot.body_names),self.robot.root_physx_view.max_shapes,len(c.observation.future_reference_offsets),len(tracking_names(c.reward)))
         self.cfg.observation_space = layout(c.observation,'actor',self.observation_sizes)['dimension']
         self.cfg.state_space = layout(c.observation,'critic',self.observation_sizes)['dimension']
         super()._configure_gym_env_spaces()
@@ -154,7 +155,8 @@ class JointReferenceEnv(DirectRLEnv):
         self.reward_contact_ids = [self.foot_contact.body_names.index(n) for n in self.reward_keybody_names]
         # Binary contact validation is performed once during preflight.
         self.observation_assembler = ObservationAssembler(c.observation,self.observation_sizes,self.num_envs,self.device)
-        self.tracking_rewards = torch.ones(self.num_envs,7,device=self.device)
+        self.tracking_names = tracking_names(self.reward_config)
+        self.tracking_rewards = torch.ones(self.num_envs,len(self.tracking_names),device=self.device)
         self._observation_step = -1
         self._cached_obs = None
         # Even nominal playback exposes actual physical parameters to the Critic.
@@ -278,7 +280,8 @@ class JointReferenceEnv(DirectRLEnv):
                  data.joint_acc[:,self.joint_ids], torque[:,self.joint_ids],
                  self.action_lower, self.action_upper, -self.effort, self.effort, self.reset_terminated, config, self.step_dt,
                  foot_velocity_w=data.body_link_lin_vel_w[:,self.keybody_ids],
-                 contact_force_w=self.foot_contact.data.net_forces_w[:,self.reward_contact_ids])
+                 contact_force_w=self.foot_contact.data.net_forces_w[:,self.reward_contact_ids],
+                 selected_tracking=self.tracking_names)
         if self.diagnostics_enabled:
             for name,value in components.items():
                 self.metrics.add(f'Reward/{config.kind}/{name}',value)

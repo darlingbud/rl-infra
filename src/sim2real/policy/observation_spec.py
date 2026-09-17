@@ -5,8 +5,8 @@ REFERENCE = ('reference_base_height', 'reference_base_lin_vel_b', 'reference_bas
              'reference_gravity_b', 'reference_joint_pos')
 
 
-def widths(joints, keybodies, links, shapes, preview_count):
-    if any(type(v) is not int or v < 0 for v in (joints,keybodies,links,shapes,preview_count)):
+def widths(joints, keybodies, links, shapes, preview_count, tracking_count):
+    if any(type(v) is not int or v < 0 for v in (joints,keybodies,links,shapes,preview_count,tracking_count)):
         raise ValueError('Observation dimensions require nonnegative integer sizes')
     if joints == 0 or keybodies == 0:
         raise ValueError('Observation requires joints and keybodies')
@@ -17,7 +17,7 @@ def widths(joints, keybodies, links, shapes, preview_count):
         'future_reference':preview_count*(10+joints), 'base_lin_vel':3, 'base_height':1,
         'base_contact_force_b':3, 'keybody_contact_forces_b':3*keybodies,
         'keybody_positions_b':3*keybodies, 'keybody_linear_velocities_b':3*keybodies,
-        'tracking_rewards':7, 'task_phase':1, 'dr_link_masses':links,
+        'tracking_rewards':tracking_count, 'task_phase':1, 'dr_link_masses':links,
         'dr_shape_materials':3*shapes, 'dr_base_com_offset_b':3, 'dr_joint_stiffness':joints,
         'dr_joint_damping':joints, 'dr_applied_base_delta_v_xy_w':2,
         'dr_applied_foot_forces_w':3*keybodies, 'dr_observation_noise_std':4,
@@ -26,7 +26,7 @@ def widths(joints, keybodies, links, shapes, preview_count):
 
 
 def validate_observation(config):
-    allowed = set(widths(12,4,1,1,len(config.future_reference_offsets)))
+    allowed = set(widths(12,4,1,1,len(config.future_reference_offsets),0))
     actor_allowed = set(PROPRIOCEPTION+REFERENCE) | {'future_reference'}
     for group in ('actor','critic'):
         terms = list(getattr(config,group+'_terms'))

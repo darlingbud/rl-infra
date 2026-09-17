@@ -11,8 +11,8 @@
 - `start_mode: adaptive`；也支持 `first`、`random`。
 
 每个控制步以正权重跟踪奖励之和除以其理论最大值，得到 [0,1] 相似度。
-排除存活、接触和正则化项；消去 dt。当前唯一奖励配置的七项跟踪核
-均标记 tracking=true；不支持历史 Mimic/legacy 奖励分支。
+排除存活、接触和正则化项；消去 dt。按 reward.terms 顺序选择 tracking=true 且 weight>0 的项，当前默认六项跟踪核（不含足端姿态）。Critic 使用同一选择结果，但输入原始核值，不乘权重或 dt。
+默认六项均标记 tracking=true；不支持历史 Mimic/legacy 奖励分支。
 对实际执行的 episode 步求平均（含终止步），得到 s。
 正常结束、超时和失败结束均反馈 `1-s`，不额外混入二值失败标记。
 

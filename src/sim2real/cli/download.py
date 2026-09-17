@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 
-REMOTE_ROOT = '/home/ubuntu/work/sim2real-v2-smoke/refactor/runs'
+REMOTE_ROOT = '/home/ubuntu/work/rl-infra/runs'
 REMOTE_PYTHON = '/home/ubuntu/miniconda3/envs/env_isaaclab/bin/python'
 SERVERS = {'1': '1', '01': '1', 'server1': '1', '9': '9', 'vm-48-9': '9', '15': '15', 'vm-48-15': '15'}
 
@@ -67,7 +67,7 @@ def download(server, experiment, run_name, project_root, checkpoint=None):
         raise ValueError('An explicit run name is required with --checkpoint')
     number = SERVERS[server]
     host = 'server1' if number == '1' else f'vm-48-{number}'
-    remote_root = '/home/xiaoyang/work/sim2real/refactor/runs' if number == '1' else REMOTE_ROOT
+    remote_root = '/home/xiaoyang/work/rl-infra/runs' if number == '1' else REMOTE_ROOT
     remote_python = '/home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python' if number == '1' else REMOTE_PYTHON
     command = shlex.join([remote_python, '-c', REMOTE_DISCOVER,
                           remote_root, experiment, run_name or '', checkpoint or ''])

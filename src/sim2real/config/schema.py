@@ -15,7 +15,8 @@ class Task:
     name: str = MISSING
     episode_length_s: float = MISSING
     base_contact_force_n: float = MISSING
-    base_height_error_m: float = MISSING
+    base_position_error_m: float = MISSING
+    base_orientation_error_rad: float = MISSING
     foot_position_error_m: float = MISSING
     foot_names: List[str] = MISSING
 
@@ -182,6 +183,7 @@ class ErrorGate:
 
 @dataclass
 class DRPassing:
+    termination_ratio: float = MISSING
     success_rate_min: float = MISSING
     reduction: str = MISSING
     error_gates: Dict[str, ErrorGate] = MISSING

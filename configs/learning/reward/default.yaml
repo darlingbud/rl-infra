@@ -1,5 +1,5 @@
-# ZEST 扩展奖励：7 项跟踪 + 4 项正则化 + 2 项足端接触惩罚 + 1 项存活。
-# 接触惩罚为本项目扩展，不属于原始 ZEST 通用 12 项。
+# ZEST 适配奖励：6 项跟踪 + 4 项正则化 + 2 项接触惩罚 + 1 项存活。
+# 当前实验将两项接触惩罚权重设为0，保留参数供后续调整。
 # tracking 标记由 RSI 读取，初始化时确定跟踪项及归一化分母。
 # 总奖励 = dt * sum(weight * term)。惩罚函数取非负幅值，故 weight 使用负数。
 kind: zest
@@ -7,12 +7,11 @@ scale_by_dt: true
 zest:
   kappa: 0.25
   keybody_names: ${robot.keybody_names}
-  # 关键刚体位置、姿态在各自基座的完整局部坐标系中比较。
+  # 关键刚体位置在各自基座的完整局部坐标系中比较；不再奖励足端姿态。
   # 实现约定：r_BF = R_B^T * (p_F_world - p_B_world)。
   # 参考端必须使用参考基座的 p_B_ref、R_B_ref 做同样转换，不能用实际基座转换参考足端。
   # e_F = r_BF_actual - r_BF_reference；去除完整 roll/pitch/yaw，不是仅去 yaw。
-  # 姿态同理：R_BF = R_B^T * R_F，比较实际/参考相对姿态的 SO(3) 误差。
-  # 整机刚性平移/旋转不产生此相对足端误差；基座位姿需由独立跟踪/终止项约束。
+  # 整机刚性平移/旋转不产生此相对足端位置误差；基座位姿需由独立跟踪/终止项约束。
   # 奖励、足端终止、RMS 日志、课程门槛必须统一该位置误差定义。
   # Critic 的 keybody position 也使用 r_BF。
   # Critic 若采用 ZEST 的 keybody linear velocity：v_F_in_B = R_B^T * v_F_world，
@@ -23,38 +22,41 @@ zest:
   torque_source: computed
 terms:
   # 跟踪项：exp(-kappa * squared_error / effective_sigma^2)。
+  # 对齐旧 freebase DR stepping_legacy 的已有跟踪项：旧 kappa=1，当前为0.25，
+  # 同一误差定义下 sigma=旧std/2；双方均乘dt，故权重直接沿用旧值。
+  # 不恢复旧关节速度项；保留当前局部足端坐标与四次方聚合，见足端注释。
   base_position:
     tracking: true
-    weight: 1.0
-    parameters: {sigma: 0.4}
+    weight: 3.0
+    parameters: {sigma: 0.035}
   base_orientation:
     tracking: true
     # 姿态误差使用 SO(3) 旋转角，不直接相减欧拉角。
-    weight: 1.0
-    parameters: {sigma: 0.5}
+    weight: 3.0
+    parameters: {sigma: 0.105}
   base_angular_velocity:
     tracking: true
     weight: 1.0
-    parameters: {sigma: 1.5}
+    parameters: {sigma: 0.25}
   base_linear_velocity:
     tracking: true
     weight: 1.0
-    parameters: {sigma: 0.6}
+    parameters: {sigma: 0.15}
   joint_position:
     tracking: true
-    weight: 1.0
-    # Effective sigma = sigma * sqrt(number of joints).
-    parameters: {sigma: 0.3}
+    weight: 1.5
+    # 旧std=0.4156921938165305作用于12关节平方和；当前使用RMS。
+    # sigma=旧std/(2*sqrt(12))=0.06 rad，此标定针对Go2的12关节。
+    parameters: {sigma: 0.06}
   keybody_position:
     tracking: true
-    weight: 1.0
-    # Effective sigma = sigma * sqrt(number of keybodies), not sqrt(3*n).
-    parameters: {sigma: 0.1}
-  keybody_orientation:
-    tracking: true
-    weight: 1.0
-    # Effective sigma = 0.4 * sqrt(number of keybodies).
-    parameters: {sigma: 0.4}
+    weight: 3.0
+    # d_i 为每足局部三维偏差长度；E=(mean(d_i^4))^(1/4)。
+    # 核仍为 exp(-kappa * E^2 / sigma^2)，不把指数直接改为四次方。
+    # 对齐BST旧std=0.06的尺度：四足等误差时sigma=0.06/(2*sqrt(4))=0.015。
+    # 非均匀足误差时四次方聚合比旧RMS更严格，不能对所有分布完全等价。
+    # 此处只对齐误差尺度；旧世界坐标与当前各自基座局部坐标的语义仍不同。
+    parameters: {sigma: 0.015, aggregation: power_mean_4}
   # 正则化：动作差、关节加速度使用 L2 范数（不平方）。
   action_smoothness:
     tracking: false
@@ -64,32 +66,25 @@ terms:
     tracking: false
     weight: -0.00001
     parameters: {}
-  joint_position_limit:
+  raw_action_limits:
     tracking: false
-    weight: -1.0
-    parameters: {}
+    # 旧 stepping_legacy：mean(max(abs(a_raw)-3, 0)^2)。
+    # 使用tanh和残差scale之前的原始策略动作，不是目标关节角。
+    weight: -0.1
+    parameters: {threshold: 3.0}
   joint_torque_limit:
     tracking: false
     weight: -0.1
     parameters: {}
-  # 足滑使用参考轨迹接触标志；过大接触力惩罚仍使用仿真实际接触力。
-  # 两项已接入 ZEST：足滑使用参考 contact 标志；过力使用当前传感器接触力。
   feet_slip:
     tracking: false
-    # sum_i 1(contact_state_i == 1) * sqrt(||v_i,xy_world||_2)。
-    # 使用当前参考帧的足端 contact_state：1=接触，0=摆动。
-    # 要求足端标签为已知 0/1，缺失或未知标签应报错，不回退到力阈值。
-    # 参考接触阶段计算水平滑动惩罚，不额外要求实际接触力超过阈值。
-    # 足滑速度必须相对地面；静止水平地面取世界系足端水平速度。
-    # 禁止用相对基座速度或上述 Critic 的基座坐标速度直接替代水平地面滑动速度。
-    weight: -0.05
-    parameters: {contact_source: reference_contact_state}
+    # 仅 |Fz| > 5N 的足有效；水平速度经缩放Huber后对有效足取平均。
+    weight: 0.0
+    parameters: {speed_scale: 0.1, contact_force_threshold_n: 5.0}
   feet_contact_force:
     tracking: false
-    # 沿用 Go2 mimic：max(sqrt(sum_i Fz_i^2) - 200N, 0)。
-    # 200N 是四足竖直接触力向量的 L2 阈值，不是单足阈值或四足力之和。
-    # 不因超过阈值而终止；仅对超出部分线性扣分。
-    weight: -0.0010689760054702555
+    # max(sqrt(sum_i Fz_i^2) - 200N, 0)，阈值不是单足力或四足力之和。
+    weight: 0.0
     parameters: {max_force_n: 200.0}
   survival:
     tracking: false

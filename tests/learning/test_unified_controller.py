@@ -27,7 +27,8 @@ def fixture(tmp_path):
 
 def add_pass(env):
     env.course_counts.add({'foot_position_max_m':torch.tensor([.02,.04]),
-                          'base_height_error_m':torch.tensor([.03,.04])},
+                          'base_position_error_m':torch.tensor([.03,.04]),
+                          'base_orientation_error_rad':torch.tensor([.03,.04])},
                          torch.tensor([False,False]),torch.tensor([True,True]))
 
 
@@ -77,11 +78,12 @@ def test_jsonl_records_unpassed_gates_without_tensorboard(tmp_path):
     env,runner,controller,buffers = fixture(tmp_path)
     controller.logging = OmegaConf.create({'jsonl':{'enabled':True},'console':{'enabled':False}})
     env.course_counts.add({'foot_position_max_m':torch.tensor([.08,.09]),
-                          'base_height_error_m':torch.tensor([.01,.02])},
+                          'base_position_error_m':torch.tensor([.01,.02]),
+                          'base_orientation_error_rad':torch.tensor([.01,.02])},
                          torch.tensor([True,True]),torch.tensor([False,False]))
     controller.after_training_iteration(runner=runner,iteration=0,obs={},**buffers)
     event = json.loads((tmp_path/'curriculum_events.jsonl').read_text())
     assert event['iteration'] == 0 and not event['upgraded']
     assert event['evaluated_window']['fractions']['foot_position_max_m'] == 0
-    assert event['evaluated_window']['fractions']['base_height_error_m'] == 1
+    assert event['evaluated_window']['fractions']['base_position_error_m'] == 1
     runner.env.reset.assert_not_called()

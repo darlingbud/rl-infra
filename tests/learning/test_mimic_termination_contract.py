@@ -24,14 +24,15 @@ def test_translation_invariance_and_shared_max_error():
 
 def test_exact_threshold_is_not_failure_and_current_force_is_used():
     args = inputs()
-    args[0][:,2] = .15
-    args[4][:,:,2] = .15
+    args[0][:,2] = .10
+    args[4][:,:,2] = .10
     args[6][0,0,2] = 1.
     args[6][1,0,2] = 1.01
     reasons,errors,_ = evaluate_termination(*args)
-    assert not reasons['base_height'].any()
+    assert 'base_height' not in reasons
+    assert not reasons['base_position'].any()
     assert reasons['base_contact'].tolist() == [False,True]
-    torch.testing.assert_close(errors['base_height_error_m'],torch.full((2,),.15))
+    torch.testing.assert_close(errors['base_position_error_m'],torch.full((2,),.10))
 
 
 def test_full_roll_is_removed_from_local_foot_error_but_absolute_tilt_terminates():

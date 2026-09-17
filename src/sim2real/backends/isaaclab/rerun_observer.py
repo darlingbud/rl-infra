@@ -1,14 +1,16 @@
 """Low-bandwidth visualization of a few live training environments."""
 import numpy as np
+import uuid
 
 
 class RerunTrainingObserver:
-    def __init__(self, env, url, count=5, every=5):
+    def __init__(self, env, url, count=1, every=5, recording_id=None):
         import rerun as rr
         if count <= 0 or count > env.num_envs or every <= 0:
             raise ValueError('Rerun env count/every must be positive and count must not exceed num_envs')
         self.rr, self.count, self.every = rr, count, every
-        rr.init('sim2real_live_training')
+        rr.init('sim2real_live_training', recording_id=(
+            uuid.uuid5(uuid.NAMESPACE_URL,recording_id) if recording_id else None))
         rr.connect(url)
         self.body_ids = {}
         for leg in ('FL','FR','RL','RR'):
@@ -19,6 +21,7 @@ class RerunTrainingObserver:
         self.contact_ids = [env.motion.arrays['contact_names'].tolist().index(name)
                             for name in env.project_config.task.foot_names]
         self.joint_names = env.motion.arrays['joint_names'].tolist()
+        self.link_names = list(env.robot.body_names)
         # Compute the complete reference skeleton once from the exact adapted
         # training URDF. Runtime logging then only indexes cached positions.
         from sim2real.artifacts.kinematics import forward
@@ -40,6 +43,7 @@ class RerunTrainingObserver:
         rr.set_time_sequence('training_step',step)
         origins = env.scene.env_origins[:self.count].detach().cpu().numpy()
         positions = env.robot.data.body_link_pos_w[:self.count].detach().cpu().numpy()-origins[:,None,:]
+        orientations = env.robot.data.body_link_quat_w[:self.count].detach().cpu().numpy()
         frames = env.frames[:self.count].detach().cpu().numpy()
         reference = env.reference['body_pos_w'][env.frames[:self.count]][:,env.reference_foot_ids].detach().cpu().numpy()
         contacts = env.reference['contact_state'][env.frames[:self.count]][:,self.contact_ids].detach().cpu().numpy()
@@ -48,6 +52,13 @@ class RerunTrainingObserver:
         for index in range(self.count):
             offset = np.array([index*1.0,0.,0.],np.float32)
             root = f'env_{index}'
+            # Geometry is loaded once by the local renderer under these paths.
+            # PhysX link poses (not COM poses); Rerun quaternion order is xyzw.
+            for body, name in enumerate(self.link_names):
+                rr.log(f'{root}/model/{name}', rr.Transform3D(
+                    translation=positions[index,body]+offset,
+                    rotation=rr.Quaternion(xyzw=orientations[index,body,[1,2,3,0]]),
+                    axis_length=0))
             strips = [positions[index,ids]+offset for ids in self.body_ids.values()]
             rr.log(f'{root}/robot',rr.LineStrips3D(strips,radii=.012,colors=[80,180,255]))
             reference_strips = [chain[frames[index]]+offset for chain in self.reference_chains.values()]
