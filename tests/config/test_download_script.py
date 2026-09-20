@@ -11,6 +11,17 @@ from sim2real.cli.download import REMOTE_DISCOVER, download, safe_name
 
 
 class DownloadTests(unittest.TestCase):
+    def test_server2_uses_xiaoyang_root(self):
+        for alias in ('2', '02', 'server2'):
+            with self.subTest(alias=alias), patch('subprocess.run') as remote:
+                remote.side_effect = subprocess.CalledProcessError(1, 'ssh')
+                with self.assertRaises(subprocess.CalledProcessError):
+                    download(alias, 'default', 'run', '.')
+                command = remote.call_args.args[0]
+                self.assertEqual(command[-2], 'server2')
+                self.assertIn('/home/xiaoyang/work/rl-infra/runs', command[-1])
+                self.assertIn('/home/xiaoyang/miniconda3/', command[-1])
+
     def test_explicit_checkpoint_requires_safe_filename_and_run(self):
         with patch('subprocess.run') as remote:
             for name in ('../model_1.pt', 'model_1.pt;id', 'latest'):

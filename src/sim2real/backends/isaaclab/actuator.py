@@ -15,6 +15,7 @@ class Go2Actuator(IdealPDActuator):
         self._joint_vel = torch.zeros_like(self.computed_effort)
         self._effort_y1 = self._parse_joint_parameter(cfg.y1,20.2)
         self._effort_y2 = self._parse_joint_parameter(cfg.y2,23.4)
+        self.available_effort = torch.zeros_like(self.computed_effort)
 
     def compute(self,control_action,joint_pos,joint_vel):
         self._joint_vel.copy_(joint_vel)
@@ -22,6 +23,9 @@ class Go2Actuator(IdealPDActuator):
 
     def _clip_effort(self,effort):
         limit = torque_limit(effort,self._joint_vel,self._effort_y1,self._effort_y2,self.cfg.x1,self.cfg.x2)
+        # Save the exact envelope used at this physics step, including direction
+        # and pre-integration velocity. Rewards must not recompute at a later dq.
+        self.available_effort.copy_(limit)
         return effort.clamp(min=-limit,max=limit)
 
 

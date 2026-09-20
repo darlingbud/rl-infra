@@ -1,0 +1,10 @@
+kind: reference_residual
+# 保留名义 scale；实验可按关节覆盖。
+# scale 是增益，不是残差上限：a 未经 tanh 或裁剪。
+# action.scale={hip_joint:0.125,thigh_joint:0.25,calf_joint:0.25}
+scale: 0.25
+squash: none
+clip: null
+clip_target_to_limits: false
+# 训练：a ~ Normal(mu, std)，q_target = q_ref + scale * a。
+# 确定性验证仍使用 mu；PD 后的执行器力矩限制及物理关节限位不变。

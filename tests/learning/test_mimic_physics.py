@@ -18,8 +18,9 @@ class MimicTests(unittest.TestCase):
 
     def test_current_physics_profile(self):
         c = compose_experiment(ROOT).config
-        self.assertEqual(c.robot.actuator_kind,'unitree_go2')
-        self.assertEqual(c.robot.soft_joint_limit_factor,1.0)
+        self.assertEqual(c.robot.actuator_kind,'ideal_pd')
+        self.assertEqual(dict(c.robot.torque_speed),{})
+        self.assertEqual(c.robot.soft_joint_limit_factor,.9)
         self.assertTrue(c.robot.models.isaaclab.self_collisions)
         self.assertTrue(c.robot.models.isaaclab.replace_cylinders_with_capsules)
         self.assertEqual(c.sim.dt,.004)

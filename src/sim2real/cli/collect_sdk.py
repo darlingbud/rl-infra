@@ -121,6 +121,8 @@ def run(args):
                 pending_command[0] = snapshot
 
         publish_seq = [0]
+        from sim2real.policy.gains import gain_vector
+        kp_sdk, kd_sdk = gain_vector(c['kp'])[to_sdk], gain_vector(c['kd'])[to_sdk]
         def publish():
             try:
                 sample = state()
@@ -128,7 +130,7 @@ def run(args):
                     values, step = pending_command[0]
                 for i, value in enumerate(values):
                     m = command.motor_cmd[i]
-                    m.q=value; m.dq=0.; m.kp=c['kp']; m.kd=c['kd']; m.tau=0.
+                    m.q=value; m.dq=0.; m.kp=float(kp_sdk[i]); m.kd=float(kd_sdk[i]); m.tau=0.
                 command.crc = crc.Crc(command)
                 stamp = time.monotonic()
                 accepted = publisher.Write(command)

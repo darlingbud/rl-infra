@@ -64,15 +64,28 @@ def validate(c: DictConfig) -> None:
                  'algorithm.num_learning_epochs','algorithm.num_mini_batches','evaluation.num_envs',
                  'sim.solver_position_iterations','sim.solver_velocity_iterations','sim.gpu_max_rigid_patch_count'):
         positive(path,True)
-    for path in ('sim.dt','sim.env_spacing','sim.ground_size','sim.friction','robot.stiffness','robot.damping',
+    for path in ('sim.dt','sim.env_spacing','sim.ground_size','sim.friction',
                  'robot.models.mujoco.timestep','robot.reference_position_tolerance_m','robot.reference_orientation_tolerance_rad',
                  'task.episode_length_s','task.base_contact_force_n','task.foot_position_error_m',
                  'task.base_roll_pitch_rad','task.base_speed_m_s','task.base_position_error_m',
                  'task.base_orientation_error_rad',
-                 'action.scale','algorithm.learning_rate','algorithm.max_grad_norm','algorithm.clip_param',
+                 'algorithm.learning_rate','algorithm.max_grad_norm','algorithm.clip_param',
                  'algorithm.value_loss_coef','algorithm.desired_kl','network.init_noise_std','network.min_noise_std',
                  'network.max_noise_std','evaluation.duration_s','deployment.control_dt'):
         positive(path)
+    from sim2real.policy.action_scale import resolve_scale
+    from sim2real.policy.gains import resolve_gain
+    for name in ('stiffness','damping','effort_limit','armature'):
+        if name in ('effort_limit','armature') and c.robot[name] is None:
+            continue
+        try:
+            resolve_gain(c.robot[name], [], allow_zero=name=='armature')
+        except ValueError as exc:
+            check(False, 'robot.'+name, str(exc))
+    try:
+        resolve_scale(c.action.scale, [])
+    except ValueError as exc:
+        check(False, 'action.scale', str(exc))
     for path,allowed in {
         'task.name':('joint_tracking',), 'robot.name':('go2',), 'motion.required_profile':('training',),
         'motion.loop_mode':('repeat','manifest'), 'task.foot_error_frame':('base',), 'task.foot_metric_frame':('base',),

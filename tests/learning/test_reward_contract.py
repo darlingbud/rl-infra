@@ -36,7 +36,7 @@ class RewardContractTests(unittest.TestCase):
 
     def test_perfect_tracking_and_raw_kernels(self):
         total,terms,kernels = self.evaluate()
-        self.assertEqual(len(terms),14)
+        self.assertEqual(len(terms),15)
         maximum = sum(t.weight for t in self.c.terms.values() if t.weight > 0)*.02
         torch.testing.assert_close(total,torch.full((2,),maximum))
         torch.testing.assert_close(kernels,torch.ones(2,7))
@@ -198,13 +198,53 @@ class RewardContractTests(unittest.TestCase):
         torch.testing.assert_close(terms['action_smoothness'],torch.full((2,),-.75))
         torch.testing.assert_close(terms['joint_acceleration'],torch.full((2,),-5e-5))
 
+    def test_joint_position_limit_uses_actual_q_and_soft_bounds(self):
+        current, reference = self.state(), self.state()
+        current.joint_pos.fill_(-1.)
+        reference.joint_pos.fill_(100.)
+        current.joint_pos[0,0] = -2.
+        current.joint_pos[0,1] = 0.
+        current.joint_pos[1,0] = -1.9
+        current.joint_pos[1,1] = -.1
+        _, terms, _ = self.evaluate(current=current,reference=reference,
+            raw_action=torch.full((2,12),100.),lower=torch.full((12,),-1.9),
+            upper=torch.full((12,),-.1))
+        torch.testing.assert_close(terms['joint_position_limit'],torch.tensor([-.004,0.]),atol=1e-7,rtol=1e-5)
+
+    def test_torque_penalty_uses_ninety_percent_of_dynamic_envelope(self):
+        from sim2real.tasks.actuator import torque_limit
+        demand = torch.zeros(2,12)
+        demand[:,0] = 20.
+        velocity = torch.zeros_like(demand)
+        velocity[:,0] = torch.tensor([1.,20.])
+        limit = torque_limit(demand,velocity,torch.tensor(20.2),torch.tensor(23.4),13.5,30.)
+        _,terms,_ = self.evaluate(torque=demand,torque_lower=-limit,torque_upper=limit)
+        expected = -.1*.02*(demand.abs()-.9*limit).clamp_min(0).sum(-1)
+        torch.testing.assert_close(terms['joint_torque_limit'],expected)
+        self.assertLess(terms['joint_torque_limit'][1], terms['joint_torque_limit'][0])
+        _,at_boundary,_ = self.evaluate(torque=.9*limit,torque_lower=-limit,torque_upper=limit)
+        torch.testing.assert_close(at_boundary['joint_torque_limit'],torch.zeros(2))
+        _,negative,_ = self.evaluate(torque=-demand,torque_lower=-limit,torque_upper=limit)
+        torch.testing.assert_close(negative['joint_torque_limit'],expected)
+
+    def test_static_effort_penalty_thresholds(self):
+        limit = torch.tensor([23.7,23.7,45.43]*4)
+        demand = (.9*limit).repeat(2,1)
+        demand[1,0] += 10.
+        _,terms,_ = self.evaluate(torque=demand,torque_lower=-limit,torque_upper=limit)
+        torch.testing.assert_close(terms['joint_torque_limit'],torch.tensor([0.,-.02]))
+
     def test_invalid_contract(self):
         self.c.terms.survival.tracking = True
         with self.assertRaises(ValueError):
             validate_config(self.c)
 
     def test_raw_action_limits_use_squared_excess_mean_and_dt(self):
-        self.assertNotIn('joint_position_limit', self.c.terms)
+        self.assertIn('joint_position_limit', self.c.terms)
+        self.assertEqual(self.c.terms.raw_action_limits.weight, 0.0)
+        _, disabled, _ = self.evaluate(raw_action=torch.full((2,12),100.))
+        torch.testing.assert_close(disabled['raw_action_limits'],torch.zeros(2))
+        self.c.terms.raw_action_limits.weight = -0.1
         action = torch.zeros(2,12)
         action[0,:4] = torch.tensor([3.,-3.,2.99,-2.99])
         action[1,:2] = torch.tensor([4.,-5.])

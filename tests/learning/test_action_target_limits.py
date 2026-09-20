@@ -30,19 +30,29 @@ class ActionTargetLimitsTests(unittest.TestCase):
         half = (upper - lower) / 2 * c.robot.soft_joint_limit_factor
         lower, upper = center - half, center + half
         self.assertEqual(reference.shape[1],12)
-        self.assertTrue(c.action.clip_target_to_limits)
-        # Removing a reward penalty does not remove target clipping.
-        self.assertNotIn('joint_position_limit', c.reward.terms)
+        self.assertFalse(c.action.clip_target_to_limits)
+        self.assertIn('joint_position_limit', c.reward.terms)
         self.assertIn('raw_action_limits', c.reward.terms)
         zeros = np.zeros_like(reference)
-        expected = np.clip(reference,lower,upper)
+        expected = reference
         np.testing.assert_array_equal(numpy_target(zeros, reference, c.action, lower, upper), expected)
         actual = action_target(torch.from_numpy(zeros), torch.from_numpy(reference), c.action,
                                torch.from_numpy(lower), torch.from_numpy(upper))
         torch.testing.assert_close(actual, torch.from_numpy(expected), rtol=0, atol=0)
         metadata = interface(c, names)['action']
-        self.assertTrue(metadata['clip_target_to_limits'])
-        self.assertIn('soft_joint_limits', metadata['order'])
+        self.assertFalse(metadata['clip_target_to_limits'])
+        self.assertEqual(metadata['order'], ['scale','add_endpoint_reference'])
+
+    def test_default_direct_action_is_not_clipped_or_squashed(self):
+        c = compose_experiment(ROOT).config
+        self.assertEqual(c.action.squash, 'none')
+        self.assertIsNone(c.action.clip)
+        raw = np.array([[10.,-10.]], dtype=np.float32)
+        ref = np.array([[.5,-.5]], dtype=np.float32)
+        expected = ref + c.action.scale * raw
+        np.testing.assert_allclose(numpy_target(raw,ref,c.action,-1,1),expected)
+        torch.testing.assert_close(action_target(torch.from_numpy(raw),torch.from_numpy(ref),c.action,-1,1),
+                                   torch.from_numpy(expected))
 
     def test_explicit_clipped_and_unclipped_residual_parity(self):
         raw = np.array([[100., -100.]], dtype=np.float32)

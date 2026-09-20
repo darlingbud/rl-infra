@@ -76,7 +76,8 @@ class IsaacCollector:
         failed, timeout = bool(env._metric_failed[0]), bool(env._metric_timeout[0])
         row = dict(self.ids(env, 'post_physics'), **state, **reference,
                    target_q=first(env.target), sent_q=first(env.target),
-                   kp=env.project_config.robot.stiffness, kd=env.project_config.robot.damping,
+                   kp=env.robot.actuators['joints'].stiffness[0].detach().cpu().numpy(),
+                   kd=env.robot.actuators['joints'].damping[0].detach().cpu().numpy(),
                    reward=float(reward[0]), failed=failed, timeout=timeout,
                    reset_after_sample=failed or timeout,
                    joint_rms_rad=float(np.sqrt(np.mean((state['measured_q']-reference['ref_q'])**2))),

@@ -2,6 +2,25 @@
 import torch
 
 
+class TrackingRewardPercent:
+    """Derive percentages from reduced rewards; no extra GPU/per-step work."""
+
+    def __init__(self, reward, control_dt):
+        from sim2real.config.reward import tracking_names
+        dt = control_dt if reward.scale_by_dt else 1.0
+        self.scales = {
+            name: 100.0 / (reward.terms[name].weight * dt)
+            for name in tracking_names(reward)
+        }
+        self.prefix = f'Reward/{reward.kind}/'
+
+    def __call__(self, metrics):
+        return {
+            f'RewardPercent/{name}': metrics[self.prefix+name] * scale
+            for name, scale in self.scales.items() if self.prefix+name in metrics
+        }
+
+
 def compact_metrics(metrics):
     """Keep one primary view per signal; do not alter training-side reductions."""
     redundant = {

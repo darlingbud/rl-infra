@@ -92,10 +92,13 @@ def evaluate(current, reference, raw_action, previous_action, joint_acceleration
               for name,error in errors.items() if name in config.terms}
     selected_tracking = tracking_names(config) if selected_tracking is None else selected_tracking
     tracking = torch.stack([values[name] for name in selected_tracking], dim=-1)
+    torque_factor = (config.terms['joint_torque_limit'].parameters.get('soft_limit_factor',1.)
+                     if 'joint_torque_limit' in config.terms else 1.)
     values.update(
         action_smoothness=(raw_action-previous_action).norm(dim=-1),
         joint_acceleration=joint_acceleration.norm(dim=-1),
-        joint_torque_limit=((torque_lower-torque).clamp_min(0)+(torque-torque_upper).clamp_min(0)).sum(-1),
+        joint_torque_limit=((torque_lower*torque_factor-torque).clamp_min(0)
+                           +(torque-torque_upper*torque_factor).clamp_min(0)).sum(-1),
         survival=(~terminated.bool()).to(current.joint_pos.dtype),
     )
     if 'feet_slip' in config.terms:
@@ -107,6 +110,11 @@ def evaluate(current, reference, raw_action, previous_action, joint_acceleration
     if 'raw_action_limits' in config.terms:
         threshold = config.terms['raw_action_limits'].parameters['threshold']
         values['raw_action_limits'] = (raw_action.abs()-threshold).clamp_min(0).square().mean(-1)
+    if 'joint_position_limit' in config.terms:
+        # Actual measured q, not reference, target, or raw action. Soft bounds
+        # affect this cost; they do not project the unconstrained action target.
+        values['joint_position_limit'] = ((lower-current.joint_pos).clamp_min(0)
+                                         +(current.joint_pos-upper).clamp_min(0)).sum(-1)
     if 'feet_contact_force' in config.terms:
         values['feet_contact_force'] = (contact_force_w[..., 2].norm(dim=-1)-config.terms['feet_contact_force'].parameters['max_force_n']).clamp_min(0)
     weighted = {name: values[name]*term.weight*dt for name,term in config.terms.items()}

@@ -43,6 +43,9 @@ def runner_config(c):
 
 def make_runner(env, config, directory, contract_hash):
     from rsl_rl.runners import OnPolicyRunner
+    from sim2real.learning.metrics import TrackingRewardPercent
+    reward_percent = (TrackingRewardPercent(config.reward, config.sim.dt * config.sim.decimation)
+                      if any(output.enabled for output in config.logging.values()) else None)
 
     class ProjectRunner(OnPolicyRunner):
         def _prepare_logging_writer(self):
@@ -74,6 +77,7 @@ def make_runner(env, config, directory, contract_hash):
                 target.record_rollout_metrics()
             self.capability_metrics = target.metrics.drain()
             metrics = compact_metrics(self.capability_metrics)
+            metrics.update(reward_percent(metrics))
             iteration = locs['it']
             if writer is not None:
                 for name,value in metrics.items():

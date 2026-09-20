@@ -5,7 +5,7 @@ TRACKING_TERMS = (
     'base_position', 'base_orientation', 'base_angular_velocity', 'base_linear_velocity',
     'joint_position', 'joint_velocity', 'keybody_position',
 )
-PENALTY_TERMS = ('action_smoothness', 'joint_acceleration', 'raw_action_limits', 'joint_torque_limit')
+PENALTY_TERMS = ('action_smoothness', 'joint_acceleration', 'raw_action_limits', 'joint_position_limit', 'joint_torque_limit')
 
 
 def tracking_names(config):
@@ -46,6 +46,13 @@ def validate_config(config):
                 raise ValueError('Each tracking kernel requires a positive sigma')
             if name == 'keybody_position' and params['aggregation'] != 'power_mean_4':
                 raise ValueError('Keybody position requires power_mean_4 aggregation')
+        elif name == 'joint_torque_limit' and params:
+            if (set(params) != {'limit_source','soft_limit_factor'}
+                    or params['limit_source'] != 'actuator'
+                    or not isinstance(params['soft_limit_factor'], (int,float))
+                    or not math.isfinite(params['soft_limit_factor'])
+                    or not 0 < params['soft_limit_factor'] <= 1):
+                raise ValueError('Torque penalty requires actuator limit and soft_limit_factor in (0,1]')
         elif name == 'raw_action_limits':
             if set(params) != {'threshold'} or not math.isfinite(params['threshold']) or params['threshold'] <= 0:
                 raise ValueError('Raw action penalty requires a positive threshold')

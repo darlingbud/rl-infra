@@ -8,7 +8,7 @@ defaults:
   - /environment/motion@motion: default
   - /environment/task@task: mimic
   - /learning/observation@observation: default
-  - /learning/action@action: residual_tanh
+  - /learning/action@action: residual_direct
   - /learning/reward@reward: default
   - /learning/algorithm@algorithm: ppo
   - /learning/network@network: default

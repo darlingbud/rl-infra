@@ -1,6 +1,7 @@
 """Current policy metadata only; historical observation layouts are rejected."""
 from sim2real.policy.observation_spec import layout, widths, validate_observation, REFERENCE
 from sim2real.config.reward import tracking_names
+from sim2real.policy.action_scale import resolve_scale
 
 
 def interface(config, joint_names, topology=None):
@@ -31,9 +32,10 @@ def interface(config, joint_names, topology=None):
                      'action_target_offset_steps':1,'reward_target_offset_steps':1,
                      'sampling':'linear_positions_and_velocities; shortest_slerp_quaternion; left_contact'},
         'control_dt':config.sim.dt*config.sim.decimation,
-        'action':{'kind':config.action.kind,'scale':config.action.scale,'squash':config.action.squash,
+        'action':{'kind':config.action.kind,'scale':resolve_scale(config.action.scale,joint_names),'squash':config.action.squash,
                   'clip':config.action.clip,'clip_target_to_limits':config.action.clip_target_to_limits,
-                  'order':['squash','clip_if_set','scale','add_endpoint_reference']+
+                  'order':(['squash','clip_if_set'] if config.action.squash == 'tanh' else
+                           (['clip_if_set'] if config.action.clip is not None else []))+['scale','add_endpoint_reference']+
                     (['soft_joint_limits'] if config.action.clip_target_to_limits else [])},
         'normalization':obs.normalization,
         'semantics':{'joint_pos':'absolute rad','joint_vel':'rad/s',

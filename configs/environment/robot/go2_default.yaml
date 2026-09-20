@@ -4,19 +4,20 @@ name: go2
 interface_id: go2-12dof-v1
 # 训练资产别名指向 Isaac Lab 模型；MuJoCo 模型单独声明。
 asset_manifest: ${robot.models.isaaclab.asset_manifest}
-# 名义 PD；实验可覆盖。当前开合跳与点地实验统一使用 50/2。
-stiffness: 50.0
-damping: 2
-actuator_kind: unitree_go2
-# 不收缩关节范围：目标角按模型原始上下限裁剪。
-soft_joint_limit_factor: 1.0
-joint_friction: 0.01
-# 力矩—转速包络：转速单位 rad/s，力矩单位 N·m。
-torque_speed:
-  x1: 13.5
-  x2: 30.0
-  y1: 20.2
-  y2: 23.4
+# 名义 PD，按关节类型解析到策略/执行器顺序；实验可覆盖。
+stiffness: {hip_joint: 20.0, thigh_joint: 20.0, calf_joint: 40.0}
+damping: {hip_joint: 1.0, thigh_joint: 1.0, calf_joint: 2.0}
+effort_limit: {hip_joint: 23.5, thigh_joint: 23.5, calf_joint: 45.0}
+# 电机折算到关节的附加惯量，单位 kg·m²；不是连杆质量或阻尼。
+armature: {hip_joint: 0.01, thigh_joint: 0.01, calf_joint: 0.02}
+# 理想显式PD + 配置静态限幅，不启用力矩—转速包络。
+actuator_kind: ideal_pd
+# 实际关节角 q 的惩罚边界：以硬限位中点为中心，取90%范围。
+# 新默认动作不裁剪目标角；物理模型硬限位不变。
+soft_joint_limit_factor: 0.9
+# 关闭关节静摩擦/库伦摩擦；执行器同时显式清零动摩擦和黏性摩擦。
+# 与足端—地面接触摩擦无关，PD的Kd也不受影响。
+joint_friction: 0.0
 # 轨迹跟随的关键刚体及参考运动学一致性校验容差。
 keybody_names: [FL_foot, FR_foot, RL_foot, RR_foot]
 reference_position_tolerance_m: 0.005

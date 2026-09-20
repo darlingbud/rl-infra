@@ -11,7 +11,7 @@ import tempfile
 
 REMOTE_ROOT = '/home/ubuntu/work/rl-infra/runs'
 REMOTE_PYTHON = '/home/ubuntu/miniconda3/envs/env_isaaclab/bin/python'
-SERVERS = {'1': '1', '01': '1', 'server1': '1', '9': '9', 'vm-48-9': '9', '15': '15', 'vm-48-15': '15'}
+SERVERS = {'1': '1', '01': '1', 'server1': '1', '2': '2', '02': '2', 'server2': '2', '9': '9', 'vm-48-9': '9', '15': '15', 'vm-48-15': '15'}
 
 # Read-only remote discovery. Reject a just-written checkpoint instead of copying
 # a potentially incomplete save. Hashes are checked again on the local files.
@@ -66,9 +66,9 @@ def download(server, experiment, run_name, project_root, checkpoint=None):
     if checkpoint is not None and not run_name:
         raise ValueError('An explicit run name is required with --checkpoint')
     number = SERVERS[server]
-    host = 'server1' if number == '1' else f'vm-48-{number}'
-    remote_root = '/home/xiaoyang/work/rl-infra/runs' if number == '1' else REMOTE_ROOT
-    remote_python = '/home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python' if number == '1' else REMOTE_PYTHON
+    host = f'server{number}' if number in ('1', '2') else f'vm-48-{number}'
+    remote_root = '/home/xiaoyang/work/rl-infra/runs' if number in ('1', '2') else REMOTE_ROOT
+    remote_python = '/home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python' if number in ('1', '2') else REMOTE_PYTHON
     command = shlex.join([remote_python, '-c', REMOTE_DISCOVER,
                           remote_root, experiment, run_name or '', checkpoint or ''])
     result = subprocess.run(['ssh', '-o', 'ConnectTimeout=10', host, command],

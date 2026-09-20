@@ -47,10 +47,28 @@ HTTP监听19090、WebSocket监听19877，并且训练已开启Rerun。
 ./scripts/download.sh 15 kaihetiao_wbto_dr_grouped kaihetiao-wbto-dr-grouped20-perframe-from4900-env10240-10000 --checkpoint model_1900.pt
 ```
 
-服务器支持 `1`、`9`、`15` 及其 SSH 别名 `server1`、`vm-48-9`、`vm-48-15`。
+服务器支持 `1`、`2`、`9`、`15` 及其 SSH 别名 `server1`、`server2`、`vm-48-9`、`vm-48-15`。
 实验名是远端 `runs/` 下的目录名，不是轨迹名。省略训练名称时，按
 `resolved_config.yaml` 修改时间选择最近创建且已有检查点的训练；再按编号选最新检查点。
-远端读取各用户的 `~/work/rl-infra/runs`（1 号为 xiaoyang，9/15 号为 ubuntu）。
+远端读取各用户的 `~/work/rl-infra/runs`（1/2 号为 xiaoyang，9/15 号为 ubuntu）。
+
+### 按任务名播放本次导出的模型
+
+`./scripts/play_task.sh <任务名> [play 参数]` 使用 Isaac Lab 播放上述 20260917 批次中对应任务的本地最新已导出检查点。
+任务名支持 `kaihetiao_wbto`、`bst_cross_leg_wbto`、`zuoyou_kuabu_16_11`、`kaihe0915`、`yuandi_diandi_chazhen`。
+默认使用本机 env_isaaclab，可用 `SIM2REAL_PYTHON` 覆盖；`--print-path` 只查看路径，不启动仿真。
+默认不下载、不训练、不连接实机；可显式选择 SDK 或实机入口：
+
+```bash
+./scripts/play_task.sh kaihetiao_wbto --backend sdk --duration 50
+./scripts/play_task.sh kaihetiao_wbto --backend real enp12s0 --dry-run
+./scripts/play_task.sh kaihetiao_wbto --backend real enp12s0 --execute --duration 50 --velocity-filter-alpha 0.5 --joint-speed-mode stop
+```
+
+`--backend` 必须紧接任务名，默认 `isaaclab`。剩余参数分别透传给 `play.sh`、
+`onnxplay.sh`、`onnxreal.sh`。SDK 使用本机 MuJoCo，不连接实机；实机仍需
+`--execute` 和交互输入 `MOVE`，保留原脚本的站立插值与安全检查。
+三种入口读取同一个导出模型，不覆盖其 PD 参数。实机测试前确认吊装、急停和网卡。
 
 本机固定保存到 `rl-infra/imports/server<编号>/<实验>/<训练名>/model_<编号>/`，
 与启动脚本时的工作目录无关。下载检查点、`resolved_config.yaml`、
@@ -67,6 +85,7 @@ HTTP监听19090、WebSocket监听19877，并且训练已开启Rerun。
 ```bash
 ./scripts/tensorboard.sh 9       # http://127.0.0.1:16009
 ./scripts/tensorboard.sh server1 # http://127.0.0.1:16001（也接受 1、sever1）
+./scripts/tensorboard.sh 2       # http://127.0.0.1:16002（也接受 server2、sever2）
 ./scripts/tensorboard.sh 15      # http://127.0.0.1:16015
 ```
 

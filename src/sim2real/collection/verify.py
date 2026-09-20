@@ -36,6 +36,8 @@ def verify(directory, model, root):
     half = (upper-lower)*c['robot']['soft_joint_limit_factor']/2
     center = (upper+lower)/2
     action_config = SimpleNamespace(**c['action'])
+    from sim2real.policy.action_scale import resolve_scale
+    action_config.scale = resolve_scale(action_config.scale, names)
     builder = ActorObservation(SimpleNamespace(**c['observation']), r, names,
         control_dt=metadata['control_dt'],horizon_s=c['task']['episode_length_s'],base_index=base,
         periodic=loop['mode']=='repeat',continuous=metadata['backend']!='isaaclab')

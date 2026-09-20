@@ -44,7 +44,9 @@ def validate_randomization(c, actor_terms, task):
     ratio = passing['termination_ratio']
     if not math.isfinite(ratio) or not 0 < ratio < 1:
         raise ValueError('Curriculum termination_ratio must be between 0 and 1')
-    sources = {'foot_position_max_m':'foot_position_error_m',
+    foot_gate = ('foot_position_rms_m' if 'foot_position_rms_m' in passing['error_gates']
+                 else 'foot_position_max_m')
+    sources = {foot_gate:'foot_position_error_m',
                'base_position_error_m':'base_position_error_m',
                'base_orientation_error_rad':'base_orientation_error_rad'}
     if set(passing['error_gates']) != set(sources):

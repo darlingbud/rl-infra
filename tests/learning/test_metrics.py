@@ -2,12 +2,31 @@ import unittest
 import math
 import torch
 
-from sim2real.learning.metrics import RolloutMetrics, compact_metrics, ScalarFilter
+from sim2real.learning.metrics import RolloutMetrics, compact_metrics, ScalarFilter, TrackingRewardPercent
 from sim2real.tasks.mimic import evaluate_termination
 from types import SimpleNamespace
 
 
 class MetricsTests(unittest.TestCase):
+    def test_tracking_percent_uses_weight_dt_and_preserves_raw(self):
+        term = lambda weight, tracking: SimpleNamespace(weight=weight, tracking=tracking)
+        reward = SimpleNamespace(kind='zest', scale_by_dt=True, terms={
+            'base_position':term(3.,True), 'joint_velocity':term(1.,True),
+            'disabled':term(0.,True), 'penalty':term(-.1,False),
+            'survival':term(1.,False), 'missing':term(2.,True)})
+        derive = TrackingRewardPercent(reward,.02)
+        raw = {'Reward/zest/base_position':.03, 'Reward/zest/joint_velocity':.02,
+               'Reward/zest/disabled':0., 'Reward/zest/penalty':-.01,
+               'Reward/zest/survival':.02}
+        before = raw.copy()
+        self.assertEqual(derive(raw), {'RewardPercent/base_position':50.,
+                                     'RewardPercent/joint_velocity':100.})
+        self.assertEqual(raw,before)
+        self.assertEqual(derive({}),{})
+        reward.scale_by_dt = False
+        self.assertEqual(TrackingRewardPercent(reward,.02)(
+            {'Reward/zest/joint_velocity':.5}), {'RewardPercent/joint_velocity':50.})
+
     def test_compact_selection_preserves_primary_signals(self):
         keep = ['Episode/return','Episode/duration_s','Episode/completed_count',
                 'Termination/base_contact_episode_fraction','Termination/failure_episode_fraction',

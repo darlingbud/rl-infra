@@ -45,6 +45,8 @@ class RobotModels:
 
 @dataclass
 class Robot:
+    armature: Any = None  # None preserves model value; scalar or joint-type mapping.
+    effort_limit: Any = None  # None uses asset effort; explicit values override it.
     actuator_kind: str = 'ideal_pd'
     soft_joint_limit_factor: float = 1.0
     joint_friction: float = 0.0
@@ -52,8 +54,8 @@ class Robot:
     name: str = MISSING
     interface_id: str = MISSING
     asset_manifest: Optional[str] = MISSING
-    stiffness: float = MISSING
-    damping: float = MISSING
+    stiffness: Any = MISSING
+    damping: Any = MISSING
     keybody_names: List[str] = MISSING
     models: RobotModels = field(default_factory=RobotModels)
     reference_position_tolerance_m: float = MISSING
@@ -99,7 +101,7 @@ class Observation:
 @dataclass
 class Action:
     kind: str = MISSING
-    scale: float = MISSING
+    scale: Any = MISSING  # Scalar or hip_joint/thigh_joint/calf_joint mapping (rad).
     squash: str = MISSING
     clip: Optional[float] = MISSING
     # Clamp reference-residual targets to the configured soft joint limits.

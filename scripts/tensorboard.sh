@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./scripts/tensorboard.sh 1|9|15 (server1/sever1 also accepted)
+# Usage: ./scripts/tensorboard.sh 1|2|9|15 (server1/server2 aliases also accepted)
 set -euo pipefail
 
 remote_python=/home/ubuntu/miniconda3/envs/env_isaaclab/bin/python
@@ -7,6 +7,12 @@ case "${1:-}" in
     1|server1|sever1)
         server=server1
         local_port=16001
+        logdir=/home/xiaoyang/work/rl-infra/runs
+        remote_python=/home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python
+        ;;
+    2|server2|sever2)
+        server=server2
+        local_port=16002
         logdir=/home/xiaoyang/work/rl-infra/runs
         remote_python=/home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python
         ;;
@@ -20,7 +26,7 @@ case "${1:-}" in
         local_port=16015
         logdir=/home/ubuntu/work/rl-infra/runs
         ;;
-    *) echo "Usage: $0 1|9|15 (or server1|sever1|vm-48-9|vm-48-15)" >&2; exit 2 ;;
+    *) echo "Usage: $0 1|2|9|15 (or server1|server2|vm-48-9|vm-48-15)" >&2; exit 2 ;;
 esac
 
 command -v curl >/dev/null || { echo 'curl is required.' >&2; exit 1; }

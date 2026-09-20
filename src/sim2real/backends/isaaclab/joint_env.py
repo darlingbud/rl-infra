@@ -39,16 +39,22 @@ def environment_config(c, asset, asset_path, motion, cache):
     adapted = cache/'robot.urdf'
     tree.write(adapted, encoding='utf-8', xml_declaration=True)
     names = motion.arrays['joint_names'].tolist()
-    actuator = IdealPDActuatorCfg(joint_names_expr=names, stiffness=c.robot.stiffness, damping=c.robot.damping,
-        friction=c.robot.joint_friction,
-        effort_limit={n:asset['joints'][n]['effort'] for n in names},
+    from sim2real.policy.gains import actuator_gain, effort_limits
+    kp, kd = actuator_gain(c.robot.stiffness,names), actuator_gain(c.robot.damping,names)
+    effort = dict(zip(names,effort_limits(c.robot,asset,names)))
+    armature = (None if c.robot.armature is None else
+                actuator_gain(c.robot.armature,names,allow_zero=True))
+    actuator = IdealPDActuatorCfg(joint_names_expr=names, stiffness=kp, damping=kd,
+        friction=c.robot.joint_friction, dynamic_friction=0.0, viscous_friction=0.0, armature=armature,
+        effort_limit=effort,
         velocity_limit={n:asset['joints'][n]['velocity'] for n in names},
-        effort_limit_sim={n:asset['joints'][n]['effort'] for n in names},
+        effort_limit_sim=effort,
         velocity_limit_sim={n:asset['joints'][n]['velocity'] for n in names})
     if c.robot.actuator_kind == 'unitree_go2':
         from sim2real.backends.isaaclab.actuator import Go2ActuatorCfg
-        actuator = Go2ActuatorCfg(joint_names_expr=names,stiffness=c.robot.stiffness,damping=c.robot.damping,
-            friction=c.robot.joint_friction,**dict(c.robot.torque_speed))
+        actuator = Go2ActuatorCfg(joint_names_expr=names,stiffness=kp,damping=kd,
+            friction=c.robot.joint_friction,dynamic_friction=0.0,viscous_friction=0.0,
+            armature=armature,**dict(c.robot.torque_speed))
     material = sim.RigidBodyMaterialCfg(static_friction=c.sim.friction,dynamic_friction=c.sim.friction,
         friction_combine_mode=c.sim.material_combine_mode,restitution_combine_mode=c.sim.material_combine_mode)
     rigid = None
@@ -104,6 +110,8 @@ class JointReferenceEnv(DirectRLEnv):
         from omegaconf import OmegaConf
         self.reward_config = OmegaConf.to_object(c.reward)
         names = motion.arrays['joint_names'].tolist()
+        from sim2real.policy.action_scale import resolve_scale
+        self.action_scale = torch.as_tensor(resolve_scale(c.action.scale,names),device=self.device,dtype=torch.float32)
         if set(names) != set(self.robot.joint_names):
             raise ValueError('Loaded articulation joints differ from motion/asset interface')
         self.joint_ids = [self.robot.joint_names.index(n) for n in names]
@@ -140,7 +148,11 @@ class JointReferenceEnv(DirectRLEnv):
         center = (self.lower+self.upper)/2
         half = (self.upper-self.lower)/2*c.robot.soft_joint_limit_factor
         self.action_lower,self.action_upper = center-half,center+half
-        self.effort = torch.tensor([asset['joints'][n]['effort'] for n in names], device=self.device)
+        from sim2real.policy.gains import effort_limits
+        self.effort = torch.tensor(effort_limits(c.robot,asset,names), device=self.device)
+        self.actuator_limit_buffer = torch.zeros_like(self.robot.data.computed_torque)
+        torque_term = self.reward_config.terms.get('joint_torque_limit')
+        self.use_actuator_reward_limit = bool(torque_term and torque_term.parameters.get('limit_source') == 'actuator')
         self.keybody_ids, self.reference_keybody_ids = [], []
         self.reference_keybody_contact_ids = []
         self.foot_ids = [self.robot.body_names.index(n) for n in c.task.foot_names]
@@ -212,7 +224,7 @@ class JointReferenceEnv(DirectRLEnv):
         self.previous.copy_(self.raw)
         self.raw.copy_(actions)
         self.target = action_target(self.raw, self.step_reference['joint_pos'],
-                                    self.project_config.action, self.action_lower, self.action_upper)
+                                    self.project_config.action, self.action_lower, self.action_upper, scale=self.action_scale)
         self.dr.step()
 
     def set_training_iteration(self, iteration):
@@ -238,7 +250,8 @@ class JointReferenceEnv(DirectRLEnv):
         self._metric_failed,self._metric_timeout = failed,timeout
         self._termination_reasons = reasons
         if self.course_counts is not None:
-            self.course_counts.add(errors,failed,timeout)
+            from sim2real.curricula.unified import course_errors
+            self.course_counts.add(course_errors(errors,self.foot_error_vector,self.course_counts.names),failed,timeout)
         done = failed | timeout
         if self.diagnostics_enabled:
             self.metrics.add('Episode/completed_count',done,mode='sum')
@@ -276,9 +289,16 @@ class JointReferenceEnv(DirectRLEnv):
             joint_vel=ref['joint_vel'],
             keybody_contact=ref['contact_state'][:,self.reference_keybody_contact_ids])
         torque = data.computed_torque if config.zest.torque_source == 'computed' else data.applied_torque
+        effort_limit = self.effort
+        if self.use_actuator_reward_limit:
+            for actuator in self.robot.actuators.values():
+                limit = (actuator.available_effort if hasattr(actuator,'available_effort')
+                         else actuator.effort_limit)
+                self.actuator_limit_buffer[:,actuator.joint_indices] = limit
+            effort_limit = self.actuator_limit_buffer[:,self.joint_ids]
         result, components, self.tracking_rewards = zest_reward(current, reference, self.raw, self.previous,
                  data.joint_acc[:,self.joint_ids], torque[:,self.joint_ids],
-                 self.action_lower, self.action_upper, -self.effort, self.effort, self.reset_terminated, config, self.step_dt,
+                 self.action_lower, self.action_upper, -effort_limit, effort_limit, self.reset_terminated, config, self.step_dt,
                  foot_velocity_w=data.body_link_lin_vel_w[:,self.keybody_ids],
                  contact_force_w=self.foot_contact.data.net_forces_w[:,self.reward_contact_ids],
                  selected_tracking=self.tracking_names)
@@ -308,11 +328,12 @@ class JointReferenceEnv(DirectRLEnv):
         if self.diagnostics_enabled:
             self.metrics.add('Reward/total_per_step',result)
             residual = torch.tanh(self.raw) if self.project_config.action.squash == 'tanh' else self.raw
-            self.metrics.add('Control/squash_saturation_fraction',residual.abs() >= .95)
-            self.metrics.add('Control/residual_abs_rad',residual.abs()*self.project_config.action.scale)
+            if self.project_config.action.squash == 'tanh':
+                self.metrics.add('Control/squash_saturation_fraction',residual.abs() >= .95)
+            self.metrics.add('Control/residual_abs_rad',residual.abs()*self.action_scale)
             self.metrics.add('Control/joint_target_limit_fraction',(self.target <= self.action_lower+1e-6) | (self.target >= self.action_upper-1e-6))
             demand = self.robot.data.computed_torque[:,self.joint_ids]
-            self.metrics.add('Control/torque_limit_fraction',demand.abs() > self.effort)
+            self.metrics.add('Control/torque_limit_fraction',demand.abs() > effort_limit)
         self.metric_steps += 1
         if self.diagnostics_enabled:
             self.metric_returns += result
@@ -417,7 +438,7 @@ class JointReferenceEnv(DirectRLEnv):
         self.robot.write_joint_state_to_sim(q,dq,env_ids=env_ids)
         self.raw[env_ids], self.previous[env_ids] = 0, 0
         self.target[env_ids] = action_target(self.raw[env_ids], r['joint_pos'][frames],
-                                            self.project_config.action, self.action_lower, self.action_upper)
+                                            self.project_config.action, self.action_lower, self.action_upper, scale=self.action_scale)
         self.dr.reset(env_ids)
         self.tracking_rewards[env_ids] = 1.
         self.observation_assembler.reset(env_ids)

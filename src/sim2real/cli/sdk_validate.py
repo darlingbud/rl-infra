@@ -38,12 +38,13 @@ def prepare(args):
     joint_maps(metadata['joint_names'])
     if any(n in c.observation.actor_terms for n in ('motion_anchor_position','base_lin_vel')):
         raise ValueError('LowState alone cannot supply actor position/linear velocity observations')
-    if c.action.kind != 'reference_residual' or c.action.squash != 'tanh':
-        raise ValueError('Only reference_residual/tanh is supported')
+    if c.action.kind != 'reference_residual' or c.action.squash not in ('tanh','none'):
+        raise ValueError('Only reference_residual with tanh or none is supported')
     loop=effective_loop(motion,c.motion.loop_mode,c.motion.loop_stationary_s)
     if loop['mode'] != 'repeat' or any(loop.get('cycle_translation_w',[0,0,0])) or loop.get('cycle_yaw_rad',0):
         raise ValueError('SDK validation currently requires a closed repeating trajectory')
     names=metadata['joint_names']
+    from sim2real.policy.gains import resolve_gain
     lo=np.array([asset['joints'][n]['lower'] for n in names]); hi=np.array([asset['joints'][n]['upper'] for n in names])
     center=(lo+hi)/2; half=(hi-lo)*c.robot.soft_joint_limit_factor/2
     # File is reproducible runtime metadata; no edits to the signed export.
@@ -52,9 +53,10 @@ def prepare(args):
                  action=OmegaConf.to_container(c.action,resolve=True),
                  base=motion.arrays['body_names'].tolist().index(asset['base_body_name']),
                  dt=metadata['control_dt'],horizon_s=c.task.episode_length_s,
-                 scale=c.action.scale,kp=c.robot.stiffness,kd=c.robot.damping,
+                 scale=metadata['action']['scale'],kp=resolve_gain(c.robot.stiffness,names),kd=resolve_gain(c.robot.damping,names),
                  lower=(center-half).tolist(),upper=(center+half).tolist(),parity_max_abs_error=parity,
                  manifest_sha256=digest(args.model/'export_manifest.json'),motion_hashes=motion.hashes)
+    runtime['action']['scale'] = metadata['action']['scale']
     attach_foot_asset(runtime,c,asset,args.project_root)
     args.output.parent.mkdir(parents=True,exist_ok=True)
     if args.output.exists():
@@ -163,9 +165,11 @@ def run(args):
             if time.monotonic()-s[0]>.1: raise RuntimeError('DDS state stale; stopping command stream')
             return s
         def send(target,kp,kd):
+            from sim2real.policy.gains import gain_vector
+            kp, kd = gain_vector(kp)[sdk_from_policy], gain_vector(kd)[sdk_from_policy]
             with command_lock:
                 for i,value in enumerate(target[sdk_from_policy]):
-                    m=command.motor_cmd[i]; m.q=float(value); m.dq=0.; m.kp=float(kp); m.kd=float(kd); m.tau=0.
+                    m=command.motor_cmd[i]; m.q=float(value); m.dq=0.; m.kp=float(kp[i]); m.kd=float(kd[i]); m.tau=0.
         def publish():
             try:
                 while not stop.is_set():

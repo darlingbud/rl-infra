@@ -1,4 +1,7 @@
 kind: reference_residual
 scale: 0.5
+# 可按关节类型覆盖（单位 rad，tanh 后残差上限，不缩放参考角）：
+# action.scale={hip_joint:0.10,thigh_joint:0.20,calf_joint:0.25}
+# 按轨迹/策略 joint_names 解析顺序，训练时只在初始化构造一次 GPU scale。
 squash: tanh
 clip: null

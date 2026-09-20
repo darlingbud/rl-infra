@@ -6,6 +6,7 @@ constructing this controller never initializes DDS or sends robot commands.
 import argparse
 import csv
 import json
+import os
 from pathlib import Path
 import sys
 import threading
@@ -16,7 +17,12 @@ import numpy as np
 from sim2real.cli.sdk_validate import load_runtime, joint_maps, joint_target, align_reference_heading
 
 # Reuse the audited transport and commissioning sequence without modifying it.
-LEGACY = Path(__file__).resolve().parents[4] / 'deploy'
+# rl-infra is now a sibling of sim2real, not sim2real/refactor.
+LEGACY = Path(os.environ.get('SIM2REAL_LEGACY_DEPLOY_DIR',
+              Path(__file__).resolve().parents[4] / 'sim2real' / 'deploy')).expanduser().resolve()
+if not (LEGACY / 'go2_stepping_real.py').is_file():
+    raise ImportError(f'Go2 commissioning module missing in {LEGACY}; '
+                      'set SIM2REAL_LEGACY_DEPLOY_DIR to the existing sim2real/deploy directory')
 sys.path.insert(0, str(LEGACY))
 from go2_stepping_real import RealSteppingDeploy, udp_rcvbuf_errors
 from go2_stepping_sdk import (POLICY_JOINT_NAMES, SDK_FROM_POLICY, POLICY_FROM_SDK,
@@ -65,12 +71,13 @@ class OnnxReal(RealSteppingDeploy):
         self.ref_q, self.ref_dq = r['joint_pos'][:,legacy_order], r['joint_vel'][:,legacy_order]
         self.ref_quat = r['body_quat_w'][:, c['base']]
         self.cycle_s = len(self.ref_q) / float(r['fps'])
-        self.action_scale = float(c['scale'])
+        self.action_scale = np.asarray(c['scale'], dtype=np.float32)
         self.velocity_filter = CausalVelocityEMA(args.velocity_filter_alpha)
         self.real_kp_sdk = np.full(12, args.stand_kp, np.float32)
         self.real_kd_sdk = np.full(12, args.stand_kd, np.float32)
-        self.policy_kp_sdk = np.full(12, c['kp'], np.float32)
-        self.policy_kd_sdk = np.full(12, c['kd'], np.float32)
+        from sim2real.policy.gains import gain_vector
+        self.policy_kp_sdk = gain_vector(c['kp'])[self.to_sdk]
+        self.policy_kd_sdk = gain_vector(c['kd'])[self.to_sdk]
         self.kp_sdk, self.kd_sdk = self.real_kp_sdk.copy(), self.real_kd_sdk.copy()
         self.lower = np.asarray(c['lower'])[self.to_sdk]
         self.upper = np.asarray(c['upper'])[self.to_sdk]

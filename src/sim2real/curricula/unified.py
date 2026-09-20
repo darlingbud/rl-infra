@@ -3,6 +3,17 @@ from collections import deque
 import math
 
 
+def course_errors(errors, foot_error_vector, names):
+    """RMS across foot 3D distances (not across the 12 scalar coordinates).
+
+    Termination keeps its maximum-foot error; only the course can select RMS.
+    """
+    values = dict(errors)
+    if 'foot_position_rms_m' in names:
+        values['foot_position_rms_m'] = foot_error_vector.square().sum(-1).mean(-1).sqrt()
+    return {name: values[name] for name in names}
+
+
 
 class GateAccumulator:
     """GPU counters, drained once per PPO iteration, before any environment reset."""

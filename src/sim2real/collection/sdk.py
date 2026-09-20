@@ -22,6 +22,7 @@ def prepare(model, root, output, backend, duration, simulator=None):
     if c.action.kind != 'reference_residual':
         raise ValueError('SDK collection requires reference_residual action semantics')
     names = interface['joint_names']
+    from sim2real.policy.gains import resolve_gain
     joint_maps(names)
     if any(n in c.observation.actor_terms for n in ('motion_anchor_position', 'base_lin_vel')):
         raise ValueError('LowState cannot supply actor base position/linear velocity; refusing fake observations')
@@ -37,13 +38,14 @@ def prepare(model, root, output, backend, duration, simulator=None):
                    observation=OmegaConf.to_container(c.observation, resolve=True), names=names,
                    base=reference['body_names'].tolist().index(asset['base_body_name']),
                    dt=interface['control_dt'],horizon_s=c.task.episode_length_s,
-                   scale=c.action.scale, kp=c.robot.stiffness, kd=c.robot.damping,
+                   scale=interface['action']['scale'], kp=resolve_gain(c.robot.stiffness,names), kd=resolve_gain(c.robot.damping,names),
                    lower=(center-half).tolist(), upper=(center+half).tolist(),
                    action=OmegaConf.to_container(c.action, resolve=True),
                    parity_max_abs_error=parity, manifest_sha256=sha256(model/'export_manifest.json'),
                    motion_hashes=motion.hashes, loop=loop, foot_names=list(c.task.foot_names),
                    resolved_config=OmegaConf.to_container(c, resolve=True), policy_interface=interface,
                    backend=backend, duration_s=duration)
+    runtime['action']['scale'] = interface['action']['scale']
     attach_foot_asset(runtime,c,asset,root)
     if backend == 'sdk_sim2sim':
         from sim2real.collection.simulator_audit import audit

@@ -1,4 +1,4 @@
-# ZEST 适配奖励：7 项跟踪 + 4 项正则化 + 2 项接触惩罚 + 1 项存活。
+# ZEST 适配奖励：7 项跟踪 + 5 项正则化 + 2 项接触惩罚 + 1 项存活。
 # 当前实验将两项接触惩罚权重设为0，保留参数供后续调整。
 # tracking 标记由 RSI 读取，初始化时确定跟踪项及归一化分母。
 # 总奖励 = dt * sum(weight * term)。惩罚函数取非负幅值，故 weight 使用负数。
@@ -76,12 +76,22 @@ terms:
   raw_action_limits:
     tracking: false
     # 旧 stepping_legacy：mean(max(abs(a_raw)-3, 0)^2)。
-    # 使用tanh和残差scale之前的原始策略动作，不是目标关节角。
-    weight: -0.1
+    # 使用乘 scale 之前的原始策略动作，不是实际角度或目标关节角越界。
+    # 暂停原始动作幅度惩罚，保留定义供后续调整。
+    weight: 0.0
     parameters: {threshold: 3.0}
   joint_torque_limit:
     tracking: false
+    # computed PD 力矩超过执行器最大力矩90%的部分之和。
+    # 默认ideal_pd使用robot.effort_limit静态限值；硬限幅仍为100%。
     weight: -0.1
+    parameters: {limit_source: actuator, soft_limit_factor: 0.9}
+  joint_position_limit:
+    tracking: false
+    # 恢复 ZEST 位置限位惩罚权重；输入实际 q，不是 q_target 或 q_ref。
+    # sum(max(q_soft_min-q,0)+max(q-q_soft_max,0))，单位 rad。
+    # 软边界由 robot.soft_joint_limit_factor 给出，不做目标角裁剪。
+    weight: -1.0
     parameters: {}
   feet_slip:
     tracking: false

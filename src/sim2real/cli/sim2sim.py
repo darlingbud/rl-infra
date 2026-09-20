@@ -81,6 +81,9 @@ def run(args):
     order = [mapping['joint_names'].index(n) for n in names]
     qi,vi,ai = [np.asarray(mapping[k])[order] for k in ('qpos_indices','qvel_indices','actuator_ids')]
     joint_ids = np.asarray(mapping['joint_ids'])[order]
+    if args.dynamics_model == 'training' and c.robot.armature is not None:
+        from sim2real.policy.gains import resolve_gain
+        model.dof_armature[vi] = resolve_gain(c.robot.armature,names,allow_zero=True)
     base_id = mapping['base_body_id']; free=model.body_jntadr[base_id]
     if model.jnt_type[free] != mujoco.mjtJoint.mjJNT_FREE:
         raise ValueError('Expected free base joint')
@@ -106,7 +109,8 @@ def run(args):
     lower=np.maximum(lower,model.jnt_range[joint_ids,0]); upper=np.minimum(upper,model.jnt_range[joint_ids,1])
     if np.any(lower>=upper):
         raise ValueError('Joint limits have no intersection')
-    effort=np.array([asset['joints'][n]['effort'] for n in names])
+    from sim2real.policy.gains import effort_limits
+    effort=np.array(effort_limits(c.robot,asset,names))
     model.opt.gravity[:]=[0,0,-9.81]
     data.qpos[bq:bq+3]=r['body_pos_w'][frame,base]
     quat=r['body_quat_w'][frame,base].astype(float); quat/=np.linalg.norm(quat)
@@ -117,7 +121,11 @@ def run(args):
     mujoco.mj_forward(model,data)
     builder=ActorObservation(c.observation,r,names,control_dt=dt,horizon_s=c.task.episode_length_s,
         base_index=base,periodic=periodic,start_phase_s=frame/float(r['fps']),continuous=True)
-    raw=np.zeros(12,np.float32); target=action_target(raw,r['joint_pos'][frame],c.action,lower,upper)
+    from sim2real.policy.action_scale import resolve_scale
+    action_scale = resolve_scale(c.action.scale,names)
+    from sim2real.policy.gains import resolve_gain
+    kp, kd = np.asarray(resolve_gain(c.robot.stiffness,names)), np.asarray(resolve_gain(c.robot.damping,names))
+    raw=np.zeros(12,np.float32); target=action_target(raw,r['joint_pos'][frame],c.action,lower,upper,scale=action_scale)
     foot_order=[mapping['keybody_names'].index(n) for n in c.task.foot_names]
     ref_feet=[r['body_names'].tolist().index(n) for n in c.task.foot_names]
     def feet():
@@ -148,10 +156,10 @@ def run(args):
                 raw=policy.run(None,{'observation_history':obs})[0][0]
                 if raw.shape != (12,) or not np.isfinite(raw).all():
                     raise ValueError('Invalid ONNX action')
-                target=action_target(raw,builder.target_reference(step),c.action,lower,upper)
+                target=action_target(raw,builder.target_reference(step),c.action,lower,upper,scale=action_scale)
                 saturation=[]
                 for _ in range(round(ratio)):
-                    dq=data.qvel[vi]; demand=c.robot.stiffness*(target-data.qpos[qi])-c.robot.damping*dq
+                    dq=data.qvel[vi]; demand=kp*(target-data.qpos[qi])-kd*dq
                     limit=effort.copy()
                     if c.robot.actuator_kind=='unitree_go2':
                         v=c.robot.torque_speed
