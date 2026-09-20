@@ -124,7 +124,8 @@ def child(args):
     outcome = 'error'
     try:
         scope['run'](SimpleNamespace(runtime=args.runtime, simulator=args.simulator,
-                                    dry_run=False, stand_time=3., benchmark_discard=args.discard))
+                                    dry_run=False, stand_time=3., stand_kp=collect_sdk.STAND_PD[0],
+                                    stand_kd=collect_sdk.STAND_PD[1], benchmark_discard=args.discard))
         outcome = 'completed'
     finally:
         keys = sorted(set().union(*(row.keys() for row in probe.rows)) - {'step'}) if probe.rows else []

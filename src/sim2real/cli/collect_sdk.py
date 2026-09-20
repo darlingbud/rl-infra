@@ -14,7 +14,7 @@ from sim2real.collection import sdk
 from sim2real.collection.recorder import Recorder, sha256
 from sim2real.collection.memory_recorder import termination_interrupt
 from sim2real.collection.periodic import PeriodicThread
-from sim2real.cli.sdk_validate import joint_maps
+from sim2real.cli.sdk_validate import STAND_PD, joint_maps
 
 
 def run(args):
@@ -111,26 +111,32 @@ def run(args):
                 raise RuntimeError('DDS feedback missing/stale')
             return sample
 
-        def send(values, step):
+        def send(values, step, kp=None, kd=None):
             if not np.isfinite(values).all():
                 raise ValueError('Nonfinite command')
-            # Publish an immutable, paired target/step snapshot. Only the
+            # Publish an immutable snapshot of target/step/gains. Only the
             # publishing thread owns and mutates the DDS command object.
-            snapshot = (tuple(float(value) for value in values[to_sdk]), step)
+            snapshot = (tuple(float(value) for value in values[to_sdk]), step, kp, kd)
             with command_lock:
                 pending_command[0] = snapshot
 
         publish_seq = [0]
         from sim2real.policy.gains import gain_vector
         kp_sdk, kd_sdk = gain_vector(c['kp'])[to_sdk], gain_vector(c['kd'])[to_sdk]
+        # Standing/transition follows the physical controller's PD; only the
+        # collected RL phase uses the exported kp/kd.
+        stand_kp_sdk = gain_vector(args.stand_kp)[to_sdk]
+        stand_kd_sdk = gain_vector(args.stand_kd)[to_sdk]
         def publish():
             try:
                 sample = state()
                 with command_lock:
-                    values, step = pending_command[0]
+                    values, step, kp, kd = pending_command[0]
+                kp = kp_sdk if kp is None else kp
+                kd = kd_sdk if kd is None else kd
                 for i, value in enumerate(values):
                     m = command.motor_cmd[i]
-                    m.q=value; m.dq=0.; m.kp=float(kp_sdk[i]); m.kd=float(kd_sdk[i]); m.tau=0.
+                    m.q=value; m.dq=0.; m.kp=float(kp[i]); m.kd=float(kd[i]); m.tau=0.
                 command.crc = crc.Crc(command)
                 stamp = time.monotonic()
                 accepted = publisher.Write(command)
@@ -153,7 +159,7 @@ def run(args):
                 raise RuntimeError('No simulator feedback: '+str(faults))
             time.sleep(.02)
         initial = state()['measured_q'].copy()
-        send(initial, -1)
+        send(initial, -1, stand_kp_sdk, stand_kd_sdk)
         publish_thread = PeriodicThread(1./lowcmd_rate, publish, name='go2_sim_lowcmd', stop=stop)
         threads.append(publish_thread); publish_thread.Start()
         start = time.monotonic()
@@ -161,7 +167,7 @@ def run(args):
             state()
             alpha = min(1., (time.monotonic()-start)/args.stand_time)
             alpha = alpha*alpha*(3-2*alpha)
-            send((1-alpha)*initial+alpha*target, -1)
+            send((1-alpha)*initial+alpha*target, -1, stand_kp_sdk, stand_kd_sdk)
             time.sleep(c['dt'])
         builder.reset()
         tick = time.monotonic()
@@ -223,14 +229,16 @@ def main():
     p = sub.add_parser('run')
     p.add_argument('runtime', type=Path); p.add_argument('--simulator', type=Path, required=True)
     p.add_argument('--dry-run', action='store_true'); p.add_argument('--stand-time', type=float, default=3.)
+    p.add_argument('--stand-kp', type=float, default=STAND_PD[0]); p.add_argument('--stand-kd', type=float, default=STAND_PD[1])
     p.add_argument('--benchmark-discard', action='store_true', help='Timings-only baseline; not a collection')
     p.add_argument('--lowcmd-rate', type=float, default=500., help='LowCmd target Hz; shared deadline scheduler with real collection')
     args = parser.parse_args()
     if args.mode == 'prepare':
         sdk.prepare(args.model.resolve(), args.project_root.resolve(), args.output.resolve(), args.backend, args.duration, args.simulator)
     else:
-        if not math.isfinite(args.stand_time) or args.stand_time <= 0 or not math.isfinite(args.lowcmd_rate) or args.lowcmd_rate <= 0:
-            parser.error('stand-time and lowcmd-rate must be positive and finite')
+        limits = (args.stand_time, args.lowcmd_rate, args.stand_kp, args.stand_kd)
+        if not all(math.isfinite(value) and value > 0 for value in limits):
+            parser.error('stand-time, lowcmd-rate, stand-kp and stand-kd must be positive and finite')
         run(args)
 
 
