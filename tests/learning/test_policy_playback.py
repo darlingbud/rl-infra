@@ -37,6 +37,7 @@ class PolicyPlaybackTests(unittest.TestCase):
             folder = self.prepare(Path(tmp), ['motion.bundle=assets/motions/kaihe0915',
                 'machine.runs_dir=/home/ubuntu/work/sim2real/refactor/runs'])
             before = (folder/'resolved_config.yaml').read_bytes()
+            saved = OmegaConf.load(folder/'resolved_config.yaml')
             for collection in (False, True):
                 experiment,_,_,_,_ = prepare_playback(folder,ROOT,device='cpu',collection=collection)
                 c = experiment.config
@@ -44,7 +45,7 @@ class PolicyPlaybackTests(unittest.TestCase):
                 self.assertTrue(c.randomization.foot_force.enabled)  # Total DR switch gates execution.
                 self.assertFalse(c.randomization.capability.enabled)
                 self.assertEqual(experiment.paths()['machine.runs_dir'],str(ROOT/'outputs'/'isaaclab'))
-                self.assertEqual((c.robot.stiffness,c.robot.damping),(50.,4.))
+                self.assertEqual((c.robot.stiffness,c.robot.damping),(saved.robot.stiffness,saved.robot.damping))
                 self.assertEqual(c.reward.kind,'zest')
             self.assertEqual(before,(folder/'resolved_config.yaml').read_bytes())
 
@@ -55,14 +56,15 @@ class PolicyPlaybackTests(unittest.TestCase):
             before = (folder/'resolved_config.yaml').read_bytes()
             experiment,_,_,model,_ = prepare_playback(folder,ROOT,device='cpu')
             c = experiment.config
+            saved = OmegaConf.load(folder/'resolved_config.yaml')
             self.assertEqual(c.train.num_envs,1)
             self.assertEqual(c.rsi.start_mode,'first')
             self.assertFalse(c.randomization.enabled)
             self.assertFalse(c.randomization.capability.enabled)
             self.assertEqual(c.task.episode_length_s,10.)
-            self.assertEqual(c.reward.terms.keybody_position.parameters.sigma,.05)
+            self.assertEqual(c.reward.terms.keybody_position.parameters.sigma,saved.reward.terms.keybody_position.parameters.sigma)
             self.assertEqual(c.reward.terms.keybody_position.parameters.aggregation,'power_mean_4')
-            self.assertEqual(c.action.scale,.5)
+            self.assertEqual(c.action.scale,saved.action.scale)
             self.assertEqual(c.observation.normalization,'running')
             self.assertEqual(model,folder/'policy.pt')
             self.assertEqual(before,(folder/'resolved_config.yaml').read_bytes())
@@ -71,6 +73,15 @@ class PolicyPlaybackTests(unittest.TestCase):
             alternate,_,_,_,_ = prepare_playback(model,ROOT,2,'cpu','kaihe0915','random')
             self.assertEqual(alternate.config.train.num_envs,2)
             self.assertEqual(alternate.config.rsi.start_mode,'random')
+
+    def test_playback_never_applies_training_assistance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.prepare(Path(tmp),['motion.bundle=assets/motions/kaihe0915',
+                                              'assistive_wrench.enabled=true'])
+            for collection in (False,True):
+                experiment,*_ = prepare_playback(folder,ROOT,device='cpu',collection=collection)
+                self.assertFalse(experiment.config.assistive_wrench.enabled)
+            self.assertTrue(OmegaConf.load(folder/'resolved_config.yaml').assistive_wrench.enabled)
 
     def test_tampering_and_unsafe_motion_path_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

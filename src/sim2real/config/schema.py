@@ -63,8 +63,21 @@ class Robot:
 
 
 @dataclass
+class AssistiveWrench:
+    enabled: bool = False
+    eta: float = 0.8
+    beta_max: float = 0.6
+    kp_linear: float = 0.0
+    kd_linear: float = 10.0
+    kp_angular: float = 200.0
+    kd_angular: float = 10.0
+
+
+@dataclass
 class RSI:
     start_mode: str = 'adaptive'
+    bin_length: int = 1
+    initial_failure: float = 0.0
     alpha: float = 0.005
     base_temperature: float = 1.0
     uniform_floor_weight: float = 0.15
@@ -345,6 +358,7 @@ class Experiment:
     robot: Robot = field(default_factory=Robot)
     motion: Motion = field(default_factory=Motion)
     rsi: RSI = field(default_factory=RSI)
+    assistive_wrench: AssistiveWrench = field(default_factory=AssistiveWrench)
     observation: Observation = field(default_factory=Observation)
     action: Action = field(default_factory=Action)
     reward: Reward = field(default_factory=Reward)

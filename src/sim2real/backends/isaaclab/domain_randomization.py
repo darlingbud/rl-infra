@@ -150,6 +150,8 @@ class DomainRandomization:
         self.push_wait[ids] = sample(self.config.external_disturbance.interval_s,1.,(len(ids),),self.env.device)
 
     def _write_force(self):
+        if getattr(self.env,'assistance',None) is not None:
+            return  # Assistance writes the base and foot buffers together.
         force = self.pulses.force
         self.robot.set_external_force_and_torque(
             forces=force,torques=self.force_torque,body_ids=self.foot_ids,is_global=True)

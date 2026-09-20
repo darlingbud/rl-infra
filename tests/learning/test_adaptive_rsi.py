@@ -3,12 +3,38 @@ import unittest
 import torch
 from omegaconf import OmegaConf
 from sim2real.config.schema import Motion, Experiment
-from sim2real.motions.sampling import AdaptiveFrameSampler, TrackingSimilarity
+from sim2real.motions.sampling import AdaptiveFrameSampler, TrackingSimilarity, episode_similarity
 
 
 class RSITests(unittest.TestCase):
+    def test_episode_horizon_penalizes_early_failure(self):
+        # Same .9 tracking quality: 100/500 steps scores .18, full episode .9.
+        score = episode_similarity(torch.tensor([90.,450.]),torch.tensor([100,500]),
+                                   torch.tensor([100,500]),500)
+        torch.testing.assert_close(score,torch.tensor([.18,.9]))
+        sampler = self.sampler(alpha=1.)
+        sampler.record(torch.tensor([0,1]),score)
+        self.assertGreater(sampler.probabilities()[0],sampler.probabilities()[1])
+
+    def test_staggered_first_episode_uses_available_budget(self):
+        # Clock starts at400: budget100, not500; early failure still penalized.
+        score = episode_similarity(torch.tensor([90.,45.]),torch.tensor([100,50]),
+                                   torch.tensor([500,450]),500)
+        torch.testing.assert_close(score,torch.tensor([.9,.45]))
+
+    def test_motion_end_and_episode_timeout_take_shorter_horizon(self):
+        score = episode_similarity(torch.tensor([40.,80.,.8]),torch.tensor([50,100,1]),
+                                   torch.tensor([50,500,1]),500,
+                                   motion_steps=torch.tensor([100,200,0]))
+        torch.testing.assert_close(score,torch.tensor([.4,.8,.8]))
+
+    def test_similarity_empty_completed_batch(self):
+        result = episode_similarity(torch.empty(0),torch.empty(0,dtype=torch.long),
+                                    torch.empty(0,dtype=torch.long),500)
+        self.assertEqual(result.numel(),0)
+
     def sampler(self, **overrides):
-        values = dict(start_mode='adaptive', alpha=.005, base_temperature=1., uniform_floor_weight=.15)
+        values = dict(start_mode='adaptive', bin_length=1, initial_failure=0., alpha=.005, base_temperature=1., uniform_floor_weight=.15)
         values.update(overrides)
         return AdaptiveFrameSampler(4, 50., NS(**values), 'cpu')
 
@@ -39,7 +65,11 @@ class RSITests(unittest.TestCase):
         torch.testing.assert_close(one.probabilities(),torch.ones(1))
 
     def test_invalid_config(self):
-        for values in (dict(alpha=0),dict(alpha=2),dict(base_temperature=0),
+        for initial in (-.01,1.01,float('nan'),float('inf')):
+            with self.assertRaises(ValueError):
+                self.sampler(initial_failure=initial)
+        for values in (dict(bin_length=0),dict(bin_length=-1),dict(bin_length=1.5),dict(bin_length=True),
+                       dict(alpha=0),dict(alpha=2),dict(base_temperature=0),
                        dict(base_temperature=float('nan')),dict(uniform_floor_weight=1.1)):
             with self.assertRaises(ValueError):
                 self.sampler(**values)
@@ -79,6 +109,66 @@ class RSITests(unittest.TestCase):
         self.assertEqual(c.rsi.alpha,.005)
         self.assertEqual(c.rsi.uniform_floor_weight,.15)
         self.assertEqual(c.rsi.start_mode,'adaptive')
+        self.assertEqual(c.rsi.bin_length,1)
+        self.assertEqual(c.rsi.initial_failure,0.)
+
+    def test_initial_failure_and_unvisited_bins(self):
+        for initial in (0.,.7,1.):
+            sampler = self.sampler(initial_failure=initial)
+            torch.testing.assert_close(sampler.counts,torch.full((4,),initial))
+            torch.testing.assert_close(sampler.probabilities(),torch.full((4,),.25))
+            sampler.record(torch.tensor([1]),torch.tensor([.8]))
+            expected = torch.full((4,),initial)
+            expected[1] = .995*initial+.005*.2
+            torch.testing.assert_close(sampler.counts,expected)
+
+    def test_restore_overrides_initial_failure(self):
+        source = self.sampler(initial_failure=.7)
+        target = self.sampler(initial_failure=0.)
+        target.load_state_dict(source.state_dict())
+        torch.testing.assert_close(target.counts,source.counts)
+
+    def test_grouped_bin_updates_and_temperature(self):
+        import math
+        sampler = self.sampler(bin_length=2,alpha=1.)
+        sampler.record(torch.tensor([0,1,3]),torch.tensor([.2,.8,.1]))
+        torch.testing.assert_close(sampler.counts,torch.tensor([.5,.9]))
+        self.assertEqual(sampler.bin_count,2)
+        self.assertAlmostEqual(sampler.temperature,1/math.log(3))
+
+    def test_partial_bin_uniform_frames_and_bin_floor(self):
+        # 4 frames / 3 frames per bin -> bins [0,1,2], [3].
+        torch.manual_seed(42)
+        sampler = self.sampler(bin_length=3,uniform_floor_weight=1.)
+        draws = sampler.sample(30000)
+        fractions = torch.bincount(draws,minlength=4).float()/len(draws)
+        torch.testing.assert_close(fractions,torch.tensor([1/6,1/6,1/6,.5]),atol=.015,rtol=0.)
+        self.assertEqual(sampler.sample(0).numel(),0)
+
+    def test_bin_larger_than_clip(self):
+        sampler = self.sampler(bin_length=100)
+        self.assertEqual(sampler.bin_count,1)
+        torch.testing.assert_close(sampler.probabilities(),torch.ones(1))
+        draws = sampler.sample(1000)
+        self.assertEqual(set(draws.tolist()),{0,1,2,3})
+
+    def test_checkpoint_rejects_bin_changes_even_same_bin_count(self):
+        source = self.sampler(bin_length=4)
+        target = self.sampler(bin_length=5)
+        with self.assertRaises(ValueError):
+            target.load_state_dict(source.state_dict())
+        copy = self.sampler(bin_length=4)
+        source.record(torch.tensor([0,3]),torch.tensor([.1,.3]))
+        copy.load_state_dict(source.state_dict())
+        torch.testing.assert_close(copy.probabilities(),source.probabilities())
+
+    def test_hydra_bin_length_override(self):
+        from pathlib import Path
+        from sim2real.config.runtime import compose_experiment
+        root = Path(__file__).resolve().parents[2]
+        config = compose_experiment(root,['rsi.bin_length=25','rsi.initial_failure=0.7']).config
+        self.assertEqual(config.rsi.bin_length,25)
+        self.assertEqual(config.rsi.initial_failure,.7)
 
     def test_tracking_marker_not_name_whitelist(self):
         c = NS(kind='zest',scale_by_dt=True,terms={

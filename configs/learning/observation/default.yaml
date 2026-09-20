@@ -1,9 +1,9 @@
 # ZEST Table S3 观测设计：本体 + 参考输入 Actor，Critic 另加特权信息。
-# 当前训练观测契约；噪声由 DR 控制，辅助 wrench 仍未实现。
+# 当前训练观测契约；噪声由 DR 控制，辅助 wrench 为可选特权项。
 # 不逐项缩放/裁剪；normalization=running 是网络侧经验归一化，不是逐项手工缩放。
 # Go2: nj=na=12，nkb=4（四足）；Actor=64，Critic 基础观测=115 维。
 # DR 新增 n_link + 3*n_collision_shape + 46 维，需加载实际模型后确定总维度。
-# 辅助 wrench 的 7 维暂不启用；实现并取消注释后才额外增加。
+# 辅助 wrench 的 7 维默认不启用；取消注释后才额外增加。
 # term 名称及顺序是后续实现契约，禁止用旧名称的不同物理量静默替代。
 actor_terms:
   # 本体观测：3 + 3 + nj + nj + na。
@@ -38,7 +38,7 @@ critic_terms:
   - keybody_contact_forces_b
   - keybody_positions_b
   - keybody_linear_velocities_b
-  # TODO：辅助 wrench 待实现，暂不占用输入维度，也不填零占位。
+  # 可选辅助wrench特权项，默认不改维度；开启辅助训练时建议一起启用。
   # - assistive_force          # 3 维
   # - assistive_torque         # 3 维
   # - assistive_wrench_scale   # 1 维
@@ -89,8 +89,9 @@ normalization: running
 #   不乘 weight/dt，不包含新增足滑/接触力、正则化或存活奖励。
 # - task_phase 为当前参考运动的归一化进度 [0,1]；参考预览仍只取下一步。
 # - assistive_force/torque/scale 是辅助 wrench 的实际值，不是 DR 外力或 PD 力矩；
-#   本项目尚未实现该机制，三项已注释，不纳入当前 Critic 输入。
-#   辅助 wrench 坐标系需在机制实现时与观测接口共同明确，当前不推定。
+#   三项已实现但默认注释，不纳入当前Critic输入。
+#   力与基座link原点力矩在世界系表达，均已乘beta；scale为episode固定beta。
+#   配置选择这三项但机制关闭（包括play）时返回零；不向Actor提供。
 # - DR 质量/材料应读实际写入物理引擎后的值，不以旧版全身均值/总质量代替。
 #   形状材料按 [static_friction, dynamic_friction, restitution] 排列。
 #   连杆/碰撞形状顺序须记录到观测接口清单；Kp/Kd 按策略关节顺序排列。

@@ -14,6 +14,7 @@ defaults:
   - /learning/network@network: default
   - /learning/train@train: default
   - /learning/rsi@rsi: default
+  - /learning/wrench@assistive_wrench: default
   - /learning/dr/randomization@randomization: default
   - /learning/dr/curriculum@randomization.capability: default
   - /validation/evaluation@evaluation: default

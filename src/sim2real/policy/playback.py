@@ -42,6 +42,7 @@ def prepare_playback(model, project_root, num_envs=1, device='cuda:0', motion_na
     # configured ranges intact rather than constructing a different contract.
     c.randomization.enabled = False
     c.randomization.capability.enabled = False
+    c.assistive_wrench.enabled = False
     if collection:
         # Overlay only the shared nominal profile, never a current experiment.
         profile = OmegaConf.load(root/'configs/validation/collection/go2_nominal.yaml')

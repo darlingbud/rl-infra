@@ -75,7 +75,7 @@ def preflight(experiment):
 
 def contract_digest(c, policy):
     contract = {'policy': policy, 'configuration': {k: OmegaConf.to_container(c[k], resolve=True)
-                for k in ('task','robot','action','observation','reward','network','algorithm','sim','motion','randomization','rsi')}}
+                for k in ('task','robot','action','observation','reward','network','algorithm','sim','motion','randomization','rsi','assistive_wrench')}}
     # Artifact identity is determined by hashes; file location is machine-specific.
     contract['configuration']['robot'].pop('asset_manifest')
     for model in contract['configuration']['robot']['models'].values():

@@ -1,10 +1,19 @@
 # RSI（参考状态初始化）：选择重置时的参考起始帧。
 # 选帧后叠加的初始状态随机扰动属于 DR，不在此处配置。
-# first：第一帧；random：均匀随机；adaptive：ZEST 风格逐帧采样。
+# first：第一帧；random：均匀随机帧；adaptive：ZEST 风格分bin采样。
 start_mode: adaptive
-# episode 平均跟踪相似度的 1-s 更新至起始帧；同批同帧先平均。
+# 每bin帧数，正整数；50Hz下1=0.02s，25=0.5s，50=1s。
+# 仅adaptive使用；末bin不足长度时只在有效帧中均匀采样。
+bin_length: 1
+# 各bin失败程度f的初始值，范围[0,1]；不是成功相似度或辅助强度。
+# 仅初始化统计时使用；完整恢复时使用检查点EMA，不覆盖已保存统计。
+# 默认0保持现状；wrench按S=1-f计算，初始f=0对应无辅助。
+initial_failure: 0.0
+# s=累计跟踪相似度/本次可执行步数；提前失败未执行部分计零分。
+# 循环轨迹用episode时限；首批错开计时扣除偏移；轨迹末帧终止取较短时限。
+# 1-s 更新至起始帧所属bin；同批同bin先平均。
 alpha: 0.005
-# 实际温度 = base_temperature / log(1 + 帧数)。
+# 实际温度 = base_temperature / log(1 + bin数)。
 base_temperature: 1.0
 # 固定 15% 均匀概率 + 85% softmax(失败 EMA / 温度)。
 uniform_floor_weight: 0.15

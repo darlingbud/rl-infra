@@ -21,6 +21,7 @@ from sim2real.motions.loop import effective_loop, runtime_reference_arrays
 from sim2real.learning.metrics import RolloutMetrics
 from sim2real.mdp.zest import orientation_error_squared
 from sim2real.config.reward import tracking_names
+from sim2real.motions.sampling import episode_similarity
 
 
 @configclass
@@ -174,6 +175,13 @@ class JointReferenceEnv(DirectRLEnv):
         # Even nominal playback exposes actual physical parameters to the Critic.
         from sim2real.backends.isaaclab.domain_randomization import DomainRandomization
         self.dr = DomainRandomization(self)
+        self.assistance = None
+        if c.assistive_wrench.enabled:
+            from sim2real.backends.isaaclab.assistive_wrench import AssistiveWrench
+            self.assistance = AssistiveWrench(self)
+        self.zero_assistance = None
+        if self.assistance is None and any(n.startswith('assistive_') for n in c.observation.critic_terms):
+            self.zero_assistance = torch.zeros(self.num_envs,7,device=self.device)
         self.course_counts = None
         if c.randomization.enabled and c.randomization.capability.enabled:
             from sim2real.curricula.unified import GateAccumulator
@@ -226,6 +234,8 @@ class JointReferenceEnv(DirectRLEnv):
         self.target = action_target(self.raw, self.step_reference['joint_pos'],
                                     self.project_config.action, self.action_lower, self.action_upper, scale=self.action_scale)
         self.dr.step()
+        if self.assistance is not None:
+            self.assistance.step(times)
 
     def set_training_iteration(self, iteration):
         self.training_iteration = iteration
@@ -327,6 +337,10 @@ class JointReferenceEnv(DirectRLEnv):
             self.metrics.add('Tracking/all_feet_within_2cm_fraction',(foot_error <= .02).all(-1))
         if self.diagnostics_enabled:
             self.metrics.add('Reward/total_per_step',result)
+            if self.assistance is not None:
+                self.metrics.add('Assistance/beta',self.assistance.beta)
+                self.metrics.add('Assistance/force_norm_n',self.assistance.force.norm(dim=-1))
+                self.metrics.add('Assistance/torque_norm_nm',self.assistance.torque.norm(dim=-1))
             residual = torch.tanh(self.raw) if self.project_config.action.squash == 'tanh' else self.raw
             if self.project_config.action.squash == 'tanh':
                 self.metrics.add('Control/squash_saturation_fraction',residual.abs() >= .95)
@@ -342,7 +356,20 @@ class JointReferenceEnv(DirectRLEnv):
         ids = (self._metric_failed | self._metric_timeout).nonzero().flatten()
         if self.adaptive_sampler is not None:
             self.rsi_similarity_sum += self.tracking_similarity(components)
-            similarity = self.rsi_similarity_sum[ids]/self.metric_steps[ids]
+            motion_steps = None
+            if not self.periodic or self.project_config.task.terminate_at_motion_end:
+                remaining_frames = self.frame_count-1-self.rsi_start_frames[ids]
+                if self.periodic:
+                    # Starting on the last frame wraps on the first action;
+                    # the next terminal last frame is one full cycle away.
+                    remaining_frames = torch.where(remaining_frames == 0,
+                                                   self.frame_count, remaining_frames)
+                motion_steps = torch.ceil(remaining_frames
+                                         * (self.sample_dt/self.step_dt)).long()
+            similarity = episode_similarity(
+                self.rsi_similarity_sum[ids], self.metric_steps[ids],
+                self.episode_length_buf[ids], self.max_episode_length,
+                motion_steps=motion_steps)
             self.adaptive_sampler.record(self.rsi_start_frames[ids],similarity)
             if self.diagnostics_enabled:
                 self.metrics.add('Sampling/episode_similarity',similarity)
@@ -391,6 +418,12 @@ class JointReferenceEnv(DirectRLEnv):
                           .remainder(self.frame_count*sample_dt)/(self.frame_count*sample_dt))[:,None],
         })
         state.update(self.dr.critic_state())
+        if self.assistance is not None:
+            state.update(self.assistance.critic_state())
+        elif self.zero_assistance is not None:
+            state.update(assistive_force=self.zero_assistance[:,:3],
+                         assistive_torque=self.zero_assistance[:,3:6],
+                         assistive_wrench_scale=self.zero_assistance[:,6:])
         observations = self.observation_assembler.assemble(
             {'actor':actor,'critic':state},self.common_step_counter)
         self._cached_obs = {'policy':observations['actor'],'critic':observations['critic']}
@@ -440,6 +473,8 @@ class JointReferenceEnv(DirectRLEnv):
         self.target[env_ids] = action_target(self.raw[env_ids], r['joint_pos'][frames],
                                             self.project_config.action, self.action_lower, self.action_upper, scale=self.action_scale)
         self.dr.reset(env_ids)
+        if self.assistance is not None:
+            self.assistance.reset(env_ids)
         self.tracking_rewards[env_ids] = 1.
         self.observation_assembler.reset(env_ids)
         self._observation_step = -1

@@ -154,6 +154,11 @@ def validate(c: DictConfig) -> None:
         check(c.observation.reference_horizon_s==c.task.episode_length_s,
               'observation.reference_horizon_s','must match episode horizon')
     validate_collection(c)
+    from sim2real.config.wrench import validate_wrench
+    try:
+        validate_wrench(c.assistive_wrench,c.rsi)
+    except ValueError as exc:
+        raise ConfigurationError(str(exc)) from exc
 
 
 @dataclass
