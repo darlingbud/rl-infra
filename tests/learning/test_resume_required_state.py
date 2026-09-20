@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
     ('rsi_state','saved adaptive RSI state'),
 ])
 def test_full_resume_requires_algorithmic_state(missing,message):
-    config = compose_experiment(ROOT,['train.resume_mode=full','train.checkpoint=unused.pt']).config
+    config = compose_experiment(ROOT,['train.resume_mode=full','train.checkpoint=unused.pt',
+                                      'randomization.capability.enabled=true']).config
     data = dict(iter=2,infos=dict(schema_version='2.0',contract_sha256='same',
         completed_iterations=3,rsi_state={'present':True}),capability_curriculum_state_dict={'present':True})
     if missing == 'capability_curriculum_state_dict':

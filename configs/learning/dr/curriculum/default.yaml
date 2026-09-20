@@ -1,8 +1,10 @@
 # @package randomization.capability
 # 统一 DR 课程：所有启用的随机化共享一个难度，不再区分 C1/C2/C3/C4。
+# 默认关闭：此时 DR 直接以满强度 1.0（100%）运行，不经过升温。
+# 需要课程时显式 enabled=true，并按需设置 initial_level（0 级 = 无扰动起点）。
 # 已接入统一调度器：每次 PPO 更新后判定，不运行额外评估 episode。
 name: unified_dr
-enabled: true
+enabled: false
 initial_level: 0
 num_levels: 20
 step_size: 0.05

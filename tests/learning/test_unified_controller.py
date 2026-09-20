@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def fixture(tmp_path):
-    c = compose_experiment(ROOT,['randomization.capability.passing.window_iterations=2',
+    c = compose_experiment(ROOT,['randomization.capability.enabled=true',
+        'randomization.capability.passing.window_iterations=2',
         'logging.tensorboard.enabled=false','logging.jsonl.enabled=false','logging.console.enabled=false']).config
     env = NS(project_config=c,dr=NS(set_strength=Mock()),
              course_counts=GateAccumulator(c.randomization.capability.passing,'cpu'))

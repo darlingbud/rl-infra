@@ -21,7 +21,7 @@ class CollectionTests(unittest.TestCase):
         baseline = compose_experiment(ROOT).config
         self.assertFalse(baseline.collection.enabled)
         self.assertEqual(baseline.train.num_envs, 4096)
-        self.assertTrue(baseline.randomization.capability.enabled)
+        self.assertFalse(baseline.randomization.capability.enabled)
         self.assertEqual(c.observation,baseline.observation)
         self.assertEqual(c.reward,baseline.reward)
 

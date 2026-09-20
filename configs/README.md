@@ -18,7 +18,7 @@
 | `learning/train` | 环境数、采样步数、迭代、检查点恢复 |
 | `learning/rsi` | 逐参考帧起始采样、episode 相似度失败 EMA |
 | `learning/dr/randomization` | DR 范围、观测噪声；总开关 `randomization.enabled` |
-| `learning/dr/curriculum` | 统一 20 级，每次 5%；组合为 `randomization.capability` |
+| `learning/dr/curriculum` | 默认**关闭**（DR 直接满强度 100%）；开启后为统一 20 级、每次 5%；组合为 `randomization.capability` |
 | `infrastructure/machine` | 设备、目录、维护的 RSL-RL 路径 |
 | `infrastructure/logging` | TensorBoard、JSONL、console 独立开关 |
 | `validation` | 评估、部署、采集；SDK/实机完整验收列为后续待办 |

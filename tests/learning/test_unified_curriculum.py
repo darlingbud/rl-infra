@@ -11,6 +11,9 @@ class UnifiedCourseTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         from sim2real.config.runtime import compose_experiment
         self.config = OmegaConf.to_container(compose_experiment(root).config.randomization.capability,resolve=True)
+        # Course mechanics are exercised directly; the shipped default now
+        # disables the course so DR starts at full strength.
+        self.config['enabled'] = True
 
     def counts(self, samples=100, within=95, episodes=100, successes=95):
         return dict(samples=samples,within={n:within for n in self.config['passing']['error_gates']},

@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 @pytest.mark.parametrize('load_course',[False,True])
 def test_reset_only_when_loading_curriculum(load_course):
     c = compose_experiment(ROOT,['train.resume_mode=finetune','train.checkpoint=unused.pt',
-        f'train.finetune_load_curriculum={str(load_course).lower()}']).config
+        f'train.finetune_load_curriculum={str(load_course).lower()}',
+        'randomization.capability.enabled=true']).config
     events = []
     course = Mock(load_state_dict=Mock(side_effect=lambda _:events.append('course')))
     runner = NS(device='cpu',capability_curriculum=course,alg=NS(policy=Mock()),
@@ -33,7 +34,8 @@ def test_reset_only_when_loading_curriculum(load_course):
 
 def test_missing_curriculum_rejected_before_loading_weights():
     c = compose_experiment(ROOT,['train.resume_mode=finetune','train.checkpoint=unused.pt',
-                                'train.finetune_load_curriculum=true']).config
+                                'train.finetune_load_curriculum=true',
+                                'randomization.capability.enabled=true']).config
     runner = NS(device='cpu',capability_curriculum=Mock(),alg=NS(policy=Mock()),env=Mock())
     with patch('torch.load',return_value={'model_state_dict':{}}):
         with pytest.raises(ValueError,match='no curriculum'):
