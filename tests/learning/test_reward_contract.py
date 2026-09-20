@@ -39,7 +39,7 @@ class RewardContractTests(unittest.TestCase):
         self.assertEqual(len(terms),15)
         maximum = sum(t.weight for t in self.c.terms.values() if t.weight > 0)*.02
         torch.testing.assert_close(total,torch.full((2,),maximum))
-        torch.testing.assert_close(kernels,torch.ones(2,7))
+        torch.testing.assert_close(kernels,torch.ones(2,5))
 
     def test_joint_velocity_equivalent_kernel_and_joint_count(self):
         current = self.state()
@@ -70,7 +70,7 @@ class RewardContractTests(unittest.TestCase):
         torch.testing.assert_close(actual,expected)
         self.c.terms.base_position.weight = 0
         _,_,kernels = self.evaluate()
-        torch.testing.assert_close(kernels,torch.ones(2,6))
+        torch.testing.assert_close(kernels,torch.ones(2,4))
 
     def test_config_selection_shared_by_reward_rsi_and_critic(self):
         from sim2real.config.reward import tracking_names
@@ -81,18 +81,18 @@ class RewardContractTests(unittest.TestCase):
         self.c.terms.base_linear_velocity.weight = 0
         validate_config(self.c)
         names = tracking_names(self.c)
-        self.assertEqual(names, ('base_angular_velocity','joint_position','joint_velocity','keybody_position'))
+        self.assertEqual(names, ('joint_position','joint_velocity','keybody_position'))
         current = self.state()
         current.joint_pos.fill_(.3)
         _, components, kernels = self.evaluate(current=current)
-        self.assertEqual(kernels.shape, (2,4))
+        self.assertEqual(kernels.shape, (2,3))
         expected = torch.stack([components[n]/(.02*self.c.terms[n].weight) for n in names],-1)
         torch.testing.assert_close(kernels,expected)
         similarity = TrackingSimilarity(self.c,.02)
         self.assertEqual(similarity.selected,names)
         weights = torch.tensor([self.c.terms[n].weight for n in names])
         torch.testing.assert_close(similarity(components),(kernels*weights).sum(-1)/weights.sum())
-        self.assertEqual(widths(12,4,31,27,0,len(names))['tracking_rewards'],4)
+        self.assertEqual(widths(12,4,31,27,0,len(names))['tracking_rewards'],3)
 
     def test_slip_huber_actual_force_mask_and_average(self):
         self.c.terms.feet_slip.weight = -.25
@@ -141,14 +141,14 @@ class RewardContractTests(unittest.TestCase):
         c.keybody_pos_w = rotate(q[:,None,:].expand(-1,4,-1),r.keybody_pos_w)+c.base_pos_w[:,None,:]
         c.keybody_quat_w = multiply(q[:,None,:].expand(-1,4,-1),r.keybody_quat_w)
         _,_,kernels = self.evaluate(c,r)
-        torch.testing.assert_close(kernels[:,6:],torch.ones(2,1))
+        torch.testing.assert_close(kernels[:,-1:],torch.ones(2,1))
 
     def test_sigma_dimension_and_survival(self):
         c = self.state()
         c.keybody_pos_w[:,:,0] = .1
         _,terms,kernels = self.evaluate(c,terminated=torch.tensor([True,False]))
         expected = math.exp(-.25*.1**2/self.c.terms.keybody_position.parameters.sigma**2)
-        torch.testing.assert_close(kernels[:,6],torch.full((2,),expected))
+        torch.testing.assert_close(kernels[:,-1],torch.full((2,),expected))
         torch.testing.assert_close(terms['survival'],torch.tensor([0.,.02]))
 
     def test_fourth_power_foot_aggregation(self):
@@ -158,9 +158,9 @@ class RewardContractTests(unittest.TestCase):
             # Each selected foot is 10 cm away along a 3D direction.
             current.keybody_pos_w[:,:feet,:2] = torch.tensor([.06,.08])
             _,_,kernels = self.evaluate(current=current)
-            torch.testing.assert_close(kernels[:,6],torch.full((2,),expected))
+            torch.testing.assert_close(kernels[:,-1],torch.full((2,),expected))
 
-    def test_legacy_calibration_of_existing_tracking_terms(self):
+    def test_m1zdr_nominal_scales_with_existing_error_definitions(self):
         # Common base frames isolate kernel calibration from coordinate semantics.
         current = self.state()
         current.base_pos_w[:,0] = .03
@@ -172,15 +172,15 @@ class RewardContractTests(unittest.TestCase):
         local[:,:,0] = .04
         current.keybody_pos_w = rotate(current.base_quat_w[:,None,:].expand(-1,4,-1),local)+current.base_pos_w[:,None,:]
         _,terms,_ = self.evaluate(current=current)
-        legacy = {
-            'base_position': (3., .03**2, .07),
-            'base_orientation': (3., .1**2, .21),
-            'base_linear_velocity': (1., .2**2, .3),
-            'base_angular_velocity': (1., .3**2, .5),
-            'joint_position': (1.5, 12*.07**2, .4156921938165305),
-            'keybody_position': (3., 4*.04**2, .06),
+        calibration = {
+            'base_position': (3., .03**2, .10),
+            'base_orientation': (3., .1**2, .20),
+            'base_linear_velocity': (0., .2**2, .3),
+            'base_angular_velocity': (0., .3**2, .5),
+            'joint_position': (1.5, .07**2, .20),
+            'keybody_position': (3., .04**2, .02),
         }
-        for name,(weight,error,std) in legacy.items():
+        for name,(weight,error,std) in calibration.items():
             with self.subTest(term=name):
                 self.assertEqual(self.c.terms[name].weight,weight)
                 expected = .02*weight*math.exp(-error/std**2)
@@ -195,7 +195,8 @@ class RewardContractTests(unittest.TestCase):
         action = torch.zeros(2,12)
         action[:,:2] = torch.tensor([3.,4.])
         _,terms,_ = self.evaluate(raw_action=action,joint_acceleration=action,dt=1.)
-        torch.testing.assert_close(terms['action_smoothness'],torch.full((2,),-.75))
+        # ||[3,4]||_2=5, not 25: -0.3 * 5 = -1.5 before dt scaling.
+        torch.testing.assert_close(terms['action_smoothness'],torch.full((2,),-1.5))
         torch.testing.assert_close(terms['joint_acceleration'],torch.full((2,),-5e-5))
 
     def test_joint_position_limit_uses_actual_q_and_soft_bounds(self):
@@ -250,7 +251,7 @@ class RewardContractTests(unittest.TestCase):
         action[1,:2] = torch.tensor([4.,-5.])
         _,terms,kernels = self.evaluate(raw_action=action)
         torch.testing.assert_close(terms['raw_action_limits'],torch.tensor([0.,-.1*.02*5/12]))
-        self.assertEqual(kernels.shape[-1],7)
+        self.assertEqual(kernels.shape[-1],5)
         self.c.terms.raw_action_limits.parameters.threshold = 1.
         _,terms,_ = self.evaluate(raw_action=torch.full((2,12),2.),dt=1.)
         torch.testing.assert_close(terms['raw_action_limits'],torch.full((2,),-.1))

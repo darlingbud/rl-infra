@@ -22,32 +22,31 @@ zest:
   torque_source: computed
 terms:
   # 跟踪项：exp(-kappa * squared_error / effective_sigma^2)。
-  # 对齐旧 freebase DR stepping_legacy 的已有跟踪项：旧 kappa=1，当前为0.25，
-  # 同一误差定义下 sigma=旧std/2；双方均乘dt，故权重直接沿用旧值。
-  # 关节速度新增标定见下；保留当前局部足端坐标与四次方聚合。
+  # 对齐用户给定的 M1zDR 标称尺度：以 exp(-E^2 / s^2) 表示，
+  # 当前 kappa=0.25，因此 sigma=s/2。保留原权重及误差定义；
+  # 未确认上游聚合/坐标系前，不宣称整个奖励函数与 M1zDR 等价。
   base_position:
     tracking: true
     weight: 3.0
-    parameters: {sigma: 0.035}
+    parameters: {sigma: 0.05}  # 等价尺度 0.10 m
   base_orientation:
     tracking: true
     # 姿态误差使用 SO(3) 旋转角，不直接相减欧拉角。
     weight: 3.0
-    parameters: {sigma: 0.105}
+    parameters: {sigma: 0.10}  # 等价尺度 0.20 rad
   base_angular_velocity:
     tracking: true
-    weight: 1.0
+    weight: 0.0  # 关闭基座角速度跟踪；保留参数，不参与 RSI/critic 跟踪核集合。
     parameters: {sigma: 0.25}
   base_linear_velocity:
     tracking: true
-    weight: 1.0
+    weight: 0.0  # 关闭基座线速度跟踪。
     parameters: {sigma: 0.15}
   joint_position:
     tracking: true
     weight: 1.5
-    # 旧std=0.4156921938165305作用于12关节平方和；当前使用RMS。
-    # sigma=旧std/(2*sqrt(12))=0.06 rad，此标定针对Go2的12关节。
-    parameters: {sigma: 0.06}
+    # 保留12关节RMS聚合；等价尺度 0.20 rad。
+    parameters: {sigma: 0.10}
   joint_velocity:
     tracking: true
     weight: 1.0
@@ -60,14 +59,15 @@ terms:
     weight: 3.0
     # d_i 为每足局部三维偏差长度；E=(mean(d_i^4))^(1/4)。
     # 核仍为 exp(-kappa * E^2 / sigma^2)，不把指数直接改为四次方。
-    # 对齐BST旧std=0.06的尺度：四足等误差时sigma=0.06/(2*sqrt(4))=0.015。
-    # 非均匀足误差时四次方聚合比旧RMS更严格，不能对所有分布完全等价。
-    # 此处只对齐误差尺度；旧世界坐标与当前各自基座局部坐标的语义仍不同。
-    parameters: {sigma: 0.015, aggregation: power_mean_4}
+    # 统一采用 M1zDR 摆动标称尺度 0.02 m，即 sigma=0.01。
+    # 本次不引入支撑XY/摆动XYZ门控；支撑尺度0.015 m未单独实现。
+    # 保留各自基座局部坐标及四次方聚合，因此不是上游足端奖励的完整复刻。
+    parameters: {sigma: 0.01, aggregation: power_mean_4}
   # 正则化：动作差、关节加速度使用 L2 范数（不平方）。
   action_smoothness:
     tracking: false
-    weight: -0.15
+    # M1zDR action_rate_l2：原始动作差的L2范数，不是范数平方。
+    weight: -0.3
     parameters: {}
   joint_acceleration:
     tracking: false
