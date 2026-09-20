@@ -49,7 +49,9 @@ terms:
     parameters: {sigma: 0.10}
   joint_velocity:
     tracking: true
-    weight: 1.0
+    # 默认关闭：weight=0 会被 weight>0 的筛选排除，因此不参与 RSI 相似度与
+    # critic 的 tracking_rewards；需要关节速度跟踪时改为正数。
+    weight: 0.0
     # r = exp(-kappa * sum_j((dq_j-dq_ref_j)^2) / (n_j * sigma^2))。
     # n_j 为实际关节总数（Go2=12）；使用平方均值，不是平方和。
     # kappa=0.25，sigma=0.25 rad/s，等价于 kappa=1、std=0.5 rad/s。

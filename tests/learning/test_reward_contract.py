@@ -16,6 +16,9 @@ class RewardContractTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         self.c = OmegaConf.load(root/'configs/learning/reward/default.yaml')
         self.c.zest.keybody_names = ['FL_foot','FR_foot','RL_foot','RR_foot']
+        # Kernel and contract cases cover every tracking term, including
+        # joint_velocity, which the shipped default disables (weight 0).
+        self.c.terms.joint_velocity.weight = 1.0
         validate_config(self.c)
 
     def state(self):
