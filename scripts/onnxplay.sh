@@ -3,7 +3,7 @@
 set -euo pipefail
 refactor_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ $# -eq 0 || "$1" == --help || "$1" == -h ]]; then
-  echo "Usage: bash $0 EXPORT_DIRECTORY [--dry-run] [--duration 60] [--stand-time 3]"
+  echo "Usage: bash $0 EXPORT_DIRECTORY [--dry-run] [--duration 60] [--stand-time 8] [--stand-kp 60] [--stand-kd 5]"
   echo "Starts local Unitree MuJoCo on lo/domain 77; never targets a real robot."
   exit 0
 fi

@@ -10,6 +10,10 @@ import numpy as np
 SDK_NAMES = [f'{leg}_{part}_joint' for leg in ('FR','FL','RR','RL')
              for part in ('hip','thigh','calf')]
 
+# Stand/transition PD, shared with the physical commissioning entry point. The
+# RL phase switches to the exported kp/kd once the reference is engaged.
+STAND_PD = (60., 5.)
+
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -120,7 +124,8 @@ def run(args):
         action=policy.run(None,{'observation_history':obs})[0]
         if action.shape != (1,12) or not np.isfinite(action).all(): raise ValueError('Invalid policy output')
         print(json.dumps(dict(status='sdk_preflight_passed',observation_shape=list(obs.shape),
-                              kp=c['kp'],kd=c['kd'],scale=c['scale'],domain=77,interface='lo')))
+                              kp=c['kp'],kd=c['kd'],scale=c['scale'],stand_pd=[args.stand_kp,args.stand_kd],
+                              domain=77,interface='lo')))
         return
     from unitree_sdk2py.core.channel import ChannelFactoryInitialize,ChannelPublisher,ChannelSubscriber
     from unitree_sdk2py.idl.default import unitree_go_msg_dds__LowCmd_
@@ -175,12 +180,16 @@ def run(args):
                 while not stop.is_set():
                     state()  # Never keep streaming an active target on stale feedback.
                     with command_lock:
-                        command.crc=crc.Crc(command); publisher.Write(command)
+                        command.crc=crc.Crc(command)
+                        accepted=publisher.Write(command)
+                    if accepted is False:
+                        raise RuntimeError('DDS rejected command write; stopping command stream')
                     stop.wait(.004)
             except Exception as exc:
                 reader_errors.append(str(exc)); stop.set()
         initial=state()[1][policy_from_sdk]; target=np.clip(r['joint_pos'][0],c['lower'],c['upper'])
-        send(initial,c['kp'],c['kd'])
+        print(f'[interface] stand PD={args.stand_kp}/{args.stand_kd}; RL PD={c["kp"]}/{c["kd"]}; scale={c["scale"]}')
+        send(initial,args.stand_kp,args.stand_kd)
         publisher_thread=threading.Thread(target=publish,daemon=True)
         publisher_thread.start()
         begin=time.monotonic()
@@ -188,7 +197,7 @@ def run(args):
             if stop.is_set(): raise RuntimeError(str(reader_errors))
             state(); alpha=min(1.,(time.monotonic()-begin)/args.stand_time)
             alpha=alpha*alpha*(3.-2.*alpha)
-            send((1-alpha)*initial+alpha*target,c['kp'],c['kd']); time.sleep(c['dt'])
+            send((1-alpha)*initial+alpha*target,args.stand_kp,args.stand_kd); time.sleep(c['dt'])
         # Align only heading, preserving reference tilt and all relative motion.
         align_reference_heading(r,c['base'],state()[3])
         builder.reset(); raw=np.zeros(12,np.float32); step=0; tick=time.monotonic(); start=tick
@@ -231,28 +240,62 @@ def run(args):
 
 
 def align_reference_heading(reference, base, measured_quat):
-    """Rotate reference orientations by initial yaw offset (wxyz quaternions)."""
+    """Rotate the whole reference by the initial yaw offset (world z).
+
+    Every world-frame quantity rotates together. Rotating orientations alone
+    would leave body-frame reference velocity turned by -yaw, so the Actor would
+    see a heading-dependent reference, and would break the reference's own
+    consistency because body_lin_vel_w is the derivative of body_pos_w and
+    body_ang_vel_w the angular velocity of body_quat_w.
+    """
     from sim2real.artifacts.kinematics import quaternion_matrix
     measured=quaternion_matrix(measured_quat)
     initial=quaternion_matrix(reference['body_quat_w'][0,base])
     yaw=np.arctan2(measured[1,0],measured[0,0])-np.arctan2(initial[1,0],initial[0,0])
-    co,si=np.cos(yaw/2),np.sin(yaw/2)
+    co,si=np.cos(yaw),np.sin(yaw)
+    rotation=np.array([[co,-si,0.],[si,co,0.],[0.,0.,1.]])
+    for name in ('body_pos_w','body_lin_vel_w','body_ang_vel_w'):
+        value=reference.get(name)
+        if value is not None:
+            value[...] = value@rotation.T
+    hc,hs=np.cos(yaw/2),np.sin(yaw/2)
     q=reference['body_quat_w'].copy()
-    reference['body_quat_w'][...,0]=co*q[...,0]-si*q[...,3]
-    reference['body_quat_w'][...,1]=co*q[...,1]-si*q[...,2]
-    reference['body_quat_w'][...,2]=co*q[...,2]+si*q[...,1]
-    reference['body_quat_w'][...,3]=co*q[...,3]+si*q[...,0]
+    reference['body_quat_w'][...,0]=hc*q[...,0]-hs*q[...,3]
+    reference['body_quat_w'][...,1]=hc*q[...,1]-hs*q[...,2]
+    reference['body_quat_w'][...,2]=hc*q[...,2]+hs*q[...,1]
+    reference['body_quat_w'][...,3]=hc*q[...,3]+hs*q[...,0]
+
+
+def add_run_arguments(parser):
+    parser.add_argument('runtime',type=Path); parser.add_argument('--simulator',type=Path,required=True)
+    # 8 s matches the physical commissioning ramp to the reference first frame.
+    parser.add_argument('--duration',type=float,default=30.); parser.add_argument('--stand-time',type=float,default=8.)
+    # Standing uses the physical controller's PD; only the RL phase uses c['kp']/c['kd'].
+    parser.add_argument('--stand-kp',type=float,default=STAND_PD[0]); parser.add_argument('--stand-kd',type=float,default=STAND_PD[1])
+    parser.add_argument('--dry-run',action='store_true')
+
+
+def validate_run_arguments(args,parser):
+    limits=np.array([args.duration,args.stand_time,args.stand_kp,args.stand_kd])
+    if not np.isfinite(limits).all() or (limits<=0).any():
+        parser.error('duration, stand-time, stand-kp and stand-kd must be positive')
+
+
+def run_parser(argv=None):
+    parser=argparse.ArgumentParser(prog='sdk_validate run',description=__doc__)
+    add_run_arguments(parser)
+    args=parser.parse_args(argv); validate_run_arguments(args,parser)
+    return args
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__); sub=p.add_subparsers(dest='mode',required=True)
     a=sub.add_parser('prepare'); a.add_argument('model',type=Path); a.add_argument('--project-root',type=Path,required=True); a.add_argument('--output',type=Path,required=True)
-    a=sub.add_parser('run'); a.add_argument('runtime',type=Path); a.add_argument('--simulator',type=Path,required=True)
-    a.add_argument('--duration',type=float,default=30.); a.add_argument('--stand-time',type=float,default=3.); a.add_argument('--dry-run',action='store_true')
+    add_run_arguments(sub.add_parser('run'))
     args=p.parse_args()
     if args.mode=='prepare': prepare(args)
     else:
-        if not np.isfinite([args.duration,args.stand_time]).all() or args.duration<=0 or args.stand_time<=0: p.error('duration and stand-time must be positive')
+        validate_run_arguments(args,p)
         run(args)
 
 
