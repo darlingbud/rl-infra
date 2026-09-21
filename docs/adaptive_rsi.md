@@ -2,15 +2,16 @@
 
 配置：`configs/learning/rsi/default.yaml`，Hydra 组合为顶层 `rsi`。
 实验通过 `/learning/rsi@rsi: default` 引用，覆盖示例：`rsi.alpha=0.005`。
-`rsi.bin_length` 是每个 bin 的帧数（正整数），默认1保持逐帧采样。
-50Hz 下25帧=0.5秒、50帧=1秒、200帧=4秒；不自动采用论文的4秒分箱。
+`rsi.bin_length` 是每个 bin 的帧数（正整数），默认5=0.1秒（50Hz），不再是逐帧。
+50Hz 下5帧=0.1秒、25帧=0.5秒、50帧=1秒、200帧=4秒；不自动采用论文的4秒分箱。
 当前环境每次训练加载一条轨迹，B=ceil(有效帧数/bin_length)，不跨动作库采样。
 抽中bin后，在其中有效帧内均匀选帧；末bin不足长度不补帧、不越界。
 长度超过整段轨迹时只有一个bin，退化为整段均匀选帧。
+改默认值后，用其他 bin_length 训练的检查点做完整恢复必须显式传回相同值，否则布局校验失败。
 仅adaptive模式使用bin；random仍对全部帧均匀采样，first仍选择第0帧。
 覆盖示例：`rsi.bin_length=25 rsi.alpha=0.005`。
 
-- `bin_length: 1`，帧数，不是秒。
+- `bin_length: 5`（默认），帧数，不是秒；50Hz 下 5 帧 = 0.1 s。
 - `initial_failure: 0.0`，所有bin失败程度EMA的初值，必须为[0,1]有限数。
   它不是成功相似度或wrench强度；启用wrench时，f=0对应S=1、辅助为0。
   所有bin初值相同，所以任意合法初值都保持初始bin概率均匀。

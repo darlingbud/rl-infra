@@ -2,9 +2,9 @@
 # 选帧后叠加的初始状态随机扰动属于 DR，不在此处配置。
 # first：第一帧；random：均匀随机帧；adaptive：ZEST 风格分bin采样。
 start_mode: adaptive
-# 每bin帧数，正整数；50Hz下1=0.02s，25=0.5s，50=1s。
+# 每bin帧数，正整数；50Hz下5=0.1s（默认），25=0.5s，50=1s。
 # 仅adaptive使用；末bin不足长度时只在有效帧中均匀采样。
-bin_length: 1
+bin_length: 5
 # 各bin失败程度f的初始值，范围[0,1]；不是成功相似度或辅助强度。
 # 仅初始化统计时使用；完整恢复时使用检查点EMA，不覆盖已保存统计。
 # 默认0保持现状；wrench按S=1-f计算，初始f=0对应无辅助。

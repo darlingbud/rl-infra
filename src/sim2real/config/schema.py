@@ -76,7 +76,7 @@ class AssistiveWrench:
 @dataclass
 class RSI:
     start_mode: str = 'adaptive'
-    bin_length: int = 1
+    bin_length: int = 5
     initial_failure: float = 0.0
     alpha: float = 0.005
     base_temperature: float = 1.0

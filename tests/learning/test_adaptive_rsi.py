@@ -109,7 +109,7 @@ class RSITests(unittest.TestCase):
         self.assertEqual(c.rsi.alpha,.005)
         self.assertEqual(c.rsi.uniform_floor_weight,.15)
         self.assertEqual(c.rsi.start_mode,'adaptive')
-        self.assertEqual(c.rsi.bin_length,1)
+        self.assertEqual(c.rsi.bin_length,5)
         self.assertEqual(c.rsi.initial_failure,0.)
 
     def test_initial_failure_and_unvisited_bins(self):
