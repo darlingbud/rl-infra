@@ -30,9 +30,12 @@ class TerminationTests(unittest.TestCase):
 
     def test_vertical_error_uses_reference_position_distance(self):
         self.assertEqual(self.evaluate(), [False,False])
+        # Termination is on the z component: only height errors beyond 0.25 m fail.
         pos = self.pos.clone()
-        pos[:,2] = torch.tensor([-.101,.09])
+        pos[:,2] = torch.tensor([-.26,.09])
         self.assertEqual(self.evaluate(pos=pos, feet=self.feet+pos[:,None,:]), [True,False])
+        pos[:,2] = torch.tensor([-.25,.25])
+        self.assertEqual(self.evaluate(pos=pos, feet=self.feet+pos[:,None,:]), [False,False])
 
     def test_any_foot_full_xyz_error(self):
         feet = self.feet.clone()

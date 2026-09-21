@@ -68,7 +68,8 @@ def validate(c: DictConfig) -> None:
                  'robot.models.mujoco.timestep','robot.reference_position_tolerance_m','robot.reference_orientation_tolerance_rad',
                  'task.episode_length_s','task.base_contact_force_n','task.foot_position_error_m',
                  'task.base_roll_pitch_rad','task.base_speed_m_s','task.base_position_error_m',
-                 'task.base_orientation_error_rad',
+                 'task.base_height_error_m','task.base_horizontal_error_m',
+                 'task.base_orientation_error_rad','task.base_orientation_abort_rad',
                  'algorithm.learning_rate','algorithm.max_grad_norm','algorithm.clip_param',
                  'algorithm.value_loss_coef','algorithm.desired_kl','network.init_noise_std','network.min_noise_std',
                  'network.max_noise_std','evaluation.duration_s','deployment.control_dt'):

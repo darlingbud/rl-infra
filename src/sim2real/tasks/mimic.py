@@ -13,6 +13,8 @@ def evaluate_termination(base_pos, reference_base_pos, base_quat, reference_base
     foot_error = local-reference_local
     errors = {'foot_position_max_m':foot_error.norm(dim=-1).amax(dim=-1),
               'base_position_error_m':(base_pos-reference_base_pos).norm(dim=-1),
+              'base_height_error_m':(base_pos[:,2]-reference_base_pos[:,2]).abs(),
+              'base_horizontal_error_m':(base_pos[:,:2]-reference_base_pos[:,:2]).norm(dim=-1),
               'base_orientation_error_rad':orientation_error_squared(q,rq).sqrt()}
     w,x,y,z = q.unbind(-1)
     roll = torch.atan2(2*(w*x+y*z),1-2*(x.square()+y.square()))
@@ -20,9 +22,11 @@ def evaluate_termination(base_pos, reference_base_pos, base_quat, reference_base
     # Current contact only: old contact-history peaks must not trigger failures.
     reasons = {
         'base_contact':base_force.norm(dim=-1).amax(dim=-1)>config.base_contact_force_n,
-        'base_position':errors['base_position_error_m']>config.base_position_error_m,
+        # 终止只看分量：高度塌陷/抛飞（z）或水平漂移超护栏（xy）；三维范数仅作度量。
+        'base_height':errors['base_height_error_m']>config.base_height_error_m,
+        'base_horizontal':errors['base_horizontal_error_m']>config.base_horizontal_error_m,
         'base_orientation':(roll.abs()>config.base_roll_pitch_rad)|(pitch.abs()>config.base_roll_pitch_rad),
-        'base_orientation_tracking':errors['base_orientation_error_rad']>config.base_orientation_error_rad,
+        'base_orientation_tracking':errors['base_orientation_error_rad']>config.base_orientation_abort_rad,
         'foot_position':errors['foot_position_max_m']>config.foot_position_error_m,
         'base_speed':base_velocity.norm(dim=-1)>config.base_speed_m_s,
     }

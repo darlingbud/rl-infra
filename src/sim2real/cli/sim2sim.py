@@ -193,9 +193,10 @@ def run(args):
                 rotation_error=2*np.arccos(np.clip(abs(np.dot(np.array([w,x,y,z]),ref_unit)),0.,1.))
                 failed={
                     'base_contact':bool(np.linalg.norm(force)>c.task.base_contact_force_n),
-                    'base_position':bool(np.linalg.norm(data.xpos[base_id]-reference_pos[base])>c.task.base_position_error_m),
+                    'base_height':bool(height>c.task.base_height_error_m),
+                    'base_horizontal':bool(np.linalg.norm(data.xpos[base_id,:2]-reference_pos[base,:2])>c.task.base_horizontal_error_m),
                     'base_orientation':bool(abs(roll)>c.task.base_roll_pitch_rad or abs(pitch)>c.task.base_roll_pitch_rad),
-                    'base_orientation_tracking':bool(rotation_error>c.task.base_orientation_error_rad),
+                    'base_orientation_tracking':bool(rotation_error>c.task.base_orientation_abort_rad),
                     'base_speed':bool(np.linalg.norm(data.qvel[bv:bv+3])>c.task.base_speed_m_s),
                     'foot_position':bool(norms.max()>c.task.foot_position_error_m),
                 }

@@ -81,7 +81,9 @@ class MetricsTests(unittest.TestCase):
 
     def test_reasons_overlap_without_changing_failure(self):
         config=SimpleNamespace(base_contact_force_n=1.,base_position_error_m=.10,
-                               base_roll_pitch_rad=1.,base_orientation_error_rad=math.radians(20),base_speed_m_s=5.,foot_position_error_m=.15)
+                               base_height_error_m=.25,base_horizontal_error_m=.5,
+                               base_roll_pitch_rad=1.,base_orientation_error_rad=math.radians(20),
+                               base_orientation_abort_rad=math.radians(46),base_speed_m_s=5.,foot_position_error_m=.15)
         p=torch.tensor([[0.,0.,1.]])
         ref=torch.zeros_like(p)
         q=torch.tensor([[1.,0.,0.,0.]])
@@ -90,13 +92,15 @@ class MetricsTests(unittest.TestCase):
         args=(p,ref,q,q,feet+p[:,None,:],feet,force,torch.zeros_like(p),config)
         reasons,_,_=evaluate_termination(*args)
         self.assertTrue(reasons['base_contact'].item())
-        self.assertTrue(reasons['base_position'].item())
+        self.assertTrue(reasons['base_height'].item())
         self.assertFalse(reasons['foot_position'].item())
         self.assertTrue(torch.stack(list(reasons.values())).any(0).item())
 
     def test_full_xyz_foot_error_terminates_above_eight_cm(self):
         config=SimpleNamespace(base_contact_force_n=1.,base_position_error_m=.10,
-                               base_roll_pitch_rad=1.,base_orientation_error_rad=math.radians(20),base_speed_m_s=5.,foot_position_error_m=.08)
+                               base_height_error_m=.25,base_horizontal_error_m=.5,
+                               base_roll_pitch_rad=1.,base_orientation_error_rad=math.radians(20),
+                               base_orientation_abort_rad=math.radians(46),base_speed_m_s=5.,foot_position_error_m=.08)
         base=torch.zeros(2,3)
         quat=torch.tensor([[1.,0.,0.,0.],[1.,0.,0.,0.]])
         feet=torch.zeros(2,4,3)
@@ -107,30 +111,38 @@ class MetricsTests(unittest.TestCase):
         reasons,_,_=evaluate_termination(base,base,quat,quat,feet,reference,force,torch.zeros_like(base),config)
         torch.testing.assert_close(reasons['foot_position'],torch.tensor([False,True]))
 
-    def test_base_position_norm_is_reference_relative_and_strict(self):
+    def test_base_metrics_and_component_termination(self):
+        # The 3D norm stays a metric; termination uses z height and xy horizontal.
         config=SimpleNamespace(base_contact_force_n=1.,
-            base_position_error_m=.10,base_roll_pitch_rad=1.,base_orientation_error_rad=math.radians(20),base_speed_m_s=5.,foot_position_error_m=.08)
-        reference=torch.tensor([[12.,-8.,0.]]).repeat(3,1).double()
-        delta=torch.tensor([[0.,0.,0.],[0.,0.,0.],[0.,0.,0.]],dtype=torch.float64)
+            base_position_error_m=.10,base_height_error_m=.25,base_horizontal_error_m=.5,
+            base_roll_pitch_rad=1.,base_orientation_error_rad=math.radians(20),
+            base_orientation_abort_rad=math.radians(46),base_speed_m_s=5.,foot_position_error_m=.08)
+        reference=torch.tensor([[12.,-8.,0.]]).repeat(4,1).double()
+        delta=torch.tensor([[0.,0.,0.],[0.,0.,0.],[0.,0.,0.],[0.,0.,0.]],dtype=torch.float64)
         delta[0,0]=.10
         delta[1,:2]=torch.tensor([.08,.08],dtype=torch.float64)
         delta[2]=torch.tensor([.06,0.,.085],dtype=torch.float64)
-        # Zero origin for the exact boundary sample avoids cancellation roundoff.
-        reference[0]=0
+        delta[3,2]=.26
+        reference[0]=0  # Zero origin for the exact boundary sample avoids cancellation roundoff.
         base=reference+delta
-        quat=torch.tensor([1.,0.,0.,0.],dtype=torch.float64).repeat(3,1)
+        quat=torch.tensor([1.,0.,0.,0.],dtype=torch.float64).repeat(4,1)
         feet=base[:,None,:].repeat(1,4,1)
         ref_feet=reference[:,None,:].repeat(1,4,1)
-        reasons,_,_=evaluate_termination(base,reference,quat,quat,feet,ref_feet,
-            torch.zeros(3,1,3),torch.zeros(3,3),config)
-        torch.testing.assert_close(reasons['base_position'],torch.tensor([False,True,True]))
-        self.assertNotIn('base_height',reasons)
+        reasons,errors,_=evaluate_termination(base,reference,quat,quat,feet,ref_feet,
+            torch.zeros(4,1,3),torch.zeros(4,3),config)
+        self.assertNotIn('base_position',reasons)
+        # Errors above the old 0.10 norm no longer terminate; z beyond 0.25 does.
+        torch.testing.assert_close(reasons['base_height'],torch.tensor([False,False,False,True]))
+        self.assertFalse(reasons['base_horizontal'].any())
+        torch.testing.assert_close(errors['base_position_error_m'],
+            torch.tensor([.10,(.08**2+.08**2)**.5,(.06**2+.085**2)**.5,.26],dtype=torch.float64))
         self.assertFalse(reasons['foot_position'].any())
 
     def test_reference_orientation_uses_shortest_so3_angle(self):
         config=SimpleNamespace(base_contact_force_n=1.,
-            base_position_error_m=.10,base_roll_pitch_rad=1.,
-            base_orientation_error_rad=math.radians(20),base_speed_m_s=5.,foot_position_error_m=.08)
+            base_position_error_m=.10,base_height_error_m=.25,base_horizontal_error_m=.5,
+            base_roll_pitch_rad=1.,base_orientation_error_rad=math.radians(20),
+            base_orientation_abort_rad=math.radians(20),base_speed_m_s=5.,foot_position_error_m=.08)
         def yaw(degrees):
             a=math.radians(degrees)/2
             return [math.cos(a),0.,0.,math.sin(a)]
@@ -147,7 +159,9 @@ class MetricsTests(unittest.TestCase):
 
     def test_absolute_roll_pitch_and_root_speed_termination(self):
         config=SimpleNamespace(base_contact_force_n=1.,base_position_error_m=.10,
-                               base_roll_pitch_rad=1.,base_orientation_error_rad=math.radians(20),base_speed_m_s=5.,foot_position_error_m=.7)
+                               base_height_error_m=.25,base_horizontal_error_m=.5,
+                               base_roll_pitch_rad=1.,base_orientation_error_rad=math.radians(20),
+                               base_orientation_abort_rad=math.radians(46),base_speed_m_s=5.,foot_position_error_m=.7)
         base=torch.zeros(2,3)
         half=torch.tensor(.55)
         quat=torch.stack((torch.tensor([1.,0.,0.,0.]),
