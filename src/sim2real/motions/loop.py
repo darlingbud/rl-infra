@@ -1,7 +1,28 @@
 """Explicit closed-clip training loop, without modifying the source motion bundle."""
 import numpy as np
 
+from sim2real.motions import generate as trajectory
 from sim2real.motions.prepare import angular_velocity, derivative
+
+
+def viewing_loop(training_mode, training_dwell, requested_mode, requested_dwell):
+    """Pick the loop a viewer replays, and describe any display-only deviation.
+
+    A viewer may replay a closed recording continuously even when the policy was trained on
+    a one-shot clip. That changes only the replayed reference and its clock; source bundles,
+    saved configurations and the trained policy contract stay untouched, and every deviation
+    is recorded instead of being applied silently.
+    """
+    mode = training_mode if requested_mode is None else requested_mode
+    dwell = training_dwell if requested_dwell is None else requested_dwell
+    if not (np.isfinite(dwell) and dwell >= 0):
+        raise ValueError('viewing loop dwell must be finite and nonnegative')
+    changes = {}
+    if requested_mode is not None and requested_mode != training_mode:
+        changes['loop_mode'] = {'training': training_mode, 'viewing': requested_mode}
+    if requested_dwell is not None and float(requested_dwell) != float(training_dwell):
+        changes['loop_stationary_s'] = {'training': float(training_dwell), 'viewing': float(requested_dwell)}
+    return mode, float(dwell), changes
 
 
 def _seam(motion):
@@ -18,12 +39,42 @@ def _seam(motion):
     return joint, position, orientation, duplicate
 
 
-def effective_loop(motion, mode, stationary_s=0.0):
+def effective_loop(motion, mode, stationary_s=0.0, *, motion_config=None):
+    """Resolve the runtime loop, first extending the clip when the config asks for it.
+
+    The generated sequence is a closed out-and-back, so the ordinary repeat path accepts
+    it unchanged and no downstream consumer needs to know it was synthesised. The spec is
+    recorded on the loop so `runtime_reference_arrays` rebuilds the same arrays.
+    """
+    generation = trajectory.from_config(motion_config) if motion_config is not None else None
+    if generation:
+        motion = trajectory.generate(motion, **generation)
+    loop = _effective_loop(motion, mode, stationary_s)
+    if generation:
+        loop['generation'] = generation
+    return loop
+
+
+def _framed(loop, motion):
+    """Complete a one-shot loop with the frame bound every consumer slices on.
+
+    A manifest may declare `mode: none` and nothing else, but the backend still needs the
+    clip extent: it slices the runtime arrays to it and ends the episode on its last frame.
+    """
+    result = dict(loop)
+    if result['mode'] != 'repeat':
+        frames = len(motion.arrays['timestamps'])
+        result.setdefault('start_frame', 0)
+        result.setdefault('end_frame_exclusive', frames)
+        result.setdefault('period_s', frames/float(motion.arrays['fps']))
+    return result
+
+
+def _effective_loop(motion, mode, stationary_s=0.0):
     loop = dict(motion.manifest['loop'])
     if mode == 'manifest':
         if loop['mode'] != 'repeat' or not loop.get('source_endpoint_included',False):
-            base = loop
-            return _with_stationary(base,motion,stationary_s)
+            return _with_stationary(_framed(loop,motion),motion,stationary_s)
         joint_error,position_error,orientation_error,duplicate = _seam(motion)
         if not duplicate:
             raise ValueError('Loop declares a duplicate source endpoint, but endpoint poses differ')
@@ -32,7 +83,7 @@ def effective_loop(motion, mode, stationary_s=0.0):
     if mode != 'repeat':
         raise ValueError(f'Unsupported motion loop mode: {mode}')
     if loop['mode'] == 'repeat':
-        return effective_loop(motion,'manifest',stationary_s)
+        return _effective_loop(motion,'manifest',stationary_s)
     a = motion.arrays
     if len(a['timestamps']) < 2:
         raise ValueError('Closed loop requires at least two frames')
@@ -56,11 +107,13 @@ def effective_loop(motion, mode, stationary_s=0.0):
 
 
 def _with_stationary(loop,motion,seconds):
+    """Append a stationary hold to the cycle.
+
+    On a closed loop the hold sits between cycles; on a one-shot clip it is the brief dwell
+    the reference ends with, so the episode is still judged on the settled final pose
+    rather than on the last frame of an accelerating motion.
+    """
     result=dict(loop)
-    if result['mode'] != 'repeat':
-        if seconds:
-            raise ValueError('motion.loop_stationary_s requires a repeating motion')
-        return result
     fps=float(motion.arrays['fps'])
     frames=int(round(float(seconds)*fps))
     if not np.isclose(frames/fps,float(seconds),atol=1e-9,rtol=0):
@@ -77,23 +130,28 @@ def _with_stationary(loop,motion,seconds):
 
 def runtime_reference_arrays(motion, loop):
     """Return active arrays, rebuilding velocities for a closed periodic pose sequence."""
+    generation = loop.get('generation')
+    if generation:
+        motion = trajectory.generate(motion, **generation)
     count = int(loop.get('motion_end_frame_exclusive',loop['end_frame_exclusive']))
     arrays = {key: np.asarray(value[:count]) if value.ndim and len(value) == len(motion.arrays['timestamps']) else np.asarray(value)
               for key,value in motion.arrays.items()}
-    if loop['mode'] != 'repeat':
-        return arrays
+    periodic = loop['mode'] == 'repeat'
     dt = 1.0/float(arrays['fps'])
-    arrays['joint_vel'] = derivative(arrays['joint_pos'].astype(np.float64),dt,True).astype(np.float32)
-    arrays['body_lin_vel_w'] = derivative(arrays['body_pos_w'].astype(np.float64),dt,True).astype(np.float32)
-    arrays['body_ang_vel_w'] = np.stack([
-        angular_velocity(arrays['body_quat_w'][:,i].astype(np.float64),dt,True)
-        for i in range(arrays['body_quat_w'].shape[1])],axis=1).astype(np.float32)
+    if periodic:
+        arrays['joint_vel'] = derivative(arrays['joint_pos'].astype(np.float64),dt,True).astype(np.float32)
+        arrays['body_lin_vel_w'] = derivative(arrays['body_pos_w'].astype(np.float64),dt,True).astype(np.float32)
+        arrays['body_ang_vel_w'] = np.stack([
+            angular_velocity(arrays['body_quat_w'][:,i].astype(np.float64),dt,True)
+            for i in range(arrays['body_quat_w'].shape[1])],axis=1).astype(np.float32)
     hold=int(loop.get('stationary_frames',0))
     if hold:
         source_count=len(arrays['timestamps'])
         for key,value in list(arrays.items()):
             if value.ndim and len(value)==source_count:
-                tail=np.repeat(value[:1],hold,axis=0)
+                # A closed loop wraps onto its first pose; a one-shot clip dwells on its last.
+                anchor = value[:1] if periodic else value[-1:]
+                tail=np.repeat(anchor,hold,axis=0)
                 if key in ('joint_vel','body_lin_vel_w','body_ang_vel_w'):
                     tail=np.zeros_like(tail)
                 arrays[key]=np.concatenate((value,tail),axis=0)
