@@ -106,7 +106,11 @@ def validate(c: DictConfig) -> None:
     check(len(c.robot.keybody_names)==4 and len(set(c.robot.keybody_names))==4,
           'robot.keybody_names','Go2 requires four unique feet')
     check(0 < c.robot.soft_joint_limit_factor <= 1,'robot.soft_joint_limit_factor','must be in (0,1]')
-    check(math.isfinite(c.robot.joint_friction) and c.robot.joint_friction >= 0,'robot.joint_friction','must be nonnegative')
+    for name in ('joint_friction','viscous_friction','joint_friction_coeff'):
+        try:
+            resolve_gain(c.robot[name], [], allow_zero=True)
+        except ValueError as exc:
+            check(False, 'robot.'+name, str(exc))
     if c.robot.actuator_kind == 'unitree_go2':
         curve=c.robot.torque_speed
         check(set(curve)=={'x1','x2','y1','y2'} and all(math.isfinite(v) and v > 0 for v in curve.values())
@@ -122,6 +126,24 @@ def validate(c: DictConfig) -> None:
     if c.action.clip is not None:
         positive('action.clip')
     check(math.isfinite(c.motion.loop_stationary_s) and c.motion.loop_stationary_s>=0,'motion.loop_stationary_s','must be nonnegative')
+    check(c.motion.extend_mode in ('none','pingpong','cycle'),'motion.extend_mode',
+          'expected none, pingpong or cycle')
+    check(isinstance(c.motion.extend_harmonics,int) and not isinstance(c.motion.extend_harmonics,bool)
+          and 1<=c.motion.extend_harmonics<=64,'motion.extend_harmonics','must be an integer in 1..64')
+    check(math.isfinite(c.motion.extend_duration_s) and c.motion.extend_duration_s>=0,'motion.extend_duration_s','must be nonnegative')
+    if c.motion.extend_mode != 'none':
+        check(c.motion.loop_stationary_s==0,'motion.loop_stationary_s','generation owns the cycle layout; append no stationary hold')
+        if c.motion.extend_mode=='cycle' and c.motion.extend_keep_travel:
+            # A travelling extension advances every cycle, so it cannot wrap onto itself: the
+            # generator declares a one-shot clip and the episode ends on the motion clock, the
+            # same contract as an unextended one-shot recording.
+            check(c.motion.loop_mode in ('manifest','none'),'motion.loop_mode',
+                  'a travelling cycle extension is a one-shot clip: set motion.loop_mode=manifest '
+                  '(the generated clip declares none), or motion.extend_keep_travel=false for a '
+                  'closed loop in place')
+        else:
+            check(c.motion.loop_mode in ('manifest','repeat'),'motion.loop_mode','generation requires a repeatable loop mode')
+            check(not c.task.terminate_at_motion_end,'task.terminate_at_motion_end','generated cycles are closed; end the episode on the episode clock')
     dt=c.sim.dt*c.sim.decimation
     check(math.isclose(dt,c.deployment.control_dt,rel_tol=1e-9),'deployment.control_dt','must equal control dt')
     check((c.train.checkpoint is None)==(c.train.resume_mode=='none'),'train.checkpoint','required only when resuming')

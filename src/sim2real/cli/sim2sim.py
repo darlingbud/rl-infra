@@ -1,10 +1,21 @@
-"""Direct MuJoCo/ONNX closed-loop validation. No SDK, Torch or Isaac imports."""
+"""Direct MuJoCo/ONNX closed-loop policy rollout.
+
+已归档、不可用（2026-09-23）：本模块的 `run()`/CLI 是原 `scripts/sim2sim.sh` 的实现，其 MuJoCo
+物理栈与训练（Isaac Lab）和实机（Unitree SDK + unitree_mujoco）都不等价，不能用于判断策略能否
+上真机。脚本已移入 `backups/deprecated/scripts/sim2sim.sh` 并默认拒绝运行；详见
+`backups/deprecated/README.md`。
+
+仍在使用：`prepare()` 负责导出包哈希、策略接口与轨迹一致性校验，被
+`sim2real.cli.sdk_validate` 与 `sim2real.collection.sdk` 复用（SDK 仿真与实机链路），
+所以本模块没有一起归档；修改 `prepare()` 时不要按已弃用的回放逻辑来判读。
+"""
 import argparse
 import csv
 import hashlib
 import json
 import math
 from pathlib import Path
+import sys
 import time
 from datetime import datetime, timezone
 
@@ -15,10 +26,11 @@ from omegaconf import OmegaConf
 from sim2real.config.schema import Experiment
 from sim2real.artifacts.robot_asset import contained, resolve_asset
 from sim2real.artifacts.kinematics import quaternion_matrix
-from sim2real.backends.mujoco.model import load_model, inspect_model
+from sim2real.backends.mujoco.model import (MUJOCO_MAX_PHYSICS_TIMESTEP, apply_reference_ghost,
+                                            load_model, inspect_model)
 from sim2real.backends.mujoco.observations import ActorObservation, sample
 from sim2real.motions.validation import inspect_motion
-from sim2real.motions.loop import effective_loop, runtime_reference_arrays
+from sim2real.motions.loop import effective_loop, runtime_reference_arrays, viewing_loop
 from sim2real.policy.actions import action_target
 
 
@@ -29,7 +41,7 @@ def sha(path):
 def prepare(folder, root):
     manifest = json.loads((folder/'export_manifest.json').read_text())
     if manifest['format'] != 'onnx':
-        raise ValueError('Expected ONNX export; use scripts/sim2sim.sh to convert TorchScript')
+        raise ValueError('Expected ONNX export; run sim2real.cli.export_onnx to convert TorchScript')
     for name in ('policy.onnx','parity_samples.npz','resolved_config.yaml','policy_interface.json'):
         if name not in manifest['files']:
             raise ValueError(f'Missing manifest entry: {name}')
@@ -59,6 +71,21 @@ def prepare(folder, root):
     return c,motion,asset,metadata,session,max(errors)
 
 
+def apply_passive_dynamics(config,model,vi,names):
+    """把配置里的摩擦写进已载入的模型 —— real2sim 回填的唯一落点。
+
+    joint_friction(库仑, N·m)      -> MuJoCo dof_frictionloss
+    viscous_friction(黏性, N·m·s/rad) -> MuJoCo dof_damping
+    两者都支持 scalar 或 hip/thigh/calf 分档（实机辨识结果就是分档的：
+    calf 0.9 / thigh 0.15 / hip 0.25）。取值为 0/空时保持 MJCF 原值，向后兼容。
+    """
+    from sim2real.policy.gains import resolve_gain
+    for cfg_name,attr in (('joint_friction','dof_frictionloss'),('viscous_friction','dof_damping')):
+        value = getattr(config.robot,cfg_name,None)
+        if value:
+            getattr(model,attr)[vi] = resolve_gain(value,names,allow_zero=True)
+
+
 def run(args):
     root,folder = args.project_root.resolve(),args.model.resolve()
     c,motion,asset,metadata,policy,parity = prepare(folder,root)
@@ -68,7 +95,9 @@ def run(args):
     mj_manifest = inspect_model(mj_path)
     if mj_manifest['robot_interface_id'] != c.robot.interface_id:
         raise ValueError('MuJoCo robot interface mismatch')
-    model,data,mapping = load_model(mj_path,c.robot.models.mujoco.timestep)
+    model,data,mapping = load_model(mj_path,c.robot.models.mujoco.timestep,
+                                    reference_ghost=args.show_reference)
+    ghost = mapping.get('ghost')
     inertial_report = None
     if args.dynamics_model == 'training':
         from sim2real.backends.mujoco.training_model import verify_inertials
@@ -81,9 +110,10 @@ def run(args):
     order = [mapping['joint_names'].index(n) for n in names]
     qi,vi,ai = [np.asarray(mapping[k])[order] for k in ('qpos_indices','qvel_indices','actuator_ids')]
     joint_ids = np.asarray(mapping['joint_ids'])[order]
+    from sim2real.policy.gains import resolve_gain
     if args.dynamics_model == 'training' and c.robot.armature is not None:
-        from sim2real.policy.gains import resolve_gain
         model.dof_armature[vi] = resolve_gain(c.robot.armature,names,allow_zero=True)
+    apply_passive_dynamics(c,model,vi,names)
     base_id = mapping['base_body_id']; free=model.body_jntadr[base_id]
     if model.jnt_type[free] != mujoco.mjtJoint.mjJNT_FREE:
         raise ValueError('Expected free base joint')
@@ -92,7 +122,9 @@ def run(args):
         raise ValueError('Expected twelve unit-gear torque motors')
     if not np.all(model.actuator_gaintype[ai]==mujoco.mjtGain.mjGAIN_FIXED) or not np.allclose(model.actuator_gainprm[ai,0],1) or not np.all(model.actuator_biastype[ai]==mujoco.mjtBias.mjBIAS_NONE):
         raise ValueError('Expected direct torque actuators, not position servos')
-    loop=effective_loop(motion,c.motion.loop_mode,c.motion.loop_stationary_s); periodic=loop['mode']=='repeat'
+    loop_mode,loop_dwell,viewing_changes=viewing_loop(c.motion.loop_mode,c.motion.loop_stationary_s,
+                                                       args.loop_mode,args.loop_stationary_s)
+    loop=effective_loop(motion,loop_mode,loop_dwell,motion_config=c.motion); periodic=loop['mode']=='repeat'
     r=runtime_reference_arrays(motion,loop)
     base=r['body_names'].tolist().index(asset['base_body_name'])
     dt=float(metadata['control_dt']); ratio=dt/model.opt.timestep
@@ -213,6 +245,11 @@ def run(args):
                 rows.append(row)
                 if writer is None: writer=csv.DictWriter(stream,fieldnames=row.keys()); writer.writeheader()
                 writer.writerow(row)
+                if ghost is not None:
+                    # Same scene, same clock: the ghost shows where the reference puts the robot
+                    # at the instant the policy robot is being drawn.
+                    apply_reference_ghost(model,data,ghost,builder.target_reference(step),
+                                          reference_pos[base],reference_quat)
                 if viewer is not None:
                     viewer.sync(); time.sleep(max(0,dt/args.speed-(time.monotonic()-start)))
                 if not periodic and frame==len(r['timestamps'])-1: status='motion_end'; break
@@ -224,6 +261,9 @@ def run(args):
         requested_s=args.duration,checkpoint=json.loads((folder/'export_manifest.json').read_text())['checkpoint'],
         model=str(folder/'policy.onnx'),motion=c.motion.bundle,start_frame=args.start_frame,
         dr_enabled=False,gravity_m_s2=9.81,control_dt=dt,physics_dt=model.opt.timestep,
+        physics_dt_configured=float(c.robot.models.mujoco.timestep),
+        physics_dt_note=('saved training dt is only a reference floor: MuJoCo integrates at'
+                         f' min(configured,{MUJOCO_MAX_PHYSICS_TIMESTEP}) s for contact fidelity'),
         onnx_parity_max_abs_error=parity,initial_reference_fk_error_m=initial_fk_error,
         dynamics_model=args.dynamics_model,training_inertial_check=inertial_report,
         physics_profile=('training URDF inertials + legacy simplified collisions + saved PD/torque envelope'
@@ -232,13 +272,24 @@ def run(args):
         armature=model.dof_armature[vi].tolist(),mujoco_asset_sha256=sha(mj_path),
         foot_rms_m=float(np.sqrt(np.mean([v['foot_rms_m']**2 for v in rows]))) if rows else None,
         joint_rms_rad=float(np.sqrt(np.mean([v['joint_rms_rad']**2 for v in rows]))) if rows else None,
-        all_feet_within_2cm_fraction=float(np.mean([v['all_feet_within_2cm'] for v in rows])) if rows else None)
+        all_feet_within_2cm_fraction=float(np.mean([v['all_feet_within_2cm'] for v in rows])) if rows else None,
+        reference_ghost=bool(args.show_reference),
+        viewing_override=(dict(changes=viewing_changes,
+            scope='display/replay only: the export, its saved configuration and the trained policy contract are unchanged',
+            note='the policy was trained under the training values; this is not a validation result')
+            if viewing_changes else None))
     (output/'result.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps({'output':str(output),**result},indent=2))
     return 0 if status in ('completed','viewer_closed','motion_end') else 2
 
 
 def main():
+    print('[已归档-不可用] sim2real.cli.sim2sim 是原 scripts/sim2sim.sh 的实现：MuJoCo 直连验证的'
+          '物理栈与训练（Isaac Lab）和实机（Unitree SDK + unitree_mujoco）都不等价，'
+          '不能用于判断策略能否上真机。脚本已归档到 backups/deprecated/scripts/sim2sim.sh'
+          '（默认拒绝运行），详见 backups/deprecated/README.md。'
+          '策略验证请用 scripts/onnxplay.sh（SDK 仿真）或 scripts/onnxreal.sh（真机）；'
+          '本模块的 prepare() 仍被这两条链路复用。',file=sys.stderr)
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('model',type=Path)
     parser.add_argument('--project-root',type=Path,default=Path(__file__).resolve().parents[3])
@@ -246,6 +297,11 @@ def main():
     parser.add_argument('--headless',action='store_true')
     parser.add_argument('--dynamics-model',choices=('native','training'),default='native',
                         help='native: saved alternate MJCF; training: training-URDF inertials with simplified collisions')
+    parser.add_argument('--show-reference',action='store_true',
+                        help='Draw the reference as a non-colliding ghost in the same scene')
+    parser.add_argument('--loop-mode',choices=('manifest','none','repeat'),
+                        help='Display-only override of the replayed reference loop')
+    parser.add_argument('--loop-stationary-s',type=float,help='Display-only dwell override, seconds')
     parser.add_argument('--start-frame',type=int,default=0)
     parser.add_argument('--speed',type=float,default=1.)
     parser.add_argument('--output',type=Path)

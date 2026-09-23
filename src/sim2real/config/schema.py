@@ -52,7 +52,11 @@ class Robot:
     effort_limit: Any = None  # None uses asset effort; explicit values override it.
     actuator_kind: str = 'ideal_pd'
     soft_joint_limit_factor: float = 1.0
-    joint_friction: float = 0.0
+    joint_friction: Any = 0.0  # 库仑力矩 N·m（real2sim 回填）；仅用于 MuJoCo frictionloss。
+    viscous_friction: Any = 0.0  # 黏性力矩 N·m·s/rad；仅用于 MuJoCo damping。
+    # PhysX/IsaacLab 侧的关节摩擦**系数**（无量纲）。PhysX 模型：可用摩擦冲量 =
+    # mu * |关节传递力| * dt，所以它与 N·m 的 joint_friction 不同纲，需独立标定。
+    joint_friction_coeff: Any = 0.0
     torque_speed: Dict[str, float] = field(default_factory=dict)
     name: str = MISSING
     interface_id: str = MISSING
@@ -92,6 +96,12 @@ class Motion:
     required_profile: str = MISSING
     loop_mode: str = 'manifest'
     loop_stationary_s: float = 0.0
+    extend_mode: str = 'none'
+    extend_duration_s: float = 0.0
+    # `cycle` only: harmonics kept in the periodic resynthesis, and whether one cycle may keep its
+    # travel (a walking clip keeps walking) instead of being reduced to a loop in place.
+    extend_harmonics: int = 12
+    extend_keep_travel: bool = True
 
 
 @dataclass

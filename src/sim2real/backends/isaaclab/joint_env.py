@@ -45,8 +45,12 @@ def environment_config(c, asset, asset_path, motion, cache):
     effort = dict(zip(names,effort_limits(c.robot,asset,names)))
     armature = (None if c.robot.armature is None else
                 actuator_gain(c.robot.armature,names,allow_zero=True))
+    # 注意单位：IsaacLab 的 friction 是**无量纲**的静摩擦系数（见 IdealPDActuatorCfg 文档：
+    # 它与"父子体之间传递的空间力"相乘得到最大静摩擦），所以接的是 joint_friction_coeff
+    # （系数，scripts/physx_mu_from_motion.py 标定），而不是 N·m 的 joint_friction。
+    coeff = actuator_gain(c.robot.joint_friction_coeff,names,allow_zero=True)
     actuator = IdealPDActuatorCfg(joint_names_expr=names, stiffness=kp, damping=kd,
-        friction=c.robot.joint_friction, dynamic_friction=0.0, viscous_friction=0.0, armature=armature,
+        friction=coeff, dynamic_friction=0.0, viscous_friction=0.0, armature=armature,
         effort_limit=effort,
         velocity_limit={n:asset['joints'][n]['velocity'] for n in names},
         effort_limit_sim=effort,
@@ -54,7 +58,7 @@ def environment_config(c, asset, asset_path, motion, cache):
     if c.robot.actuator_kind == 'unitree_go2':
         from sim2real.backends.isaaclab.actuator import Go2ActuatorCfg
         actuator = Go2ActuatorCfg(joint_names_expr=names,stiffness=kp,damping=kd,
-            friction=c.robot.joint_friction,dynamic_friction=0.0,viscous_friction=0.0,
+            friction=coeff,dynamic_friction=0.0,viscous_friction=0.0,
             armature=armature,**dict(c.robot.torque_speed))
     material = sim.RigidBodyMaterialCfg(static_friction=c.sim.friction,dynamic_friction=c.sim.friction,
         friction_combine_mode=c.sim.material_combine_mode,restitution_combine_mode=c.sim.material_combine_mode)
@@ -116,7 +120,7 @@ class JointReferenceEnv(DirectRLEnv):
         if set(names) != set(self.robot.joint_names):
             raise ValueError('Loaded articulation joints differ from motion/asset interface')
         self.joint_ids = [self.robot.joint_names.index(n) for n in names]
-        loop = effective_loop(motion, c.motion.loop_mode,c.motion.loop_stationary_s)
+        loop = effective_loop(motion, c.motion.loop_mode,c.motion.loop_stationary_s, motion_config=c.motion)
         runtime_reference = runtime_reference_arrays(motion,loop)
         self.reference = {k: torch.tensor(np.array(v), device=self.device, dtype=torch.float32)
                           for k,v in runtime_reference.items() if k in ('joint_pos','joint_vel','body_pos_w','body_quat_w','body_lin_vel_w','body_ang_vel_w','contact_state')}
