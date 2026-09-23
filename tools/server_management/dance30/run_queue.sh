@@ -73,11 +73,13 @@ last_checkpoint() {
     ls "$runs_dir/$1" 2>/dev/null | grep -E '^model_[0-9]+\.pt$' | sed 's/model_//;s/\.pt//' | sort -n | tail -1
 }
 wait_for_idle() {
+    # 按 GPU 上的计算进程判断，而不是按进程名：外层 `bash -c "...sim2real.cli.train..."`
+    # 的启动壳会长期存活，用 pgrep 匹配 cmdline 会永远以为"仍在训练"。
     local n
     while :; do
-        n=$(pgrep -f 'sim2real\.cli\.trai[n]' | wc -l)
+        n=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | grep -c '[0-9]')
         [[ "$n" -eq 0 ]] && return 0
-        echo "[$(date -u +%H:%M:%SZ)] 其它训练仍在运行（$n 个进程），${idle_poll}s 后重试"
+        echo "[$(date -u +%H:%M:%SZ)] GPU 上仍有 $n 个计算进程，${idle_poll}s 后重试"
         sleep "$idle_poll"
     done
 }

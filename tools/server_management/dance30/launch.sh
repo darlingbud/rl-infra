@@ -34,7 +34,7 @@ done
 queue_log="log_archive/dance30_${group}.log"
 remote="cd \$HOME/work/rl-infra \
   && echo \"当前提交: \$(git rev-parse --short HEAD)\" \
-  && (git fetch -q origin dance30-batch && git merge --ff-only FETCH_HEAD >/dev/null 2>&1) || git pull --ff-only \
+  && (git fetch -q origin dance30-batch-v2 && git merge --ff-only FETCH_HEAD >/dev/null 2>&1) || git pull --ff-only \
   && echo \"轨迹包: \$(ls -d assets/motions/*/ | wc -l) 个\" \
   && test -f tools/server_management/dance30/${group}.list \
   && mkdir -p log_archive \
