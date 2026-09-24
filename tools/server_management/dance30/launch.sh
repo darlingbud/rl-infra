@@ -9,6 +9,10 @@
 #   --dry-run   只打印队列将要执行的命令，不真正训练
 #
 # 队列在服务器上以 nohup 后台运行，日志：~/work/rl-infra/log_archive/dance30_<host>.log
+#
+# 分支约定：`origin/test` 是唯一生产分支，服务器与本地都以它为准（同步就是 `git pull --ff-only`）。
+# 它受分支保护，普通推送会被转成 Codeup 代码评审而分支不动，需要显式放行：
+#   git push -o review=no origin test
 set -euo pipefail
 
 if [[ $# -lt 1 || "$1" == "-h" || "$1" == "--help" ]]; then
@@ -34,7 +38,7 @@ done
 queue_log="log_archive/dance30_${group}.log"
 remote="cd \$HOME/work/rl-infra \
   && echo \"当前提交: \$(git rev-parse --short HEAD)\" \
-  && (git fetch -q origin dance30-batch-v2 && git merge --ff-only FETCH_HEAD >/dev/null 2>&1) || git pull --ff-only \
+  && git pull --ff-only \
   && echo \"轨迹包: \$(ls -d assets/motions/*/ | wc -l) 个\" \
   && test -f tools/server_management/dance30/${group}.list \
   && mkdir -p log_archive \
