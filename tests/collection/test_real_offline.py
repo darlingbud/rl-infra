@@ -29,6 +29,10 @@ class RealCollectionTests(unittest.TestCase):
         c.recorder = None
         c.from_sdk = list(range(12))
         c.fault = None
+        # rollout_stages resets the actor joint-velocity filter that production
+        # sets in OnnxReal.__init__; the __new__-based fixture must supply it too.
+        from sim2real.cli.onnx_real import CausalVelocityEMA
+        c.velocity_filter = CausalVelocityEMA(0.5)
         return c
 
     def test_watchdog_preserves_damping_protocol(self):
@@ -171,13 +175,19 @@ class RealCollectionTests(unittest.TestCase):
         c.reference = dict(body_names=np.array(['base','foot']), contact_names=np.array(['foot']),
                            joint_pos=np.zeros((2,12)), joint_vel=np.zeros((2,12)),
                            body_pos_w=np.zeros((2,2,3)), body_quat_w=np.tile([1.,0,0,0],(2,2,1)),
-                           body_lin_vel_w=np.zeros((2,2,3)), body_ang_vel_w=np.zeros((2,2,3)), contact_state=np.ones((2,1)))
+                           body_lin_vel_w=np.zeros((2,2,3)), body_ang_vel_w=np.zeros((2,2,3)),
+                           contact_state=np.ones((2,1)), fps=50.)
         msg = NS(motor_state=[NS(q=0., dq=0., tau_est=0.) for _ in range(12)],
                  imu_state=NS(quaternion=[1.,0,0,0], gyroscope=[0.]*3, accelerometer=[0.,0.,9.81]))
         c.collection_latest = feedback_row(msg, list(range(12)), 0, time.monotonic())
         c.read_state = lambda: None
         c._check_runtime_state = lambda *args: (0.,28.,30.)
-        c.builder = NS(reset=lambda: None, build=lambda *args: np.arange(6, dtype=np.float32)[None])
+        c.builder = NS(period=2., reset=lambda: None,
+                       frame_index=lambda step, offset=0: 0,
+                       times=lambda step, offsets: np.zeros(len(offsets), np.float64),
+                       reference_quaternion=lambda step: np.array([1.,0,0,0]),
+                       target_reference=lambda step: np.zeros(12, np.float32),
+                       build=lambda *args, **kwargs: np.arange(6, dtype=np.float32)[None])
         calls = []
         def infer(*args):
             calls.append(1)

@@ -14,19 +14,43 @@ import time
 
 import numpy as np
 
-from sim2real.cli.sdk_validate import load_runtime, joint_maps, joint_target, align_reference_heading
+from sim2real.cli.sdk_validate import load_runtime, joint_maps, joint_target, align_reference_heading, STAND_PD
 
 # Reuse the audited transport and commissioning sequence without modifying it.
 # rl-infra is now a sibling of sim2real, not sim2real/refactor.
 LEGACY = Path(os.environ.get('SIM2REAL_LEGACY_DEPLOY_DIR',
               Path(__file__).resolve().parents[4] / 'sim2real' / 'deploy')).expanduser().resolve()
-if not (LEGACY / 'go2_stepping_real.py').is_file():
-    raise ImportError(f'Go2 commissioning module missing in {LEGACY}; '
-                      'set SIM2REAL_LEGACY_DEPLOY_DIR to the existing sim2real/deploy directory')
-sys.path.insert(0, str(LEGACY))
-from go2_stepping_real import RealSteppingDeploy, udp_rcvbuf_errors
-from go2_stepping_sdk import (POLICY_JOINT_NAMES, SDK_FROM_POLICY, POLICY_FROM_SDK,
-                             JOINT_LO_SDK, JOINT_HI_SDK, orientation_error)
+_LEGACY_ERROR = None
+try:
+    if not (LEGACY / 'go2_stepping_real.py').is_file():
+        raise ImportError(f'Go2 commissioning module missing in {LEGACY}; '
+                          'set SIM2REAL_LEGACY_DEPLOY_DIR to the existing sim2real/deploy directory')
+    sys.path.insert(0, str(LEGACY))
+    from go2_stepping_real import RealSteppingDeploy, udp_rcvbuf_errors
+    from go2_stepping_sdk import (POLICY_JOINT_NAMES, SDK_FROM_POLICY, POLICY_FROM_SDK,
+                                 JOINT_LO_SDK, JOINT_HI_SDK, orientation_error)
+except ImportError as _exc:
+    # The audited deploy tree is optional for anything except physical takeover.
+    # Keep --help and --dry-run usable by falling back to the same joint order and
+    # physical limits; every real-transport path stays guarded in main().
+    _LEGACY_ERROR = _exc
+    from sim2real.cli.sdk_validate import SDK_NAMES
+    POLICY_JOINT_NAMES = ('FL_hip_joint', 'FR_hip_joint', 'RL_hip_joint', 'RR_hip_joint',
+                          'FL_thigh_joint', 'FR_thigh_joint', 'RL_thigh_joint', 'RR_thigh_joint',
+                          'FL_calf_joint', 'FR_calf_joint', 'RL_calf_joint', 'RR_calf_joint')
+    SDK_FROM_POLICY = [POLICY_JOINT_NAMES.index(name) for name in SDK_NAMES]
+    POLICY_FROM_SDK = [SDK_NAMES.index(name) for name in POLICY_JOINT_NAMES]
+    JOINT_LO_SDK = np.tile([-1.04, -1.40, -2.85], 4).astype(np.float32)
+    JOINT_HI_SDK = np.tile([1.04, 3.00, -0.84], 4).astype(np.float32)
+
+    def udp_rcvbuf_errors():
+        return {}
+
+    def orientation_error(*_args, **_kwargs):
+        raise RuntimeError(f'orientation telemetry requires the legacy deploy tree: {_LEGACY_ERROR}')
+
+    class RealSteppingDeploy:
+        """Placeholder base class; real-transport methods require the legacy tree."""
 from unitree_sdk2py.idl.default import unitree_go_msg_dds__LowCmd_
 from unitree_sdk2py.utils.crc import CRC
 
@@ -113,7 +137,8 @@ class OnnxReal(RealSteppingDeploy):
         args.diagnose_stand_cycle = False
         print(f'[interface] ONNX {self.policy.get_inputs()[0].shape}; '
               f'stand PD={args.stand_kp}/{args.stand_kd}; RL PD={c["kp"]}/{c["kd"]}; scale={c["scale"]}')
-        print(f'[interface] actor joint-velocity causal EMA alpha={args.velocity_filter_alpha:.3g}')
+        print(f'[interface] actor joint-velocity causal EMA alpha={args.velocity_filter_alpha:.3g}'
+              + (' (disabled: raw dq)' if args.velocity_filter_alpha >= 1.0 else ''))
 
     def read_state(self):
         if self.fault:
@@ -251,9 +276,9 @@ def main():
     p.add_argument('--duration',type=float,default=5.)
     p.add_argument('--joint-speed-mode',choices=('warn','stop'),default='warn',
                    help='Runtime joint overspeed warns by default; stop restores automatic abort')
-    p.add_argument('--velocity-filter-alpha', type=float, default=0.5,
-                   help='Causal EMA alpha for actor joint-velocity observations (0<alpha<=1)')
-    for name, value in dict(stand_time=8.,stand_kp=60.,stand_kd=5.,official_stand_hold_time=1.,
+    p.add_argument('--velocity-filter-alpha', type=float, default=1.0,
+                   help='Causal EMA alpha for actor joint-velocity observations; default 1.0 feeds raw dq (no filtering)')
+    for name, value in dict(stand_time=8.,stand_kp=STAND_PD[0],stand_kd=STAND_PD[1],official_stand_hold_time=1.,
                             track_start_time=2.,hold_time=3.,prestand_damp_time=4.,damp_time=4.,damp_kd=5.,
                             lowcmd_rate=500.,state_wait=10.,state_timeout=.1,preflight_time=2.,
                             min_voltage=24.,max_temperature=70.,preflight_tilt=.55,
@@ -267,6 +292,8 @@ def main():
     if a.max_consecutive_misses<1: p.error('max-consecutive-misses must be positive')
     if not 0. < a.velocity_filter_alpha <= 1.: p.error('velocity-filter-alpha must be in (0, 1]')
     if a.execute and a.dry_run: p.error('--execute cannot be combined with --dry-run')
+    if _LEGACY_ERROR is not None and not a.dry_run:
+        p.error(f'Real commissioning requires the legacy deploy tree: {_LEGACY_ERROR}')
     a.domain_id=0
     a.log=a.runtime.parent/'real_metrics.csv'
     if a.log.exists(): raise FileExistsError(a.log)
