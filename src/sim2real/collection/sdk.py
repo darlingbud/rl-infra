@@ -26,9 +26,9 @@ def prepare(model, root, output, backend, duration, simulator=None):
     joint_maps(names)
     if any(n in c.observation.actor_terms for n in ('motion_anchor_position', 'base_lin_vel')):
         raise ValueError('LowState cannot supply actor base position/linear velocity; refusing fake observations')
-    loop = effective_loop(motion, c.motion.loop_mode, c.motion.loop_stationary_s)
-    if loop['mode'] != 'repeat' or any(loop.get('cycle_translation_w', [0, 0, 0])) or loop.get('cycle_yaw_rad', 0):
-        raise ValueError('SDK collection requires a closed repeating reference')
+    loop = effective_loop(motion, c.motion.loop_mode, c.motion.loop_stationary_s, motion_config=c.motion)
+    if loop['mode'] not in ('repeat', 'none') or any(loop.get('cycle_translation_w', [0, 0, 0])) or loop.get('cycle_yaw_rad', 0):
+        raise ValueError('SDK collection requires a closed loop or a one-shot clip without cycle transforms')
     reference = runtime_reference_arrays(motion, loop)
     lower = np.array([asset['joints'][n]['lower'] for n in names])
     upper = np.array([asset['joints'][n]['upper'] for n in names])

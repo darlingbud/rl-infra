@@ -42,6 +42,11 @@ def preflight(experiment):
     check_resume_files(c, paths['train.checkpoint'])
     require(paths['motion.bundle'] is not None,'motion.bundle','select an explicit trajectory asset directory')
     motion = inspect_motion(paths['motion.bundle'])
+    from sim2real.motions.generate import from_config as generation_config
+    from sim2real.motions.generate import generate as generate_trajectory
+    generation = generation_config(c.motion)
+    if generation is not None:
+        motion = generate_trajectory(motion, **generation)
     from sim2real.motions.requirements import check_training_rate
     check_training_rate(motion)
     asset_path = Path(paths['robot.asset_manifest'])
@@ -54,8 +59,12 @@ def preflight(experiment):
     check_reward_reference(c.reward,motion,asset)
     require(m['environment']['kind'] == 'flat', 'environment', 'minimal backend supports flat ground only')
     # Backend expands the ground footprint to cover the configured environment count.
-    from sim2real.motions.loop import effective_loop
+    from sim2real.motions.loop import effective_loop, runtime_reference_arrays
     loop = effective_loop(motion, c.motion.loop_mode,c.motion.loop_stationary_s)
+    # Exercise the backend's own slice so a loop the runner cannot consume fails here
+    # rather than after the simulator has been loaded.
+    require(len(runtime_reference_arrays(motion,loop)['timestamps']) == loop['end_frame_exclusive'],
+            'loop', 'runtime reference length differs from the frame bound')
     if loop['mode'] == 'repeat':
         expected_motion_end = len(motion.arrays['timestamps'])-int(loop.get('source_endpoint_included',False))
         require(loop['start_frame'] == 0 and loop.get('motion_end_frame_exclusive',loop['end_frame_exclusive']) == expected_motion_end,

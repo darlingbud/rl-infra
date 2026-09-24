@@ -23,7 +23,7 @@ def verify(directory, model, root):
     motion = inspect_motion(root/c['motion']['bundle'])
     if motion.hashes != metadata['motion_hashes']:
         raise ValueError('Reference bundle changed')
-    loop = effective_loop(motion, c['motion']['loop_mode'], c['motion']['loop_stationary_s'])
+    loop = effective_loop(motion, c['motion']['loop_mode'], c['motion']['loop_stationary_s'], motion_config=c['motion'])
     r = runtime_reference_arrays(motion, loop)
     asset = resolve_asset(root/c['robot']['asset_manifest'])
     names = metadata['joint_names']

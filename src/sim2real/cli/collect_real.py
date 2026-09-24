@@ -257,8 +257,8 @@ def parse_args(argv=None):
     p.add_argument('--duration', type=float, default=5.)
     p.add_argument('--rl-kd', type=float, default=None,
                    help='Override RL-stage Kd only; default uses training Kd')
-    p.add_argument('--velocity-filter-alpha', type=float, default=0.5,
-                   help='Causal EMA alpha for actor joint-velocity observations (0<alpha<=1)')
+    p.add_argument('--velocity-filter-alpha', type=float, default=1.0,
+                   help='Causal EMA alpha for actor joint-velocity observations; default 1.0 feeds raw dq (no filtering)')
     # Overspeed is diagnostic only during collection. The operator decides
     # when to stop; communication, telemetry and invalid-state watchdogs remain.
     p.add_argument('--joint-speed-mode', choices=('warn', 'stop'), default='warn')
@@ -311,7 +311,8 @@ def main(argv=None):
                 training_rl_kd=c['kd'], effective_rl_kd=controller.policy_kd_sdk.tolist(),
                 effective_rl_kp=controller.policy_kp_sdk.tolist(),
                 lowcmd_target_hz=args.lowcmd_rate,
-                actor_dq_filter=dict(kind='causal_ema', alpha=args.velocity_filter_alpha,
+                actor_dq_filter=dict(kind='none' if args.velocity_filter_alpha >= 1.0 else 'causal_ema',
+                                     alpha=args.velocity_filter_alpha,
                                      initialization='first measured sample; reset at RL start',
                                      scope='actor joint_vel_rel only; raw feedback and PD unchanged'),
                 physical_safety_lower=controller.lower.tolist(), physical_safety_upper=controller.upper.tolist(),
