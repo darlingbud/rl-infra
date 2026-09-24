@@ -1,33 +1,28 @@
 #!/usr/bin/env bash
-# Usage: ./scripts/tensorboard.sh 1|2|9|15 (server1/server2 aliases also accepted)
+# Usage: ./scripts/tensorboard.sh <服务器> [RUN_NAME]
+# 服务器取值来自 configs/infrastructure/servers.yaml（1|2|3，别名 server3 / sever3 等亦可）。
 set -euo pipefail
 
-remote_python=/home/ubuntu/miniconda3/envs/env_isaaclab/bin/python
-case "${1:-}" in
-    1|server1|sever1)
-        server=server1
-        local_port=16001
-        logdir=/home/xiaoyang/work/rl-infra/runs
-        remote_python=/home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python
-        ;;
-    2|server2|sever2)
-        server=server2
-        local_port=16002
-        logdir=/home/xiaoyang/work/rl-infra/runs
-        remote_python=/home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python
-        ;;
-    9|vm-48-9|xiaoyang-server)
-        server=vm-48-9
-        local_port=16009
-        logdir=/home/ubuntu/work/rl-infra/runs
-        ;;
-    15|vm-48-15)
-        server=vm-48-15
-        local_port=16015
-        logdir=/home/ubuntu/work/rl-infra/runs
-        ;;
-    *) echo "Usage: $0 1|2|9|15 (or server1|server2|vm-48-9|vm-48-15)" >&2; exit 2 ;;
-esac
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if ! info="$(bash "$script_dir/servers.sh" --shell "${1:-}")"; then
+    echo "Usage: $0 $(bash "$script_dir/servers.sh" --usage) [RUN_NAME]" >&2
+    exit 2
+fi
+# 提供 server=（ssh 别名）、logdir=（远端 runs）、local_port=、remote_python=
+eval "$info"
+
+# Optional second argument limits TensorBoard to a single run instead of all of runs/.
+# A bare name maps to runs/default/<name>; a name containing '/' is relative to runs/.
+run_name="${2:-}"
+if [ -n "$run_name" ]; then
+    case "$run_name" in
+        /*|..|.|.*) echo "RUN_NAME must not be an absolute path or dot entry." >&2; exit 2 ;;
+    esac
+    case "$run_name" in
+        */*) logdir="${logdir}/${run_name}" ;;
+        *)   logdir="${logdir}/default/${run_name}" ;;
+    esac
+fi
 
 command -v curl >/dev/null || { echo 'curl is required.' >&2; exit 1; }
 ssh_options=(-o ConnectTimeout=10 -o ConnectionAttempts=2 -o ServerAliveInterval=30 -o ServerAliveCountMax=3)

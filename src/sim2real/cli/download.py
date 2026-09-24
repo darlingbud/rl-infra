@@ -8,10 +8,14 @@ import shlex
 import subprocess
 import tempfile
 
+from sim2real.infra.servers import aliases, load_servers, resolve_server
 
-REMOTE_ROOT = '/home/ubuntu/work/rl-infra/runs'
-REMOTE_PYTHON = '/home/ubuntu/miniconda3/envs/env_isaaclab/bin/python'
-SERVERS = {'1': '1', '01': '1', 'server1': '1', '2': '2', '02': '2', 'server2': '2', '9': '9', 'vm-48-9': '9', '15': '15', 'vm-48-15': '15'}
+
+# 服务器信息（ssh 别名、账号、远端路径、可接受写法）的唯一来源是
+# configs/infrastructure/servers.yaml —— 本模块不再自带清单，加机器只改那份配置。
+def server_choices(root=None):
+    """argparse 的 choices：清单里全部可接受写法（id / 0<id> / server<N> / sever<N> / ssh 别名）。"""
+    return sorted({alias for entry in load_servers(root).values() for alias in aliases(entry)})
 
 # Read-only remote discovery. Reject a just-written checkpoint instead of copying
 # a potentially incomplete save. Hashes are checked again on the local files.
@@ -65,10 +69,11 @@ def download(server, experiment, run_name, project_root, checkpoint=None):
         raise ValueError('Checkpoint must be named model_<number>.pt')
     if checkpoint is not None and not run_name:
         raise ValueError('An explicit run name is required with --checkpoint')
-    number = SERVERS[server]
-    host = f'server{number}' if number in ('1', '2') else f'vm-48-{number}'
-    remote_root = '/home/xiaoyang/work/rl-infra/runs' if number in ('1', '2') else REMOTE_ROOT
-    remote_python = '/home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python' if number in ('1', '2') else REMOTE_PYTHON
+    entry = resolve_server(server)
+    number = entry['id']
+    host = entry['ssh']
+    remote_root = entry['runs_root']
+    remote_python = entry['remote_python']
     command = shlex.join([remote_python, '-c', REMOTE_DISCOVER,
                           remote_root, experiment, run_name or '', checkpoint or ''])
     result = subprocess.run(['ssh', '-o', 'ConnectTimeout=10', host, command],
@@ -110,7 +115,7 @@ def download(server, experiment, run_name, project_root, checkpoint=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('server', choices=SERVERS)
+    parser.add_argument('server', choices=server_choices())
     parser.add_argument('experiment', type=safe_name)
     parser.add_argument('run_name', nargs='?', type=safe_name)
     parser.add_argument('--checkpoint', help='Exact checkpoint filename, e.g. model_1900.pt; requires run_name')

@@ -3,12 +3,10 @@
 set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 case "${1:-}" in
-  yuandi_diandi_chazhen) run="server9/default/yuandi-diandi-contactzero-std0015-pd50-2-jvel-env4096-7000-20260917" ;;
   kaihetiao_wbto) run="server1/default/kaihetiao-wbto-contactzero-std0015-pd50-2-jvel-env4096-7000-20260917" ;;
-  bst_cross_leg_wbto) run="server9/default/bst-cross-leg-wbto-std0015-pd50-2-jvel-env4096-10000-20260917" ;;
   zuoyou_kuabu_16_11) run="server2/default/zuoyou-kuabu-16-11-pd50-2-jvel-env4096-10000-20260917" ;;
   kaihe0915) run="server1/default/kaihe0915-std0015-pd50-2-jvel-env4096-10000-20260917" ;;
-  *) echo "Usage: $0 {yuandi_diandi_chazhen|kaihetiao_wbto|bst_cross_leg_wbto|zuoyou_kuabu_16_11|kaihe0915} [--backend isaaclab|sdk|real] [backend options]" >&2; exit 2 ;;
+  *) echo "Usage: $0 {kaihetiao_wbto|zuoyou_kuabu_16_11|kaihe0915} [--backend isaaclab|sdk|real] [backend options]" >&2; exit 2 ;;
 esac
 shift
 backend=isaaclab

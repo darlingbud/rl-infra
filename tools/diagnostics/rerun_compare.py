@@ -10,10 +10,15 @@ from urllib.parse import urlencode
 from urllib.request import ProxyHandler, build_opener
 import webbrowser
 
+from sim2real.infra.servers import load_servers
+
 
 # Existing receiver ports: HTTP 19090, WebSocket 19877.
-SERVERS = {'1': ('server1', 30090, 30877), '9': ('vm-48-9', 29090, 29877),
-           '15': ('vm-48-15', 35090, 35877)}
+# ssh 目标与本机转发端口来自 configs/infrastructure/servers.yaml；未配置 rerun 端口的机器
+# 不进候选，避免在这里凭空发明端口。
+SERVERS = {sid: (entry['ssh'], entry['rerun_http'], entry['rerun_ws'])
+           for sid, entry in load_servers().items()
+           if entry.get('rerun_http') and entry.get('rerun_ws')}
 
 
 def viewer_url(server):

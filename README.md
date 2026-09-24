@@ -44,7 +44,7 @@ Go2 模型按用途存放在 `assets/robots/go2/` 下：
 | 目录 | 说明 |
 | --- | --- |
 | `runs/` | 本机训练运行目录，保存配置快照、日志和检查点。远程训练产物仍在对应服务器上。 |
-| `imports/` | 下载或导入的资产与模型。`server1/`、`server9/`、`server15/` 按实验、任务和检查点保存服务器模型及导出文件；`legacy/` 集中保存早期导入与历史备份。 |
+| `imports/` | 下载或导入的资产与模型。`server1/`~`server3/` 按实验、任务和检查点保存服务器模型及导出文件。 |
 | `outputs/` | 工具及验证产生的数据。`isaaclab/` 保存 Isaac Lab 策略播放结果、配置与缓存，和 `sdk/`、`real/` 平级；其他子目录保存诊断、可视化等产物。 |
 | `releases/` | 发布或交付用的产物目录，与训练过程文件分开管理。 |
 | `backups/` | 备份数据，例如从服务器下载的训练日志备份。 |
@@ -71,7 +71,7 @@ Go2 模型按用途存放在 `assets/robots/go2/` 下：
 
 | 脚本 | 功能 |
 | --- | --- |
-| `download.sh` | 从指定服务器下载实验检查点及配置到本地 `imports/server<编号>/`。支持 1、9、15 号服务器；只下载，不自动导出。 |
+| `download.sh` | 从指定服务器下载实验检查点及配置到本地 `imports/server<编号>/`。支持 1、2、9、15 号服务器；只下载，不自动导出。 |
 | `export.sh` | 将本地训练检查点导出为 TorchScript 策略包，包含观测归一化、配置与接口信息，供后续验证使用。 |
 
 ### 轨迹播放与策略验证
@@ -80,7 +80,7 @@ Go2 模型按用途存放在 `assets/robots/go2/` 下：
 | --- | --- |
 | `play_motion.sh` | 按轨迹名称，用 MuJoCo 播放参考轨迹；不需要训练模型，支持暂停、调速和循环播放。 |
 | `play.sh` | 用 Isaac Lab 闭环执行导出的策略；默认打开可视化窗口，结果保存在 `outputs/isaaclab/`。 |
-| `sim2sim.sh` | 使用 MuJoCo 和 ONNX Runtime 直接验证策略，不经过 SDK；支持原生模型与训练同源动力学模型。 |
+| ~~`sim2sim.sh`~~ | **已归档，不可用**（2026-09-23）：MuJoCo 直连验证的物理栈与训练/实机链路不等价，不能用于判断策略能否上真机。脚本在 `backups/deprecated/scripts/sim2sim.sh`，默认拒绝运行。详见 `backups/deprecated/README.md`；用 `onnxplay.sh`（SDK 仿真）或 `onnxreal.sh`（真机）代替。 |
 | `onnxplay.sh` | 使用 ONNX 策略，经 Unitree SDK 连接本地 MuJoCo 仿真；记录保存在 `outputs/sdk/`，不连接真机。 |
 | `onnxreal.sh` | 使用 ONNX 策略经 Unitree SDK 进行真机验证；记录保存在 `outputs/real/`，执行运动需要显式授权和交互确认。 |
 
@@ -91,7 +91,6 @@ Go2 模型按用途存放在 `assets/robots/go2/` 下：
 | `collect_isaaclab.sh` | 在 Isaac Lab 中执行策略并采集统一格式数据。 |
 | `collect_sdk.sh` | 在本地 SDK＋MuJoCo 验证中采集统一格式数据，不连接真机。 |
 | `collect_real.sh` | 采集真机执行数据；默认不执行真实运动，需提供执行参数、网卡并交互确认。 |
-| `temporary_real_dq_filter.sh` | 历史专项诊断入口：固定旧开合跳 model_7100、PD 40/0.5 和关节速度 EMA 0.5，不是通用模型验证入口。 |
 
 采集脚本可指定输出目录；默认会创建 `outputs/collection/`。
 删除历史采集目录不会禁用采集功能，后续执行时仍会重新创建。

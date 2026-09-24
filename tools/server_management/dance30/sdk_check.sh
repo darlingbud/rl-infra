@@ -12,11 +12,13 @@ set -uo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd -- "$script_dir/../../.." && pwd)"
-case "${1:?用法: sdk_check.sh <1|2> [--duration 8] [--max N] [--force]}" in
-    1|server1) server=1 ;;
-    2|server2) server=2 ;;
-    *) echo "只支持 1 / 2" >&2; exit 2 ;;
-esac
+# 服务器来自 configs/infrastructure/servers.yaml：id 决定用哪个 .list 与本地 imports/ 路径。
+if ! info="$(bash "$root/scripts/servers.sh" --shell "${1:?用法: sdk_check.sh <服务器> [--duration 8] [--max N] [--force]}")"; then
+    echo "可用服务器: $(bash "$root/scripts/servers.sh" --usage)" >&2
+    exit 2
+fi
+eval "$info"
+server="$id"
 shift
 duration=8; max=0; force=0
 while [[ $# -gt 0 ]]; do

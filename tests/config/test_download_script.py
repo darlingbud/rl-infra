@@ -46,19 +46,19 @@ class DownloadTests(unittest.TestCase):
             if args[0] == 'ssh':
                 return subprocess.CompletedProcess(args, 0, json.dumps(metadata))
             self.assertEqual(args[0], 'scp')
-            self.assertTrue(args[-2].startswith('vm-48-9:/home/ubuntu/work/rl-infra/runs/'))
+            self.assertTrue(args[-2].startswith('server1:/home/xiaoyang/work/rl-infra/runs/'))
             target = Path(args[-1])
             target.write_bytes(contents[target.name])
             return subprocess.CompletedProcess(args, 0)
         with tempfile.TemporaryDirectory() as root, patch('subprocess.run', side_effect=remote) as run:
-            target = download('9', 'keyframe_kuabu', None, root)
-            self.assertEqual(target, Path(root) / 'imports/server9/keyframe_kuabu/run-001/model_100')
+            target = download('1', 'default', None, root)
+            self.assertEqual(target, Path(root) / 'imports/server1/default/run-001/model_100')
             self.assertEqual(run.call_count, 4)
-            download('9', 'keyframe_kuabu', None, root)
+            download('1', 'default', None, root)
             self.assertEqual(run.call_count, 5)  # No repeated transfer.
             (target / 'model_100.pt').write_bytes(b'changed locally')
             with self.assertRaises(FileExistsError):
-                download('9', 'keyframe_kuabu', None, root)
+                download('1', 'default', None, root)
 
     def test_checksum_failure_never_publishes_bundle(self):
         metadata = {'run': 'run', 'checkpoint': 'model_1.pt', 'files': {
@@ -70,8 +70,28 @@ class DownloadTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0)
         with tempfile.TemporaryDirectory() as root, patch('subprocess.run', side_effect=remote):
             with self.assertRaisesRegex(ValueError, 'Checksum mismatch'):
-                download('15', 'boss', 'run', root)
-            self.assertEqual(list((Path(root) / 'imports/server15/boss/run').iterdir()), [])
+                download('2', 'boss', 'run', root)
+            self.assertEqual(list((Path(root) / 'imports/server2/boss/run').iterdir()), [])
+
+    def test_server3_uses_xiaoyang_account_and_path(self):
+        # 3 号与 1/2 号同构（server3 别名、xiaoyang 账号、~/work/rl-infra/runs），
+        # 这里锁住解析结果，避免以后悄悄退回 ubuntu/vm-48-* 那套已下线的写法。
+        contents = {'model_100.pt': b'checkpoint', 'resolved_config.yaml': b'config',
+                    'policy_interface.json': b'{}'}
+        metadata = {'run': 'run-001', 'checkpoint': 'model_100.pt', 'files': {
+            name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}}
+        def remote(args, **kwargs):
+            if args[0] == 'ssh':
+                self.assertIn('server3', args)
+                self.assertTrue(any('/home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python'
+                                    in arg for arg in args))
+                return subprocess.CompletedProcess(args, 0, json.dumps(metadata))
+            self.assertTrue(args[-2].startswith('server3:/home/xiaoyang/work/rl-infra/runs/'))
+            Path(args[-1]).write_bytes(contents[Path(args[-1]).name])
+            return subprocess.CompletedProcess(args, 0)
+        with tempfile.TemporaryDirectory() as root, patch('subprocess.run', side_effect=remote):
+            target = download('server3', 'default', None, root)
+            self.assertEqual(target, Path(root) / 'imports/server3/default/run-001/model_100')
 
     def test_remote_selects_numeric_latest_and_explicit_run(self):
         import os

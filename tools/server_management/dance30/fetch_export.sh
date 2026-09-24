@@ -12,11 +12,13 @@ set -uo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd -- "$script_dir/../../.." && pwd)"
-case "${1:?用法: fetch_export.sh <1|2> [--max N]}" in
-    1|server1) server=1; host=server1 ;;
-    2|server2) server=2; host=server2 ;;
-    *) echo "只支持 1 / 2" >&2; exit 2 ;;
-esac
+# 服务器来自 configs/infrastructure/servers.yaml：id 决定本地 imports/server<N>/ 与 ssh 目标。
+if ! info="$(bash "$root/scripts/servers.sh" --shell "${1:?用法: fetch_export.sh <服务器> [--max N]}")"; then
+    echo "可用服务器: $(bash "$root/scripts/servers.sh" --usage)" >&2
+    exit 2
+fi
+eval "$info"
+server="$id"; host="$server"
 shift
 max=0
 if [[ "${1:-}" == "--max" ]]; then max="${2:?--max 需要数字}"; fi

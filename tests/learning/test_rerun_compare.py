@@ -4,25 +4,34 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
+from sim2real.infra.servers import load_servers
+
+ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('rerun_compare',
-    Path(__file__).resolve().parents[2]/'tools/diagnostics/rerun_compare.py')
+    ROOT/'tools/diagnostics/rerun_compare.py')
 compare = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(compare)
 
 
 class CompareTests(unittest.TestCase):
     def test_two_distinct_iframes(self):
-        html = compare.page(['1', '9']).decode()
+        html = compare.page(['1', '3']).decode()
         self.assertEqual(html.count('<iframe '), 2)
         self.assertIn('服务器 1', html)
-        self.assertIn('服务器 9', html)
+        self.assertIn('服务器 3', html)
         self.assertIn('grid-template-columns:1fr 1fr', html)
 
     def test_ports_and_ws_query(self):
-        for server, http, ws in [('1',30090,30877),('9',29090,29877),('15',35090,35877)]:
-            url = urlparse(compare.viewer_url(server))
-            self.assertEqual(url.port,http)
-            self.assertEqual(parse_qs(url.query)['url'],[f'ws://127.0.0.1:{ws}'])
+        # 端口表来自 configs/infrastructure/servers.yaml，测试不再自带一份，
+        # 换机器或改端口时不必同步改测试。
+        entries = [e for e in load_servers(ROOT).values()
+                   if e.get('rerun_http') and e.get('rerun_ws')]
+        self.assertTrue(entries, '清单里至少要有一台配置了 rerun 端口的服务器')
+        for entry in entries:
+            url = urlparse(compare.viewer_url(entry['id']))
+            self.assertEqual(url.port, entry['rerun_http'])
+            self.assertEqual(parse_qs(url.query)['url'],
+                             [f"ws://127.0.0.1:{entry['rerun_ws']}"])
 
     def test_reuse_does_not_spawn_or_stop_tunnel(self):
         with patch.object(compare,'healthy',return_value=True), patch.object(compare.subprocess,'Popen') as popen:
@@ -31,4 +40,4 @@ class CompareTests(unittest.TestCase):
 
     def test_duplicate_server_rejected(self):
         with self.assertRaises(SystemExit):
-            compare.main(['9','9','--no-open'])
+            compare.main(['1','1','--no-open'])

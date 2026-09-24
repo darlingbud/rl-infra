@@ -28,10 +28,10 @@ PYTHONPATH=src /home/donquiheto/miniconda3/envs/env_isaaclab/bin/python -m sim2r
 
 ## 本地查看服务器训练
 
-本地开启上述接收窗口，再用反向 SSH 隧道把服务器端口转到本地窗口，例如 9 号：
+本地开启上述接收窗口，再用反向 SSH 隧道把服务器端口转到本地窗口，例如 1 号：
 
 ```bash
-ssh -N -o ExitOnForwardFailure=yes -R 127.0.0.1:9876:127.0.0.1:9876 vm-48-9
+ssh -N -o ExitOnForwardFailure=yes -R 127.0.0.1:9876:127.0.0.1:9876 server1
 ```
 
 保持隧道终端打开。在服务器原训练命令中添加同样三个 Rerun 参数。
