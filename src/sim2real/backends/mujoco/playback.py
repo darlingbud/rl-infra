@@ -12,9 +12,13 @@ from sim2real.motions.validation import inspect_motion, require
 
 
 class ReferencePlayer:
-    def __init__(self, motion_path, asset_path, timestep, stationary_s=0.0):
+    def __init__(self, motion_path, asset_path, timestep, stationary_s=0.0, motion_config=None):
         import mujoco
+        from sim2real.motions import generate as trajectory
         self.motion = inspect_motion(motion_path)
+        generation = trajectory.from_config(motion_config) if motion_config is not None else None
+        if generation is not None:
+            self.motion = trajectory.generate(self.motion, **generation)
         asset = inspect_model(asset_path)
         m = self.motion.manifest
         self.display_asset_hash = sha256(Path(asset_path))
