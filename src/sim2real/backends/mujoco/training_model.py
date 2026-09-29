@@ -69,6 +69,7 @@ def convert(urdf_path, template_path):
 
 
 def verify_inertials(model, urdf_path):
+    from sim2real.backends.mujoco.model import GHOST_PREFIX
     import mujoco
     maxima=dict(mass_kg=0.,com_m=0.,inertia_kg_m2=0.)
     checked=0; total=0.
@@ -83,7 +84,12 @@ def verify_inertials(model, urdf_path):
         maxima['com_m']=max(maxima['com_m'],float(np.max(np.abs(model.body_ipos[i]-pos))))
         maxima['inertia_kg_m2']=max(maxima['inertia_kg_m2'],float(np.max(np.abs(actual-tensor))))
         checked+=1; total+=mass
-    if maxima['mass_kg']>1e-8 or maxima['com_m']>1e-8 or maxima['inertia_kg_m2']>1e-7 or abs(model.body_mass.sum()-total)>1e-8:
+    # The display-only reference copy carries the same inertials again; it is not part of the
+    # policy robot and must not be counted as a mass surplus.
+    display=sum(float(model.body_mass[i]) for i in range(model.nbody)
+                if (mujoco.mj_id2name(model,mujoco.mjtObj.mjOBJ_BODY,i) or '').startswith(GHOST_PREFIX))
+    if maxima['mass_kg']>1e-8 or maxima['com_m']>1e-8 or maxima['inertia_kg_m2']>1e-7 or abs(model.body_mass.sum()-display-total)>1e-8:
         raise ValueError(f'Training-URDF inertial mismatch: {maxima}')
     return dict(status='passed',links_checked=checked,total_mass_kg=total,max_errors=maxima,
+                display_copy_mass_kg=display,
                 scope='URDF inertials only; simplified legacy collision geometry and engine contact models differ')

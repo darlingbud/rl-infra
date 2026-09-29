@@ -48,6 +48,11 @@ class ActorObservation:
         self.buffer,self.cached,self.cached_step = None,None,None
 
     def times(self, step, offsets):
+        """Reference times for one control step.
+
+        A closed loop wraps; a one-shot clip clamps on its final frame, so the reference
+        ends in a hold and the policy keeps being asked to stand where it landed.
+        """
         elapsed = step*self.dt
         segment = np.floor(elapsed/self.horizon)*self.horizon if self.continuous else 0.
         time = self.start+segment+np.clip(elapsed-segment+np.asarray(offsets)*self.dt,0,self.horizon)

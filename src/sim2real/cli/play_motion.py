@@ -27,7 +27,8 @@ def main(argv=None):
             raise ValueError('Select robot.models.mujoco.asset_manifest and --motion (or motion.bundle)')
         from sim2real.backends.mujoco.playback import ReferencePlayer
         player = ReferencePlayer(motion, asset, experiment.config.robot.models.mujoco.timestep,
-                                 experiment.config.motion.loop_stationary_s)
+                                 experiment.config.motion.loop_stationary_s,
+                                 experiment.config.motion)
         clock = PlaybackClock(player.sampler.duration, args.speed, args.hold, args.paused)
         if args.video:
             if args.paused:
