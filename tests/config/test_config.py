@@ -66,7 +66,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_only_current_training_profiles_remain_selectable(self):
         expected = {
-            'experiment':{'default'},'learning/reward':{'default'},
+            'experiment':{'default','loose_reward'},'learning/reward':{'default'},
             'learning/observation':{'default','history10_future10'},
             'learning/dr/randomization':{'default'},'learning/dr/curriculum':{'default'},
             'environment/task':{'mimic'},

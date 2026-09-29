@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from sim2real.artifacts.robot_asset import resolve_asset, sha256
-from sim2real.backends.mujoco.model import inspect_model, load_model
+from sim2real.backends.mujoco.model import MUJOCO_MAX_PHYSICS_TIMESTEP, inspect_model, load_model
 from sim2real.motions.validation import MotionValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,4 +47,6 @@ class ModelTests(unittest.TestCase):
         self.assertEqual((model.nq, model.nv, model.nu), (19, 18, 12))
         self.assertEqual(len(set(mapping['actuator_ids'])), 12)
         self.assertEqual(len(mapping['keybody_parent_ids']), 4)
-        self.assertEqual(model.opt.timestep, 0.005)
+        # Coarser steps are capped for contact fidelity, while finer requests are honoured.
+        self.assertEqual(model.opt.timestep, MUJOCO_MAX_PHYSICS_TIMESTEP)
+        self.assertEqual(load_model(MJCF, 0.001)[0].opt.timestep, 0.001)

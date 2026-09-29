@@ -62,6 +62,30 @@ class PrepareNpzTests(unittest.TestCase):
                     contacts_mode="preserve")
             self.assertFalse((Path(temporary) / "out").exists())
 
+    def test_keyframe_studio_rate_only_export_is_retimed_from_its_own_fps(self):
+        """A studio export may stamp only a frame rate and its dof names."""
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "rate-only.npz"
+            names = [f'{leg}_{part}_joint' for leg in ('FL', 'FR', 'RL', 'RR')
+                     for part in ('hip', 'thigh', 'calf')]
+            frames, fps = 120, 30.0
+            stand = [0., .78, -1.43] * 4
+            qpos = np.tile([0., 0., .34, 1., 0., 0., 0.] + stand, (frames, 1))
+            qpos[:, 1] = np.linspace(0., -0.19, frames)
+            np.savez(source, qpos=qpos, fps=np.array(fps), frame_count=np.array(frames),
+                     dof_names=np.array(names), quat_order=np.array('wxyz'))
+            output = Path(temporary) / "rate-only"
+            report = prepare_npz(source, ASSET, output, adapter="keyframe-studio", fps=50,
+                time_grid="retime", motion_id="rate-only", revision="1", contacts_mode="infer")
+            motion = inspect_motion(output)
+            # (120-1)/30 s retimed onto the 50 Hz grid -> 198 steps, so 199 stored samples.
+            self.assertEqual(len(motion.arrays["timestamps"]), 199)
+            self.assertAlmostEqual(motion.arrays["timestamps"][-1], 3.96)
+            self.assertAlmostEqual(motion.manifest["provenance"]["parameters"]["time_scale"],
+                                   3.96 / (119 / 30))
+            self.assertEqual(report["checks"]["kinematics"], "passed")
+            self.assertTrue(np.isin(motion.arrays["contact_state"], [0, 1]).all())
+
 
 if __name__ == "__main__":
     unittest.main()
