@@ -25,8 +25,19 @@ import subprocess
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
-LISTS = {1: 'server1.list', 2: 'server2.list'}
-HOSTS = {1: 'server1', 2: 'server2'}
+# 服务器清单优先来自 configs/infrastructure/servers.yaml（ssh 别名只写一处）；
+# 该文件需要 PyYAML，缺失时退回静态映射，保证只读报表在任何环境都能出。
+try:
+    sys.path.insert(0, os.path.join(ROOT, 'src'))
+    from sim2real.infra.servers import load_servers
+
+    _SERVERS = load_servers(ROOT)
+    LISTS = {int(sid): f'server{sid}.list' for sid in _SERVERS if f'server{sid}.list' in os.listdir(
+        os.path.join(ROOT, 'tools/server_management/dance30'))}
+    HOSTS = {int(sid): entry['ssh'] for sid, entry in _SERVERS.items() if int(sid) in LISTS}
+except Exception:  # pragma: no cover - 兜底分支只在没有 PyYAML 时走到
+    LISTS = {1: 'server1.list', 2: 'server2.list', 3: 'server3.list'}
+    HOSTS = {1: 'server1', 2: 'server2', 3: 'server3'}
 
 
 def read_list(server: int) -> list[tuple[str, str, str]]:
@@ -68,13 +79,20 @@ def training_rms(server: int, runs: list[str], iterations: int) -> dict[str, tup
     return result
 
 
-def sdk_rms() -> dict[str, tuple[float, str]]:
+def sdk_rms() -> dict[str, tuple[float, str, str]]:
+    """{run: (最好一次的均值, 记录目录, 稳定性)}。
+
+    SDK 检查的单次测量会在"稳住/崩掉"间跳变（同模型同设置实测 0.019 与 0.499 都出现过），
+    所以 CSV 里存的是 N 次抽样中**最好的一次**，这里把**是否稳定**一并带出来 —— 表格必须能
+    区分"这个数是一次侥幸"还是"稳定水平"。
+    """
     path = os.path.join(ROOT, 'outputs/batch/sdk_checks.csv')
     if not os.path.exists(path):
         return {}
     out = {}
     for row in csv.DictReader(open(path)):
-        out[row['run_name']] = (float(row['mean_joint_rms_rad']), row['sdk_dir'])
+        out[row['run_name']] = (float(row['mean_joint_rms_rad']), row['sdk_dir'],
+                                row.get('stable') or '-')
     return out
 
 
@@ -91,12 +109,19 @@ def real_rms(motion: str) -> tuple[float, int, str] | None:
         metrics = os.path.join(os.path.dirname(runtime), 'real_metrics.csv')
         if not os.path.exists(metrics):
             continue
+        with open(metrics) as fh:
+            count = sum(1 for _ in csv.DictReader(fh))
+        if count == 0:
+            continue  # --stand-only 只写空表；不当作实机 RL 记录
         stamp = os.path.getmtime(metrics)
+        model = str(cfg.get('model', ''))
+        stem = next((p for p in reversed(model.split('/')) if p.startswith('export_model_')), '')
+        stem = stem.replace('export_', '').replace('_onnx', '')
         if best is None or stamp > best[0]:
-            best = (stamp, metrics, os.path.basename(os.path.dirname(runtime)))
+            best = (stamp, metrics, os.path.basename(os.path.dirname(runtime)), stem)
     if best is None:
         return None
-    _, metrics, tag = best
+    _, metrics, tag, stem = best
     rows = list(csv.DictReader(open(metrics)))
     if not rows:
         return None
@@ -110,13 +135,13 @@ def real_rms(motion: str) -> tuple[float, int, str] | None:
         per_frame.append((statistics.mean(e * e for e in err)) ** 0.5)
     if not per_frame:
         return None
-    return statistics.mean(per_frame), len(per_frame), tag
+    return statistics.mean(per_frame), len(per_frame), f'{tag}/{stem}' if stem else tag
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--iterations', type=int, default=100, help='训练 rms 取最后多少次迭代')
-    ap.add_argument('--server', type=int, nargs='*', default=[1, 2], choices=[1, 2])
+    ap.add_argument('--server', type=int, nargs='*', default=sorted(LISTS), choices=sorted(LISTS))
     args = ap.parse_args()
 
     rows = []
@@ -138,6 +163,8 @@ def main() -> int:
                 note.append('SDK 未检查')
             if r is None:
                 note.append('无实机记录')
+            elif 'model_2999' not in r[2]:
+                note.append(f'实机记录来自 {r[2]}（非本批 model_2999 导出）')
             rows.append(dict(
                 序号=index, 服务器=f'server{server}', 轨迹名=motion, run=run, 参考时长_s=ep,
                 训练状态=t[0] if t else '',
@@ -145,8 +172,10 @@ def main() -> int:
                 训练末值rms=f'{t[2]:.4f}' if t else '',
                 训练采样数=t[3] if t else '',
                 SDK检查rms=f'{s[0]:.4f}' if s else '',
+                SDK稳定性=s[2] if s else '',
                 实机rms=f'{r[0]:.4f}' if r else '',
                 实机帧数=r[1] if r else '',
+                实机记录=r[2] if r else '',
                 SDK记录=os.path.basename(s[1]) if s else '',
                 备注='；'.join(note),
             ))
@@ -158,12 +187,15 @@ def main() -> int:
         writer.writeheader()
         writer.writerows(rows)
 
-    heads = ['序号', '轨迹名', '训练关节rms', 'SDK检查rms', '实机rms', '备注']
+    heads = ['序号', '轨迹名', '训练关节rms', 'SDK检查rms', 'SDK稳定性', '实机rms', '备注']
     md = ['# dance30 检查表',
           '',
           '关节 rms 口径相同：`sqrt(mean((measured_q - ref_q)^2))`，12 个关节，单位 rad。',
           f'训练 rms 取最后 {args.iterations} 次迭代的 `Tracking/joint_position_rms_rad` 均值；'
           'SDK 为 unitree_mujoco 链路（站立 8 s + RL 8 s）每帧 rms 再取均值；实机为 `outputs/real` 同轨迹最新记录。',
+          '',
+          '**SDK 值是 N 次抽样里最好的一次**；`SDK稳定性=no` 说明该动作在 SDK 链路里会在'
+          '"稳住/崩掉"间跳变，单次数值不可作为结论。',
           '',
           '| ' + ' | '.join(heads) + ' |',
           '| ' + ' | '.join(['---'] * len(heads)) + ' |']

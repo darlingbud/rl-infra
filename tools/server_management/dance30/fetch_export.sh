@@ -18,13 +18,16 @@ if ! info="$(bash "$root/scripts/servers.sh" --shell "${1:?用法: fetch_export.
     exit 2
 fi
 eval "$info"
-server="$id"; host="$server"
+host="$server"   # ssh 别名（清单里的 ssh 字段）
+server="$id"     # 本地 imports/server<N>/ 与 <编号>.list 用编号，别拿它当主机名
 shift
 max=0
 if [[ "${1:-}" == "--max" ]]; then max="${2:?--max 需要数字}"; fi
 
 list="$root/tools/server_management/dance30/server${server}.list"
 py="${SIM2REAL_EXPORT_PYTHON:-$HOME/miniconda3/envs/env_isaaclab/bin/python}"
+log_dir="$root/log_archive"
+mkdir -p "$log_dir"
 cd "$root"
 
 echo "=== 取回并导出（$host，清单 $list）==="
@@ -57,8 +60,12 @@ for entry in "${entries[@]}"; do
 
     if [[ ! -f "$run_dir/$ckpt" ]]; then
         echo "[$index] $motion → 下载 $ckpt"
-        ./scripts/download.sh "$server" default "$run" --checkpoint "$ckpt" >/dev/null 2>&1 \
-            || { echo "    下载失败，跳过"; pending=$((pending + 1)); continue; }
+        # 下载失败时保留日志：以前把 stderr 丢进 /dev/null，失败原因完全看不见。
+        if ! ./scripts/download.sh "$server" default "$run" --checkpoint "$ckpt" \
+                > "$log_dir/fetch_${run}.log" 2>&1; then
+            echo "    下载失败，见 $log_dir/fetch_${run}.log"
+            pending=$((pending + 1)); continue
+        fi
     else
         echo "[$index] $motion → 检查点已在本地"
     fi

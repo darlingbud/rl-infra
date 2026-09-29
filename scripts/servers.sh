@@ -9,21 +9,15 @@
 #   ./scripts/servers.sh --resolve server3       别名 -> id
 #   eval "$(./scripts/servers.sh --shell 3)"     导出 server/local_port/logdir/remote_python
 #
-# 解释器：依次尝试 SIM2REAL_SERVERS_PYTHON、SIM2REAL_PYTHON、/usr/bin/python3、python3，
-# 取第一个能 import yaml 的（只要 PyYAML，不依赖训练环境，PATH 上的 conda python 常常没有）。
+# 解释器选择见 scripts/select_python.sh（只依赖 PyYAML，不依赖训练环境）。
 set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-
-py=""
-for candidate in "${SIM2REAL_SERVERS_PYTHON:-}" "${SIM2REAL_PYTHON:-}" /usr/bin/python3 python3; do
-    [[ -n "$candidate" ]] || continue
-    if "$candidate" -c 'import yaml' >/dev/null 2>&1; then py="$candidate"; break; fi
-done
-if [[ -z "$py" ]]; then
+source "$(dirname -- "${BASH_SOURCE[0]}")/select_python.sh"
+if [[ -z "$selected_python" ]]; then
     echo "servers.sh: 找不到带 PyYAML 的解释器；用 SIM2REAL_SERVERS_PYTHON 指定一个" >&2
     exit 3
 fi
 
 export PYTHONPATH="$root/src${PYTHONPATH:+:$PYTHONPATH}"
-exec "$py" -B -m sim2real.infra.servers --root "$root" "$@"
+exec "$selected_python" -B -m sim2real.infra.servers --root "$root" "$@"
