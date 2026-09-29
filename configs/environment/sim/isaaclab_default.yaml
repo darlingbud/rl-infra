@@ -3,7 +3,8 @@
 backend: isaaclab
 
 # 物理时间步，单位秒：0.004 s 对应 250 Hz。
-# robot.models.mujoco.timestep 仍可通过 ${sim.dt} 引用此值。
+# robot.models.mujoco.timestep 不再引用此值：训练 dt 是 Isaac Lab 的物理步长，直接当 MuJoCo
+# 积分步长会让接触求解欠采样，MuJoCo 侧独立声明 0.002 s。
 dt: 0.004
 # 每次策略控制包含的物理步数：控制周期 = dt × decimation = 0.02 s（50 Hz）。
 decimation: 5

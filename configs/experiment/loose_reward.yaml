@@ -1,0 +1,57 @@
+# @package _global_
+# 宽松奖励 + 增强探索的实验档位：针对"关卡 2（奖励梯度被 σ 饱和）"与"关卡 3（探索不足）"。
+# 与 default 的唯一差别在文件末尾的三处覆盖（reward / algorithm / network），
+# 观测项、终止、RSI、DR、动作、环境数与迭代数全部沿用 default，便于与基线直接对照。
+# 用法：python -m sim2real.cli.train --run-name <name> experiment=loose_reward \
+#          motion.bundle=assets/motions/<bundle>
+defaults:
+  - /environment/robot@robot: go2_default
+  - /environment/sim@sim: isaaclab_default
+  - /environment/motion@motion: default
+  - /environment/task@task: mimic
+  - /learning/observation@observation: default
+  - /learning/action@action: residual_direct
+  - /learning/reward@reward: default
+  - /learning/algorithm@algorithm: ppo
+  - /learning/network@network: default
+  - /learning/train@train: default
+  - /learning/rsi@rsi: default
+  - /learning/wrench@assistive_wrench: default
+  - /learning/dr/randomization@randomization: default
+  - /learning/dr/curriculum@randomization.capability: default
+  - /validation/evaluation@evaluation: default
+  - /validation/deployment@deployment: unitree
+  - /infrastructure/machine@machine: local
+  - /infrastructure/logging@logging: default
+  - _self_
+schema_version: "1.0"
+name: loose_reward
+
+# 关卡 2：跟踪核是 w*exp(-kappa*e^2/sigma^2)（kappa=0.25），等价尺度 = sigma/sqrt(kappa) = 2*sigma。
+# 默认把等价尺度压到 0.10 m（基座）/ 0.02 m（足端），误差超过约 2~3 倍尺度后奖励落进 0 平台：
+# "差 5 cm"与"差 50 cm"同分，策略拿不到"再多做一点"的梯度。这里把四个活跃核的尺度各放大 3 倍，
+# 使观测到的误差区间（基座 3~12 cm、足端 2~5 cm）整体落在有梯度的区域。
+# 权重、惩罚项、活跃核集合（=4 项）都不动，所以 Critic 契约与 RSI 核集合与基线完全相同。
+reward:
+  terms:
+    base_position:
+      # 0.05 -> 0.15：等价尺度 0.10 m -> 0.30 m
+      parameters: {sigma: 0.15}
+    base_orientation:
+      # 0.10 -> 0.25：等价尺度 0.20 rad -> 0.50 rad
+      parameters: {sigma: 0.25}
+    joint_position:
+      # 0.10 -> 0.25：等价尺度 0.20 rad -> 0.50 rad
+      parameters: {sigma: 0.25}
+    keybody_position:
+      # 0.01 -> 0.05：等价尺度 0.02 m -> 0.10 m；保留 aggregation: power_mean_4
+      parameters: {sigma: 0.05}
+
+# 关卡 3：探索。原来 entropy_coef 只有 rsl_rl 库默认值（0.01）的 1/10，实测策略熵早早转负
+# （动作分布塌成确定性的），一旦落进"忠实模仿、绝不偏离"的局部解就没有噪声再跳出来。
+algorithm:
+  # 0.001 -> 0.01（回到库默认量级）
+  entropy_coef: 0.01
+network:
+  # 1e-4 -> 0.10：动作噪声的硬下限（scale 0.25 下约 1.4°），防止训练中段就彻底确定化
+  min_noise_std: 0.10

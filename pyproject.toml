@@ -28,6 +28,14 @@ sim2real-revise-motion-velocities = "sim2real.motions.revise_velocities:main"
 sim2real-reward-visualize = "sim2real.cli.reward_visualize:main"
 sim2real-asset = "sim2real.cli.asset:main"
 sim2real-import-human2go2 = "sim2real.motions.import_human2go2:main"
+sim2real-download = "sim2real.cli.download:main"
+sim2real-export-onnx = "sim2real.cli.export_onnx:main"
+sim2real-sim2sim = "sim2real.cli.sim2sim:main"
+sim2real-sdk-validate = "sim2real.cli.sdk_validate:main"
+sim2real-onnx-real = "sim2real.cli.onnx_real:main"
+sim2real-collect-sdk = "sim2real.cli.collect_sdk:main"
+sim2real-collect-real = "sim2real.cli.collect_real:main"
+sim2real-record-real = "sim2real.cli.record_real:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

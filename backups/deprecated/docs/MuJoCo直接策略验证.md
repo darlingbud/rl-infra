@@ -1,6 +1,19 @@
-# MuJoCo直接策略验证
+# MuJoCo直接策略验证（已归档，不可用）
 
-入口：`scripts/sim2sim.sh EXPORT_DIRECTORY`。这是物理闭环策略验证，不是 `play_motion.sh` 的运动学参考播放，也不是SDK/DDS验证。
+> **2026-09-23 归档：本入口不可用。** `scripts/sim2sim.sh` 已移到
+> `backups/deprecated/scripts/sim2sim.sh`，默认拒绝运行。
+>
+> 原因：这套 MuJoCo 物理栈与训练（Isaac Lab）和实机（Unitree SDK + 官方 unitree_mujoco）
+> 都不等价，不能用于判断策略是否可上真机。同一策略、同一时间窗：SDK 链路
+> `joint_rms≈0.03–0.05 rad`，本入口 0.10–0.27 rad；修正物理步长（0.004→0.002 s）后
+> `--dynamics-model training` 不再摔倒，但 `native`（关节阻尼2.0/摩擦0.2）仍在约 6.3 s 摔倒。
+>
+> 替代入口：`scripts/onnxplay.sh`（SDK 仿真，与实机同链路）、`scripts/onnxreal.sh`（真机）、
+> `scripts/play_motion.sh`（参考轨迹运动学播放）。详见 `backups/deprecated/README.md`。
+>
+> 以下内容保留为历史记录，含归档前的实测数据，不作为当前验证依据。
+
+原入口（已归档）：`scripts/sim2sim.sh EXPORT_DIRECTORY`。这是物理闭环策略验证，不是 `play_motion.sh` 的运动学参考播放，也不是SDK/DDS验证。
 
 ```bash
 cd /home/donquiheto/work/sim2real/refactor
@@ -8,6 +21,23 @@ cd /home/donquiheto/work/sim2real/refactor
 ```
 
 无界面测试：在命令后添加 `--headless --duration 30`。默认带窗口，运行30秒；超过训练失败阈值继续仿真，不终止、不自动重置。`--start-frame 70`选择起帧，`--speed 0.5`仅改变GUI播放速度，不改变控制时间步或参考相位。
+
+## 同场景参考幽灵（查看用）
+
+```bash
+./scripts/sim2sim.sh EXPORT_DIRECTORY --show-reference --loop-mode repeat --loop-stationary-s 0.0
+```
+
+`--show-reference` 在同一个 MuJoCo 场景里多画一份**参考幽灵**（半透明、无碰撞、无执行器），两种 `--dynamics-model` 都支持：`native` 的机器人在被 include 的 `go2.xml` 里，直接取该文件；`training` 的机器人、地面和灯同在一个 worldbody 里，改为从同一文件剪掉非机器人节点后重建副本，避免把第二块地面附进世界体（只有 `ghost_` 前缀的几何体会被置为不碰撞）。
+它与策略机器人共享同一世界坐标系与同一仿真时钟：每个控制步把参考基座位姿与参考关节角写进
+幽灵，再刷新运动学后一起绘制，所以两侧在同一时刻对齐，可以直接看出策略"慢了、偏了、落地姿势不对"。
+这比同时开两个窗口（参考播放 + SDK 闭环）可靠——那两个是两套模型、两个时钟，起点也对不齐。
+
+- 幽灵只是显示：`contype/conaffinity = 0`、材质关闭、状态逐步覆写；它不参与接触求解，
+  也不改变策略机器人的执行器接口（`nu` 仍是 12）与关键帧布局。
+- `--loop-mode` / `--loop-stationary-s` 与 SDK 查看入口同款：只改被重放的参考与运行时钟，
+  导出包、保存的配置和训练契约都不动，偏离写进 `result.json` 的 `viewing_override`。
+- 非闭合轨迹（例如 `dance1_22_13`）强制 `repeat` 会被拒绝，仍按一次性片段播放。
 
 ## 环境与输出
 
@@ -39,6 +69,24 @@ cd /home/donquiheto/work/sim2real/refactor
 默认使用保存配置声明的MuJoCo模型、1.0g，无DR和随机初始化。误差使用世界坐标足端点；失效判断沿用基座接触、基座高度、重力投影和足端偏离阈值，不计算跨引擎总奖励。
 
 **这是原生MJCF动力学测试，不宣称物理参数与Isaac Lab等价。** 保留MJCF关节被动damping/frictionloss/armature以及接触模型、质量惯量；被动阻尼与显式PD的Kd共同作用。报告记录这些参数。动作目标受训练软限位与MJCF限位交集约束；力矩受训练包络、训练effort和MJCF控制范围共同约束。未为通过测试而调参或更换模型。
+
+### 物理步长
+
+`robot.models.mujoco.timestep` 独立于训练 dt：训练 dt（`sim.dt=0.004`）是 Isaac Lab 的物理步长，
+直接当 MuJoCo 积分步长会让接触求解欠采样。运行端以 `MUJOCO_MAX_PHYSICS_TIMESTEP=0.002` 为上
+限——比它更细的配置值仍生效，更粗的被截到 0.002，实际值与配置请求值分别记入 `result.json` 的
+`physics_dt` 与 `physics_dt_configured`。
+
+以 `dance1_22_13`（`model_6999`）实测，其余设置完全相同：
+
+| 设置 | `joint_rms_rad` | `foot_rms_m` | 首次`base_contact` |
+| --- | --- | --- | --- |
+| `training` + 0.004 s | 0.207 | 0.080 | 8.24 s（摔倒） |
+| `training` + 0.002 s | **0.098** | **0.036** | 全程未触发 |
+| `native`（阻尼2.0/摩擦0.2）+ 0.002 s | 0.223 | 0.088 | 6.26 s（摔倒） |
+
+也就是说：步长修正后同源模型不再摔倒；`native` 仍会摔倒，那是它自身的被动阻尼/摩擦差异
+（文档上述"保留其动力学差异"），不是步长问题——需要严格可比时用 `--dynamics-model training`。
 
 ## 首次结果（2026-09-09）
 

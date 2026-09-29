@@ -9,7 +9,7 @@ SDK、实机及完整跨后端采集验证暂缓。下方脚本表是功能目�
 
 当前说明：[训练入口](docs/最小训练链路.md)、[配置](configs/README.md)、
 [奖励与分数](docs/当前奖励配置与分数解释.md)、[终止条件](docs/终止条件.md)、[RSI](docs/adaptive_rsi.md)、[日志](docs/训练日志.md)、
-[实施记录与待办](docs/refactor_execution_status.md)。历史方案见 `backups/deprecated/`；
+[部署包最小要求](docs/部署包最小要求与建议.md)、[实施记录与待办](docs/refactor_execution_status.md)。历史方案见 `backups/deprecated/`；
 尚未迁移的历史专题文档不作为当前训练参数来源，以实际配置和上述当前说明为准。
 
 ## 项目目录
