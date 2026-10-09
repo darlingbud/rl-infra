@@ -257,6 +257,9 @@ class Network:
     init_noise_std: float = MISSING
     min_noise_std: float = MISSING
     max_noise_std: float = MISSING
+    # 动作标准差模式：fixed / constant / variable（也可写 0 / 1 / 2）。
+    # 默认 variable，与历史上"每个动作一个可学习 log_std"的行为一致。
+    noise_std_mode: str = "variable"
 
 
 @dataclass

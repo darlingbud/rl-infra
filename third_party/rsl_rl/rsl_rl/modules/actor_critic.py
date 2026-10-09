@@ -32,6 +32,7 @@ class ActorCritic(nn.Module):
         min_noise_std: float = 1.0e-4,
         max_noise_std: float = 2.0,
         fixed_noise_std: bool = False,
+        std_mode: str = "variable",
         **kwargs,
     ):
         if kwargs:
@@ -80,9 +81,15 @@ class ActorCritic(nn.Module):
         self.noise_std_type = "log"
         self.min_noise_std = float(min_noise_std)
         self.max_noise_std = float(max_noise_std)
+        # 动作标准差三种模式：fixed 不学习 / constant 共享一个可学标量 / variable 每个动作独立可学。
+        # fixed_noise_std=True 是旧写法，等价于 std_mode='fixed'。
+        mode = "fixed" if fixed_noise_std else str(std_mode).strip().lower()
+        if mode not in ("fixed", "constant", "variable"):
+            raise ValueError(f"std_mode must be fixed/constant/variable, got {std_mode!r}")
+        self.std_mode = mode
         self.log_std = nn.Parameter(
-            torch.log(init_noise_std * torch.ones(num_actions)),
-            requires_grad=not fixed_noise_std,
+            torch.log(init_noise_std * torch.ones(1 if mode == "constant" else num_actions)),
+            requires_grad=mode != "fixed",
         )
 
         # Action distribution (populated in update_distribution)

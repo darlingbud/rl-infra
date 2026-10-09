@@ -23,6 +23,7 @@ def load_rsl(path):
 
 
 def runner_config(c):
+    from sim2real.policy.action_std import resolve_noise_std_mode
     algorithm = OmegaConf.to_container(c.algorithm, resolve=True)
     algorithm.pop('name')
     algorithm['class_name'] = 'PPO'
@@ -37,6 +38,7 @@ def runner_config(c):
             'policy': {'class_name': 'ActorCritic', 'actor_hidden_dims': list(n.actor_hidden_dims),
                        'critic_hidden_dims': list(n.critic_hidden_dims), 'activation': n.activation,
                        'init_noise_std': n.init_noise_std, 'min_noise_std': n.min_noise_std, 'max_noise_std': n.max_noise_std,
+                       'std_mode': resolve_noise_std_mode(n.noise_std_mode),
                        'noise_std_type': 'log', 'actor_obs_normalization': c.observation.normalization == 'running',
                        'critic_obs_normalization': c.observation.normalization == 'running'}}
 
@@ -162,8 +164,9 @@ def restore(runner, config, path, contract_hash):
             actor = {k:v for k,v in checkpoint['model_state_dict'].items()
                      if k.startswith(('actor.', 'actor_obs_normalizer.')) or k in ('std','log_std')}
             expected = {k for k in current if k.startswith(('actor.', 'actor_obs_normalizer.')) or k in ('std','log_std')}
-            if set(actor) != expected:
-                raise ValueError('Actor parameters do not match checkpoint')
+            if set(actor) != expected or any(actor[k].shape != current[k].shape for k in expected):
+                raise ValueError('Actor parameters do not match checkpoint'
+                                 '（注意 noise_std_mode：fixed/constant/variable 的 log_std 形状不同）')
             current.update(actor)
             runner.alg.policy.load_state_dict(current, strict=True)
             print('Finetune: Actor/normalizer restored; Critic/critic normalizer reinitialized')

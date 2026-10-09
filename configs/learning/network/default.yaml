@@ -11,11 +11,16 @@ critic_hidden_dims: [512, 512, 256]
 activation: elu
 
 # 训练时高斯动作分布的初始标准差，作用于 tanh/残差缩放前的原始动作。
-# 标准差使用可学习的 log_std 参数，与观测噪声、PD 增益无关。
+# 与观测噪声、PD 增益无关。
 init_noise_std: 0.5
-# 可学习动作标准差的上下限，并非动作值的限幅。
+# 动作标准差的上下限（不是动作值的限幅）；仅在标准差可学习时起作用。
 min_noise_std: 0.0001
 max_noise_std: 2.0
+# 动作标准差的模式（也可写成数字 0 / 1 / 2）：
+#   fixed    固定为 init_noise_std，不参与学习（探索幅度恒定）
+#   constant 可学习，但所有动作共享同一个标量（12 个动作同进同退）
+#   variable 可学习，每个动作独立一个参数（默认，与历史行为一致）
+noise_std_mode: variable
 
 # 观测归一化由 observation.normalization 控制，不在网络配置中重复声明。
 # 确定性导出/播放使用 Actor 均值，不额外采样这里的训练动作噪声。

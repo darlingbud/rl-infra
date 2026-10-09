@@ -75,6 +75,7 @@ def validate(c: DictConfig) -> None:
                  'network.max_noise_std','evaluation.duration_s','deployment.control_dt'):
         positive(path)
     from sim2real.policy.action_scale import resolve_scale
+    from sim2real.policy.action_std import resolve_noise_std_mode
     from sim2real.policy.gains import resolve_gain
     for name in ('stiffness','damping','effort_limit','armature'):
         if name in ('effort_limit','armature') and c.robot[name] is None:
@@ -117,6 +118,12 @@ def validate(c: DictConfig) -> None:
               and curve.x2>curve.x1,'robot.torque_speed','invalid torque-speed envelope')
     check(c.network.min_noise_std <= c.network.init_noise_std <= c.network.max_noise_std,
           'network.init_noise_std','outside configured bounds')
+    mode_ok = True
+    try:
+        resolve_noise_std_mode(c.network.noise_std_mode)
+    except ValueError:
+        mode_ok = False
+    check(mode_ok, 'network.noise_std_mode','expected fixed / constant / variable (or 0 / 1 / 2)')
     for name in ('actor_hidden_dims','critic_hidden_dims'):
         values=c.network[name]
         check(bool(values) and all(type(v) is int and v>0 for v in values),'network.'+name,'positive integer widths required')
