@@ -3,7 +3,7 @@
 MuJoCo loads the same MJCF the training/playback stack uses (assets/robots/go2/mujoco/model),
 viser draws its visual meshes in the browser, and the editor page pushes (motion, time) here
 while it plays, so the window shows the real robot instead of a curve sketch. The approach
-mirrors sim-lab/v5/robot-keyframe-studio (MuJoCo kinematics + viser web rendering).
+follows the same idea as a standalone keyframe studio (MuJoCo kinematics + viser rendering).
 
     /home/donquiheto/miniconda3/envs/m2kdr/bin/python tools/motion_editor/serve_model.py --port 8181
 

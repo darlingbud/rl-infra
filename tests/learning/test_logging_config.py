@@ -3,8 +3,8 @@ from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import patch
 from omegaconf import OmegaConf
-from sim2real.config.schema import Experiment
-from sim2real.learning.rsl import runner_config, make_runner
+from rl_infra.config.schema import Experiment
+from rl_infra.learning.rsl import runner_config, make_runner
 
 
 ROOT = Path(__file__).resolve().parents[2]

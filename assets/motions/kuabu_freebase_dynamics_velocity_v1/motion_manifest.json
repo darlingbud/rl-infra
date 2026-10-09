@@ -96,7 +96,7 @@
   "provenance": {
     "inputs": [
       {
-        "path": "/home/donquiheto/work/sim2real/refactor/assets/motions/kuabu_freebase_dynamics_experimental/motion.npz",
+        "path": "external/assets/motions/kuabu_freebase_dynamics_experimental/motion.npz",
         "sha256": "dad6c9f9435999d6c092aaae06e1e5ca17397cb020cdb642307e5fc776408e49"
       }
     ],

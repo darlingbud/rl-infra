@@ -31,7 +31,7 @@ DR 关闭使用 `randomization.enabled=false`，不再选择历史 disabled 配�
 仅配置/资源检查，不启动仿真或训练：
 
 ```bash
-PYTHONPATH=src python -m sim2real.cli.train --preflight \
+PYTHONPATH=. python -m rl_infra.cli.train --preflight \
   motion.bundle=assets/motions/kaihe0915
 ```
 

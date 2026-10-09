@@ -8,7 +8,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 import pytest
 
-from sim2real.cli import collect_sdk
+from rl_infra.cli import collect_sdk
 
 
 def nested_send_and_publish():

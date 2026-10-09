@@ -2,8 +2,8 @@ import unittest
 import math
 import torch
 
-from sim2real.learning.metrics import RolloutMetrics, compact_metrics, ScalarFilter, TrackingRewardPercent
-from sim2real.tasks.mimic import evaluate_termination
+from rl_infra.learning.metrics import RolloutMetrics, compact_metrics, ScalarFilter, TrackingRewardPercent
+from rl_infra.tasks.mimic import evaluate_termination
 from types import SimpleNamespace
 
 

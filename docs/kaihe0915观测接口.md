@@ -74,7 +74,7 @@ foot link 原点。使用训练 URDF 的名义几何进行 FK；速度为基座�
 复现预处理（输出目录必须不存在）：
 
 ```bash
-PYTHONPATH=src /home/donquiheto/miniconda3/envs/m2kdr/bin/python -m sim2real.cli.prepare_motion \
+PYTHONPATH=. /home/donquiheto/miniconda3/envs/m2kdr/bin/python -m rl_infra.cli.prepare_motion \
   /home/donquiheto/Downloads/开合0915.npz --output /tmp/kaihe0915-prepared \
   --asset assets/robots/go2/isaaclab/asset_manifest.json \
   --adapter gmr --quaternion-order wxyz --fps 50 --time-grid retime \

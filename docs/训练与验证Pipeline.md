@@ -23,7 +23,7 @@ backups/deprecated/configs/pipeline/stepping_delivery.yaml
 先检查完整命令展开，不创建目录、不启动训练：
 
 ```bash
-python -m sim2real.cli.pipeline stepping_delivery \
+python -m rl_infra.cli.pipeline stepping_delivery \
   --run-name stepping-delivery-01 \
   --dry-run
 ```
@@ -31,7 +31,7 @@ python -m sim2real.cli.pipeline stepping_delivery \
 启动流水线：
 
 ```bash
-python -m sim2real.cli.pipeline stepping_delivery \
+python -m rl_infra.cli.pipeline stepping_delivery \
   --run-name stepping-delivery-01
 ```
 
@@ -50,7 +50,7 @@ runs/pipelines/stepping_delivery/stepping-delivery-01/
 进程中断后继续：
 
 ```bash
-python -m sim2real.cli.pipeline stepping_delivery \
+python -m rl_infra.cli.pipeline stepping_delivery \
   --run-name stepping-delivery-01 \
   --resume
 ```
@@ -58,7 +58,7 @@ python -m sim2real.cli.pipeline stepping_delivery \
 SDK 和实机不会被自动执行。人工完成验证后，必须登记一个真实存在的结果文件：
 
 ```bash
-python -m sim2real.cli.pipeline stepping_delivery \
+python -m rl_infra.cli.pipeline stepping_delivery \
   --run-name stepping-delivery-01 \
   --mark-complete sdk \
   --evidence outputs/sdktest/result.json

@@ -1,6 +1,6 @@
 """Local simulation diagnostic only; instrument a source copy, not production files.
 
-Run with deploy Python, PYTHONPATH=src. Writes JSON probes after shutdown.
+Run with deploy Python, PYTHONPATH=.. Writes JSON probes after shutdown.
 """
 import argparse
 import inspect
@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from sim2real.cli import collect_sdk
+from rl_infra.cli import collect_sdk
 
 
 class Probe:
@@ -64,7 +64,7 @@ def child(args):
     # Diagnostic-only worker variants: preserve producer snapshots and enqueue.
     # Drain intentionally throws records away; null still formats CSV but does
     # not write a disk file. Neither is a valid collection.
-    from sim2real.collection import recorder as recording
+    from rl_infra.collection import recorder as recording
     recorder_class = recording.AsyncRecorder if args.legacy_async or args.worker != 'full' else recording.Recorder
     collect_sdk.Recorder = recorder_class
     worker_stats = {}
@@ -147,7 +147,10 @@ def child(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime', type=Path)
-    parser.add_argument('--simulator', type=Path, default=Path.home()/'work/unitree_mujoco/simulate/build/unitree_mujoco')
+    parser.add_argument('--simulator', type=Path,
+                        default=(Path(os.environ['SIM2REAL_UNITREE_MUJOCO'])
+                                 if os.environ.get('SIM2REAL_UNITREE_MUJOCO') else None),
+                        help='unitree_mujoco 可执行文件（也可用 SIM2REAL_UNITREE_MUJOCO；仿真器不在本仓库内）')
     parser.add_argument('--discard', action='store_true')
     parser.add_argument('--model', type=Path)
     parser.add_argument('--output', type=Path)
@@ -171,7 +174,7 @@ def main():
                  ('full_5ms_2', False, 'full', .005)]
     for case, discard, worker, interval in cases:
         directory = args.output/case
-        prepare = [str(Path.home()/'miniconda3/envs/m2kdr/bin/python'), '-m', 'sim2real.cli.collect_sdk',
+        prepare = [str(Path.home()/'miniconda3/envs/m2kdr/bin/python'), '-m', 'rl_infra.cli.collect_sdk',
                    'prepare', str(args.model.resolve()), '--project-root', str(root), '--output', str(directory),
                    '--duration', '30' if args.isolation else '60', '--simulator', str(args.simulator)]
         run = [sys.executable, str(Path(__file__).resolve()), '--runtime', str(directory/'runtime.json'),

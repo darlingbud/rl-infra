@@ -2,8 +2,8 @@ from types import SimpleNamespace as NS
 import unittest
 import torch
 from omegaconf import OmegaConf
-from sim2real.config.schema import Motion, Experiment
-from sim2real.motions.sampling import AdaptiveFrameSampler, TrackingSimilarity, episode_similarity
+from rl_infra.config.schema import Motion, Experiment
+from rl_infra.motions.sampling import AdaptiveFrameSampler, TrackingSimilarity, episode_similarity
 
 
 class RSITests(unittest.TestCase):
@@ -164,7 +164,7 @@ class RSITests(unittest.TestCase):
 
     def test_hydra_bin_length_override(self):
         from pathlib import Path
-        from sim2real.config.runtime import compose_experiment
+        from rl_infra.config.runtime import compose_experiment
         root = Path(__file__).resolve().parents[2]
         config = compose_experiment(root,['rsi.bin_length=25','rsi.initial_failure=0.7']).config
         self.assertEqual(config.rsi.bin_length,25)

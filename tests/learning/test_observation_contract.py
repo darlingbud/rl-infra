@@ -3,8 +3,8 @@ import math
 import unittest
 from omegaconf import OmegaConf
 import torch
-from sim2real.config.schema import Observation
-from sim2real.policy.observations import (widths,layout,validate_observation,SparseHistory,
+from rl_infra.config.schema import Observation
+from rl_infra.policy.observations import (widths,layout,validate_observation,SparseHistory,
                                         reference_times,sample_uniform_reference,ObservationAssembler,
                                         reference_state,REFERENCE,sample_motion_state)
 

@@ -1,9 +1,9 @@
 from pathlib import Path
 import unittest
 import torch
-from sim2real.tasks.actuator import torque_limit
-from sim2real.learning.foot_amplitude import FootAmplitude
-from sim2real.config.runtime import compose_experiment
+from rl_infra.tasks.actuator import torque_limit
+from rl_infra.learning.foot_amplitude import FootAmplitude
+from rl_infra.config.runtime import compose_experiment
 
 ROOT = Path(__file__).resolve().parents[2]
 

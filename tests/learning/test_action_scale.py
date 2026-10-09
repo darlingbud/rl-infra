@@ -3,10 +3,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-from sim2real.policy.action_scale import resolve_scale
-from sim2real.policy.actions import action_target as numpy_target
-from sim2real.policy.tensor import action_target as torch_target
-from sim2real.config.runtime import compose_experiment
+from rl_infra.policy.action_scale import resolve_scale
+from rl_infra.policy.actions import action_target as numpy_target
+from rl_infra.policy.tensor import action_target as torch_target
+from rl_infra.config.runtime import compose_experiment
 
 
 def test_named_scale_joint_order_and_backend_parity():

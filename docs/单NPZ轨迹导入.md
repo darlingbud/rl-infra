@@ -3,7 +3,7 @@
 统一入口将一个上游 NPZ 转换为正式 training bundle：
 
 ```bash
-python -m sim2real.cli.prepare_motion INPUT.npz \
+python -m rl_infra.cli.prepare_motion INPUT.npz \
   --adapter canonical \
   --asset assets/robots/go2/isaaclab/asset_manifest.json \
   --output assets/motions/MOTION_NAME \
@@ -58,7 +58,7 @@ python -m sim2real.cli.prepare_motion INPUT.npz \
 需要循环训练时，用生成过渡把首尾接上，而不是改容差或改记录帧：
 
 ```bash
-python -m sim2real.motions.append_transition \
+python -m rl_infra.motions.append_transition \
   --source assets/motions/<一次性轨迹> \
   --stepping assets/motions/<踏步参考> \
   --asset assets/robots/go2/isaaclab/asset_manifest.json \

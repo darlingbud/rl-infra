@@ -3,8 +3,8 @@ from types import SimpleNamespace as NS
 import numpy as np
 import pytest
 
-from sim2real.collection.sdk import feedback_row, target
-from sim2real.cli.collect_real import parse_args
+from rl_infra.collection.sdk import feedback_row, target
+from rl_infra.cli.collect_real import parse_args
 
 
 def message():

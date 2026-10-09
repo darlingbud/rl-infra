@@ -31,16 +31,12 @@ Additional trials with 5 ms internal steps preserved output sampling and
 closely followed the source, but failed dynamic feasibility; they were not
 selected simply for visual similarity. Euler at 5 ms also failed to converge.
 
-Reproduce in a NEW destination:
+本目录只保留**产物**：`motion.npz`、`motion_manifest.json`、`wbto_dynamics.npz`、
+`wbto_report.json`、`validation.json`。
 
-```sh
-/home/donquiheto/miniconda3/envs/m2kdr/bin/python optimize_kuabu_wbto.py \
-  --output /tmp/kuabu_wbto_new_trial \
-  --iterations 1500 \
-  --state-weight 10 \
-  --substeps 1
-/home/donquiheto/miniconda3/envs/m2kdr/bin/python check_kuabu_wbto.py \
-  /tmp/kuabu_wbto_new_trial
-```
+生成它的优化器（全漂浮基接触 WBTO，BoxFDDP/RK2）与它读入的机器人资产（MJCF/URDF）
+属于另一个项目，**不在本仓库内、也不被本仓库引用**。原先放在本目录的
+`optimize_kuabu_wbto.py` 与 `check_kuabu_wbto.py` 因为硬编码了那两个外部项目的绝对路径，
+已从仓库中删除；如需重跑该优化，请到那个项目里执行。
 
 No training config, source trajectory or shared WBTO implementation is modified.

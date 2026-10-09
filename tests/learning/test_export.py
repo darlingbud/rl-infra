@@ -7,9 +7,9 @@ import unittest
 from omegaconf import OmegaConf
 import torch
 
-from sim2real.config.runtime import compose_experiment
-from sim2real.policy.export import build_policy, export_checkpoint
-from sim2real.policy.tensor import interface
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.policy.export import build_policy, export_checkpoint
+from rl_infra.policy.tensor import interface
 
 ROOT = Path(__file__).resolve().parents[2]
 

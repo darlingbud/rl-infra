@@ -3,9 +3,9 @@ import numpy as np
 import pytest
 import torch
 from omegaconf import OmegaConf
-from sim2real.config.schema import Observation
-from sim2real.policy.observations import ObservationAssembler,widths,reference_state
-from sim2real.backends.mujoco.observations import ActorObservation
+from rl_infra.config.schema import Observation
+from rl_infra.policy.observations import ObservationAssembler,widths,reference_state
+from rl_infra.backends.mujoco.observations import ActorObservation
 
 
 @pytest.mark.parametrize('sparse',[False,True])

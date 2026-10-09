@@ -94,7 +94,7 @@
   "provenance": {
     "inputs": [
       {
-        "path": "/home/donquiheto/work/sim2real/refactor/assets/motions/kaihetiao_ik/go2_motion.npz",
+        "path": "external/assets/motions/kaihetiao_ik/go2_motion.npz",
         "sha256": "216bee384d16d22315ea3c6345a7408bec3453b0d70ac8f44a5afae25362f316"
       }
     ],

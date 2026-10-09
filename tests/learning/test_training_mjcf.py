@@ -2,8 +2,8 @@
 import unittest
 from pathlib import Path
 import numpy as np
-from sim2real.backends.mujoco.model import load_model
-from sim2real.backends.mujoco.training_model import convert, verify_inertials
+from rl_infra.backends.mujoco.model import load_model
+from rl_infra.backends.mujoco.training_model import convert, verify_inertials
 
 
 ROOT=Path(__file__).resolve().parents[2]

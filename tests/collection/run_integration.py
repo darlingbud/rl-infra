@@ -78,8 +78,8 @@ def main():
         return
     python = sys.executable if backend == 'isaac' else str(Path.home()/'miniconda3/envs/m2kdr/bin/python')
     model = args.model.resolve() if backend == 'isaac' else Path(str(args.model.resolve())+'_onnx')
-    env = dict(os.environ, PYTHONPATH=str(root/'src'))
-    verify = [python, '-m', 'sim2real.collection.verify', str(data), '--model', str(model), '--project-root', str(root)]
+    env = dict(os.environ, PYTHONPATH=str(root))
+    verify = [python, '-m', 'rl_infra.collection.verify', str(data), '--model', str(model), '--project-root', str(root)]
     with (output/'verification.json').open('w') as stream:
         subprocess.run(verify, cwd=root, env=env, stdout=stream, stderr=subprocess.STDOUT, check=True)
 

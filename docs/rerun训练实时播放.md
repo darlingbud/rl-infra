@@ -21,7 +21,7 @@
 
 ```bash
 cd /home/donquiheto/work/rl-infra
-PYTHONPATH=src /home/donquiheto/miniconda3/envs/env_isaaclab/bin/python -m sim2real.cli.train \
+PYTHONPATH=. /home/donquiheto/miniconda3/envs/env_isaaclab/bin/python -m rl_infra.cli.train \
   --rerun-url 127.0.0.1:9876 --rerun-envs 1 --rerun-every 5 \
   motion.bundle=assets/motions/yuandi_diandi_chazhen observation=history10_future10
 ```

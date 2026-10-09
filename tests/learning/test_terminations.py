@@ -2,8 +2,8 @@
 from pathlib import Path
 import unittest
 import torch
-from sim2real.config.runtime import compose_experiment
-from sim2real.tasks.mimic import evaluate_termination
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.tasks.mimic import evaluate_termination
 
 
 class TerminationTests(unittest.TestCase):

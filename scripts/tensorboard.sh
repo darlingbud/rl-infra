@@ -52,12 +52,12 @@ fi
 test -x "$2" || { echo "Python executable missing: $2" >&2; exit 1; }
 nohup "$2" -m tensorboard.main \
     --logdir "$1" --host 127.0.0.1 --port 6006 \
-    > /tmp/sim2real-tensorboard-6006.log 2>&1 < /dev/null &
+    > /tmp/rl-infra-tensorboard-6006.log 2>&1 < /dev/null &
 for attempt in {1..20}; do
     if healthy; then echo "TensorBoard started in background."; exit 0; fi
     sleep 0.5
 done
-echo "TensorBoard did not start; inspect /tmp/sim2real-tensorboard-6006.log on the server." >&2
+echo "TensorBoard did not start; inspect /tmp/rl-infra-tensorboard-6006.log on the server." >&2
 exit 1
 REMOTE
 )

@@ -14,7 +14,7 @@ if [[ $# -lt 1 || "$1" == --help || "$1" == -h ]]; then
   exit 0
 fi
 conda_root="${SIM2REAL_CONDA_ROOT:-$HOME/miniconda3}"
-export PYTHONPATH="${refactor_root}/src${PYTHONPATH:+:${PYTHONPATH}}"
+export PYTHONPATH="${refactor_root}${PYTHONPATH:+:${PYTHONPATH}}"
 mkdir -p "${refactor_root}/outputs/real"
 exec "${SIM2REAL_SDK_PYTHON:-$conda_root/envs/deploy/bin/python}" -B \
-  -m sim2real.cli.record_real "$@"
+  -m rl_infra.cli.record_real "$@"

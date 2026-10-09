@@ -12,7 +12,7 @@ import rerun_model
 
 class LocalModelsTests(unittest.TestCase):
     def test_recording_from_training_not_shell_wrapper(self):
-        cmd = '/env/bin/python -m sim2real.cli.train --rerun-url localhost:19876 --rerun-recording-id example'
+        cmd = '/env/bin/python -m rl_infra.cli.train --rerun-url localhost:19876 --rerun-recording-id example'
         self.assertEqual(rerun_live.active_recording('bash -c '+cmd+'\n'+cmd),'example')
         for data in ('',cmd+'\n'+cmd):
             with self.assertRaises(ValueError):

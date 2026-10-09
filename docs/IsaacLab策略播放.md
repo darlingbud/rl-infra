@@ -3,7 +3,7 @@
 `scripts/play.sh` 在 Isaac Lab 中运行导出的策略，物理仿真闭环控制机器人。
 它与 `play_motion.sh` 的 MuJoCo 纯运动学参考播放不同。
 
-在具备 Isaac Lab、可用 NVIDIA GPU 和显示环境的机器上，从 `refactor` 运行：
+在具备 Isaac Lab、可用 NVIDIA GPU 和显示环境的机器上，在仓库根运行：
 
 ```sh
 SIM2REAL_PYTHON=/home/donquiheto/miniconda3/envs/env_isaaclab/bin/python \
@@ -13,7 +13,7 @@ SIM2REAL_PYTHON=/home/donquiheto/miniconda3/envs/env_isaaclab/bin/python \
 模型参数可以是导出目录或其中的 `policy.pt`，不是原训练检查点。
 目录中必须保留导出 manifest、配置快照、接口及 manifest 列出的文件；加载前校验哈希。
 使用保存的训练配置，不用当前实验 YAML 静默替换策略设置。
-模型及轨迹相对路径相对于本机 refactor 根目录解析，服务器快照中的绝对路径不会自动猜测替换。
+模型及轨迹相对路径相对于仓库根解析，服务器快照中的绝对路径不会自动猜测替换。
 
 默认 1 环境、首帧启动、无DR、初始化扰动和课程、无探索噪声。失败条件保留；取消训练的10秒超时，允许长时间持续验证。仅失败或非循环轨迹末帧自动重置；循环接缝不重置。
 GUI 按控制步长尽量实时播放，直到关闭窗口；不加额外 1 秒停顿。可通过 Isaac Sim 时间线暂停/继续。

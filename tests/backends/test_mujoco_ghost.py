@@ -6,7 +6,7 @@ import numpy as np
 
 try:
     import mujoco
-    from sim2real.backends.mujoco.model import apply_reference_ghost, load_model
+    from rl_infra.backends.mujoco.model import apply_reference_ghost, load_model
 except ModuleNotFoundError:
     mujoco = None
 

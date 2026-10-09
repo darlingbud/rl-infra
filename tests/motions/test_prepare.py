@@ -6,9 +6,9 @@ import unittest
 import numpy as np
 
 from test_asset_import import make_inputs
-from sim2real.motions.import_human2go2 import convert
-from sim2real.motions.prepare import angular_velocity, derivative, prepare
-from sim2real.motions.validation import inspect_motion, MotionValidationError
+from rl_infra.motions.import_human2go2 import convert
+from rl_infra.motions.prepare import angular_velocity, derivative, prepare
+from rl_infra.motions.validation import inspect_motion, MotionValidationError
 
 
 class PrepareTests(unittest.TestCase):

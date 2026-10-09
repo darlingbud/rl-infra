@@ -3,13 +3,13 @@ from pathlib import Path
 import unittest
 from omegaconf import OmegaConf
 import torch
-from sim2real.curricula.unified import GateAccumulator, UnifiedCurriculum
+from rl_infra.curricula.unified import GateAccumulator, UnifiedCurriculum
 
 
 class UnifiedCourseTests(unittest.TestCase):
     def setUp(self):
         root = Path(__file__).resolve().parents[2]
-        from sim2real.config.runtime import compose_experiment
+        from rl_infra.config.runtime import compose_experiment
         self.config = OmegaConf.to_container(compose_experiment(root).config.randomization.capability,resolve=True)
         # Course mechanics are exercised directly; the shipped default now
         # disables the course so DR starts at full strength.

@@ -65,7 +65,7 @@ Isaac播放/采集强制关闭辅助，SDK/真机不实现该训练辅助。开�
 诊断关闭时不计算这些日志归约。辅助数学计算不依赖日志开关。
 
 测试：`tests/learning/test_assistive_wrench.py`；本机短测脚本
-`PYTHONPATH=src python tests/learning/audit_assistive_wrench.py`，16环境、32控制步，不训练PPO。
+`PYTHONPATH=. python tests/learning/audit_assistive_wrench.py`，16环境、32控制步，不训练PPO。
 结果保存到`outputs/acceptance/assistive_wrench/result.json`。
 2026-09-20实测通过，质量16.087 kg；验证有限输出、非零辅助和足端DR合并写入。
 该短测不证明策略收敛或实机可部署；未更改服务器任务。

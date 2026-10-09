@@ -5,9 +5,9 @@ import pytest
 import torch
 from omegaconf import OmegaConf
 
-from sim2real.config.schema import AssistiveWrench as Config, RSI
-from sim2real.config.wrench import validate_wrench
-from sim2real.curricula.wrench import (assistance_scale, nominal_wrench, reference_acceleration,
+from rl_infra.config.schema import AssistiveWrench as Config, RSI
+from rl_infra.config.wrench import validate_wrench
+from rl_infra.curricula.wrench import (assistance_scale, nominal_wrench, reference_acceleration,
                                       rotation_error_world, rotation_matrix, torque_at_com)
 
 
@@ -93,7 +93,7 @@ def make_env():
 
 
 def test_episode_fixed_beta_and_combined_force_write():
-    from sim2real.backends.isaaclab.assistive_wrench import AssistiveWrench
+    from rl_infra.backends.isaaclab.assistive_wrench import AssistiveWrench
     env = make_env()
     controller = AssistiveWrench(env)
     controller.reset(torch.tensor([0,1]))
@@ -111,7 +111,7 @@ def test_episode_fixed_beta_and_combined_force_write():
 
 
 def test_assistance_without_dr_pulses():
-    from sim2real.backends.isaaclab.assistive_wrench import AssistiveWrench
+    from rl_infra.backends.isaaclab.assistive_wrench import AssistiveWrench
     env = make_env()
     env.dr.pulses = None
     controller = AssistiveWrench(env)
@@ -123,9 +123,9 @@ def test_assistance_without_dr_pulses():
 
 def test_wrench_terms_are_critic_only():
     from pathlib import Path
-    from sim2real.config.runtime import compose_experiment
-    from sim2real.policy.observation_spec import widths,layout
-    from sim2real.policy.observations import ObservationAssembler
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.policy.observation_spec import widths,layout
+    from rl_infra.policy.observations import ObservationAssembler
     c = compose_experiment(Path(__file__).resolve().parents[2],[]).config.observation
     c = OmegaConf.create(OmegaConf.to_container(c))
     sizes = widths(12,4,5,5,0,4)
@@ -154,7 +154,7 @@ def test_validation(field,value):
 
 def test_requires_adaptive_rsi_and_hydra_default_off():
     from pathlib import Path
-    from sim2real.config.runtime import compose_experiment
+    from rl_infra.config.runtime import compose_experiment
     with pytest.raises(ValueError):
         validate_wrench(Config(enabled=True),RSI(start_mode='first'))
     root = Path(__file__).resolve().parents[2]

@@ -15,7 +15,7 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     args.output.mkdir(parents=True, exist_ok=False)
-    env = dict(os.environ, PYTHONPATH=str(root/'src'))
+    env = dict(os.environ, PYTHONPATH=str(root))
     outcomes = {}
     def run(name, command, timeout=600):
         print('START '+name, flush=True)
@@ -31,7 +31,7 @@ def main():
     run('real_mock', [deploy, '-m', 'unittest', 'discover', '-s', 'tests/collection', '-p', 'test_real_offline.py', '-q'])
     for case in ('full_1', 'full_2'):
         run('replay_'+case, [str(Path.home()/'miniconda3/envs/m2kdr/bin/python'), '-m',
-            'sim2real.collection.verify', str(args.profiles/case/'data'), '--model', str(args.model)+'_onnx', '--project-root', str(root)])
+            'rl_infra.collection.verify', str(args.profiles/case/'data'), '--model', str(args.model)+'_onnx', '--project-root', str(root)])
     for case in ('sdk_interrupt', 'isaac_final', 'isaac_interrupt', 'real_offline'):
         run(case, [sys.executable, 'tests/collection/run_integration.py', case,
                    '--model', str(args.model), '--output', str(args.output/case)])

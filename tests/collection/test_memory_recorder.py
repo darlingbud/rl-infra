@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from sim2real.collection.memory_recorder import MemoryRecorder, convert_raw
+from rl_infra.collection.memory_recorder import MemoryRecorder, convert_raw
 
 
 def test_no_csv_or_worker_during_capture_and_raw_roundtrip(tmp_path):
@@ -53,7 +53,7 @@ def test_byte_cap_and_partial_row_not_committed(tmp_path):
 
 
 def test_conversion_failure_keeps_raw_and_can_retry(tmp_path, monkeypatch):
-    import sim2real.collection.memory_recorder as module
+    import rl_infra.collection.memory_recorder as module
     r = MemoryRecorder(tmp_path/'record', {})
     r.write('control', {'q':np.arange(12.)})
     with monkeypatch.context() as m:

@@ -4,9 +4,9 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 from collections import deque
 import torch
-from sim2real.config.runtime import compose_experiment
-from sim2real.curricula.unified import GateAccumulator
-from sim2real.learning.unified_curriculum import UnifiedController
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.curricula.unified import GateAccumulator
+from rl_infra.learning.unified_curriculum import UnifiedController
 
 
 ROOT = Path(__file__).resolve().parents[2]

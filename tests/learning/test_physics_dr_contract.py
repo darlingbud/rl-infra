@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 import torch
 from omegaconf import OmegaConf
-from sim2real.backends.isaaclab.domain_randomization import DomainRandomization, NOISE_ORDER
+from rl_infra.backends.isaaclab.domain_randomization import DomainRandomization, NOISE_ORDER
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -81,7 +81,7 @@ def test_initial_zero_level_skips_transfer_sampling_and_force_initialization():
     dr.set_strength(0.)
     ids = torch.arange(env.num_envs)
     with patch.object(torch.Tensor, 'to', side_effect=AssertionError('unexpected transfer')), \
-         patch('sim2real.backends.isaaclab.domain_randomization.sample', side_effect=AssertionError('unexpected sampling')), \
+         patch('rl_infra.backends.isaaclab.domain_randomization.sample', side_effect=AssertionError('unexpected sampling')), \
          patch.object(dr.pulses, 'reset', side_effect=AssertionError('unexpected pulse reset')):
         for _ in range(3):
             dr.reset(ids)

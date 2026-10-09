@@ -1,6 +1,6 @@
 """Collection uses interpolated endpoint references, including contact holds."""
 import numpy as np
-from sim2real.collection.sdk import reference_row
+from rl_infra.collection.sdk import reference_row
 
 
 def test_endpoint_between_frames_and_wrap():

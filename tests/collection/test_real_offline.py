@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from sim2real.cli.collect_real import controller_class
+from rl_infra.cli.collect_real import controller_class
 
 
 @unittest.skipIf(importlib.util.find_spec('unitree_sdk2py') is None, 'Run these offline tests with deploy Python')
@@ -31,7 +31,7 @@ class RealCollectionTests(unittest.TestCase):
         c.fault = None
         # rollout_stages resets the actor joint-velocity filter that production
         # sets in OnnxReal.__init__; the __new__-based fixture must supply it too.
-        from sim2real.cli.onnx_real import CausalVelocityEMA
+        from rl_infra.cli.onnx_real import CausalVelocityEMA
         c.velocity_filter = CausalVelocityEMA(0.5)
         return c
 
@@ -51,7 +51,7 @@ class RealCollectionTests(unittest.TestCase):
         self.assertTrue(all(m.kp == 0 and m.kd == 5 and m.tau == 0 and m.dq == 0 for m in motors))
 
     def test_shared_scheduler_and_unblocked_target_update(self):
-        from sim2real.collection.periodic import PeriodicThread
+        from rl_infra.collection.periodic import PeriodicThread
         c = self.controller()
         self.assertIs(c._make_publish_thread, PeriodicThread)
         c.publish_enabled = True
@@ -159,8 +159,8 @@ class RealCollectionTests(unittest.TestCase):
             c.publisher.Write(NS())
 
     def test_control_loop_records_and_preserves_interrupt(self):
-        from sim2real.collection.recorder import Recorder
-        from sim2real.collection.sdk import feedback_row
+        from rl_infra.collection.recorder import Recorder
+        from rl_infra.collection.sdk import feedback_row
         c = self.controller()
         c.to_sdk = list(range(12))
         c.args = NS(stand_only=False, duration=.04, state_timeout=1., orientation_abort=.55, max_consecutive_misses=5)

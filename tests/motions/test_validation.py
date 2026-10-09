@@ -12,8 +12,8 @@ import unittest
 
 import numpy as np
 
-from sim2real.cli.motion import main
-from sim2real.motions.validation import MotionValidationError, inspect_motion, validate_arrays
+from rl_infra.cli.motion import main
+from rl_infra.motions.validation import MotionValidationError, inspect_motion, validate_arrays
 
 
 def fixture(training=False):
@@ -238,7 +238,7 @@ class MotionTests(unittest.TestCase):
 
     def test_package_import_has_no_numpy_or_backend_side_effects(self):
         subprocess.run([sys.executable, "-B", "-c",
-                        "import sys, sim2real; assert not set(sys.modules).intersection("
+                        "import sys, rl_infra; assert not set(sys.modules).intersection("
                         "{'numpy','torch','isaaclab','isaacsim','mujoco','unitree_sdk2py'})"], check=True)
 
 

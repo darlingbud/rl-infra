@@ -38,7 +38,7 @@ bash scripts/onnxplay.sh EXPORT_DIRECTORY --show-reference --duration 30
   关节角（策略顺序）、四元数、陀螺、基座位置与运行端实际使用的参考航向对齐角。基座位置来自
   `rt/sportmodestate`——本地仿真器发布该话题，实机退出运动服务后没有，缺失时策略机器人按参考位置
   摆放（窗口会打印提示），此时只能看姿态与关节差异。
-- 查看端 `sim2real.cli.shadow_view` 复用 prepare 写出的 `runtime_reference.npz`，并用**同一个**对齐角
+- 查看端 `rl_infra.cli.shadow_view` 复用 prepare 写出的 `runtime_reference.npz`，并用**同一个**对齐角
   旋转参考，因此幽灵与策略机器人在同一世界坐标系、同一时刻上对齐；参考相位直接取记录里的 `frame`。
 - 参考自带的世界原点与仿真不同（观测只用体坐标速度与相对高度，绝对 XY 不在策略契约内），所以镜像会按
   首帧做一次**常值 XY 平移**（输出里的 `xy_anchor_m`），保留参考自己的 XY 运动；Z 不平移，高度差照旧可见。
@@ -47,7 +47,7 @@ bash scripts/onnxplay.sh EXPORT_DIRECTORY --show-reference --duration 30
 - 无窗口量化：
 
 ```bash
-python -m sim2real.cli.shadow_view outputs/sdk/onnxplay_XXXXXXXX --headless-check 10
+python -m rl_infra.cli.shadow_view outputs/sdk/onnxplay_XXXXXXXX --headless-check 10
 ```
 
   输出 `joint_rms_rad`（与 `sdk_metrics.csv` 同名同口径）、`foot_proxy_rms_m`、`worst_foot_m`、

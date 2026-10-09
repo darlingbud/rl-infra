@@ -14,8 +14,8 @@ def main():
     args = parser.parse_args()
     output = Path(args.output)
     output.mkdir(parents=True,exist_ok=False)
-    from sim2real.config.runtime import compose_experiment
-    from sim2real.learning.preflight import preflight
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.preflight import preflight
     experiment = compose_experiment(args.project_root,[
         'experiment=keyframe_kuabu','motion.bundle=assets/motions/side_step_keyframe',
         'randomization=go2_sim2real','randomization.initial_state_level=1',
@@ -26,7 +26,7 @@ def main():
     env = None
     try:
         import torch
-        from sim2real.backends.isaaclab.joint_env import environment_config,JointReferenceEnv
+        from rl_infra.backends.isaaclab.joint_env import environment_config,JointReferenceEnv
         cfg = environment_config(experiment.config,asset,Path(experiment.paths()['robot.asset_manifest']),motion,output/'cache')
         env = JointReferenceEnv(cfg,experiment.config,motion,asset)
         obs,_ = env.reset()

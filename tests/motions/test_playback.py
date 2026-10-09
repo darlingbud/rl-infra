@@ -5,7 +5,7 @@ import unittest
 
 import numpy as np
 
-from sim2real.motions.playback import PlaybackClock, ReferenceSampler, slerp
+from rl_infra.motions.playback import PlaybackClock, ReferenceSampler, slerp
 
 
 class ClockTests(unittest.TestCase):
@@ -151,7 +151,7 @@ class MujocoPlaybackTests(unittest.TestCase):
         from unittest.mock import patch
         import glfw
         import mujoco.viewer
-        from sim2real.backends.mujoco.playback import ReferencePlayer
+        from rl_infra.backends.mujoco.playback import ReferencePlayer
         root = Path(__file__).resolve().parents[2]
         player = ReferencePlayer(root / 'assets/motions/side_step_keyframe',
                                  root / 'assets/robots/go2/mujoco_grounded/asset_manifest.json', 0.005)
@@ -175,8 +175,8 @@ class MujocoPlaybackTests(unittest.TestCase):
             viewer.callback = key_callback
             return viewer
         with patch.object(mujoco.viewer, 'launch_passive', side_effect=launch), \
-             patch('sim2real.backends.mujoco.playback.time.sleep'), \
-             patch('sim2real.backends.mujoco.playback.time.monotonic', side_effect=[i*0.1 for i in range(7)]):
+             patch('rl_infra.backends.mujoco.playback.time.sleep'), \
+             patch('rl_infra.backends.mujoco.playback.time.monotonic', side_effect=[i*0.1 for i in range(7)]):
             player.show(clock)
         self.assertTrue(observed[1][0])
         self.assertEqual(observed[2][1], 1.25)
@@ -186,8 +186,8 @@ class MujocoPlaybackTests(unittest.TestCase):
         self.assertEqual(observed[5][2], 0)
 
     def test_both_real_clips_all_frames_and_interpolation(self):
-        from sim2real.backends.mujoco.playback import ReferencePlayer
-        from sim2real.artifacts.robot_asset import sha256
+        from rl_infra.backends.mujoco.playback import ReferencePlayer
+        from rl_infra.artifacts.robot_asset import sha256
         root = Path(__file__).resolve().parents[2]
         asset = root / 'assets/robots/go2/mujoco_grounded/asset_manifest.json'
         for relative in ('side_step_keyframe', 'side_step_keyframe_opposite'):

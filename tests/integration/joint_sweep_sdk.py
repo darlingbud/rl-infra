@@ -1,4 +1,4 @@
-"""SDK-chain acceptance test for `sim2real.cli.joint_sweep` (local MuJoCo only).
+"""SDK-chain acceptance test for `rl_infra.cli.joint_sweep` (local MuJoCo only).
 
 `scripts/real2sim_probe.py` validates the *method* against known physics, but it drives
 MuJoCo directly and never touches DDS. This driver closes that gap: it starts the local
@@ -11,7 +11,7 @@ the whole chain is exercised before any hardware is involved:
 
 What is asserted (chain-level, not physics-level):
   A1  入口正常退出，日志里出现逐段 [sweep] 行
-  A2  CSV 表头与 `sim2real.cli.joint_sweep.CSV_COLS` **逐字一致**（schema 漂移就会红）
+  A2  CSV 表头与 `rl_infra.cli.joint_sweep.CSV_COLS` **逐字一致**（schema 漂移就会红）
   A3  plan 展开正确：每个 (phase, 关节, 速度, 方向) 段都落到文件里，数量对得上
   A4  指令斜坡的行程 ≈ --travel（证明 target 数学没错）
   A5  **实测关节真的动了**（至少一个方向）→ 这是 LowCmd 真正到达仿真的证据
@@ -42,7 +42,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SIM_DEFAULT = Path.home() / 'work/unitree_mujoco/simulate/build/unitree_mujoco'
+# 仿真器是外部工具、不在本仓库内：只从环境变量取，不留外部默认路径。
+SIM_DEFAULT = (Path(os.environ['SIM2REAL_UNITREE_MUJOCO'])
+               if os.environ.get('SIM2REAL_UNITREE_MUJOCO') else None)
 M2KDR = Path.home() / 'miniconda3/envs/m2kdr/bin/python'
 SDK_PY = Path.home() / 'miniconda3/envs/deploy/bin/python'
 
@@ -110,13 +112,13 @@ class Checks:
 
 def env_with_src():
     env = dict(os.environ)
-    env['PYTHONPATH'] = str(ROOT / 'src') + (os.pathsep + env['PYTHONPATH'] if env.get('PYTHONPATH') else '')
+    env['PYTHONPATH'] = str(ROOT) + (os.pathsep + env['PYTHONPATH'] if env.get('PYTHONPATH') else '')
     return env
 
 
 def run_sweep(out_dir, args, kill_sim_after=None, sim_proc=None):
     """跑一次实机入口（这里指向仿真）。返回 (CompletedProcess|None, 超时标志)。"""
-    cmd = [str(SDK_PY), '-B', '-u', '-m', 'sim2real.cli.joint_sweep',
+    cmd = [str(SDK_PY), '-B', '-u', '-m', 'rl_infra.cli.joint_sweep',
            str(out_dir / 'runtime.json'),
            '--iface', 'lo', '--domain-id', '77', '--allow-loopback', '--yes',
            '--skip-sport-release', '--execute',
@@ -217,7 +219,7 @@ def main():
 
     # --- 1) 准备 runtime.json（m2kdr：只做模型检查，不需要 SDK） -----------------
     print('[test] 1) sdk_validate prepare')
-    r = subprocess.run([str(M2KDR), '-B', '-m', 'sim2real.cli.sdk_validate', 'prepare',
+    r = subprocess.run([str(M2KDR), '-B', '-m', 'rl_infra.cli.sdk_validate', 'prepare',
                         str(args.model.resolve()), '--project-root', str(ROOT),
                         '--output', str(out / 'runtime.json')],
                        cwd=str(ROOT), env=env_with_src(), capture_output=True, text=True, timeout=300)
@@ -257,8 +259,8 @@ def main():
             checks.add('A10 未因"踩在地上"中止', '像是踩在地面上' not in log)
 
         # --- 3) CSV schema 与内容 ---------------------------------------------
-        sys.path.insert(0, str(ROOT / 'src'))
-        from sim2real.cli.joint_sweep import CSV_COLS   # 单一真源：schema 漂移即失败
+        sys.path.insert(0, str(ROOT))
+        from rl_infra.cli.joint_sweep import CSV_COLS   # 单一真源：schema 漂移即失败
         csv_path = out / 'joint_sweep.csv'
         if not checks.add('A2 CSV 已落盘', csv_path.exists()):
             raise SystemExit(1)
@@ -326,7 +328,7 @@ def main():
     # --fit-min-v 0.1：仿真场景里机器人踩在地面上，低速段只跟到八成速度，
     # 真实 dq 会低于 0.2 而被默认门槛丢掉；这里降到 0.1 只为覆盖二次拟合代码路径，
     # 不代表实机上也要这么取点（实机规则仍是 ≥0.2，见 joint_sweep.py 的说明）。
-    r = subprocess.run([str(SDK_PY), '-B', '-m', 'sim2real.cli.joint_sweep', '--analyze',
+    r = subprocess.run([str(SDK_PY), '-B', '-m', 'rl_infra.cli.joint_sweep', '--analyze',
                         str(out / 'joint_sweep.csv'), '--fit-min-v', str(args.fit_min_v)],
                        cwd=str(ROOT), env=env_with_src(), capture_output=True, text=True, timeout=300)
     (out / 'analyze.log').write_text(r.stdout + r.stderr)
@@ -367,7 +369,7 @@ def main():
         print('[test] 5) 看门狗：运行中杀掉仿真')
         wd = out / 'watchdog'
         wd.mkdir()
-        r2 = subprocess.run([str(M2KDR), '-B', '-m', 'sim2real.cli.sdk_validate', 'prepare',
+        r2 = subprocess.run([str(M2KDR), '-B', '-m', 'rl_infra.cli.sdk_validate', 'prepare',
                              str(args.model.resolve()), '--project-root', str(ROOT),
                              '--output', str(wd / 'runtime.json')],
                             cwd=str(ROOT), env=env_with_src(), capture_output=True, text=True, timeout=300)

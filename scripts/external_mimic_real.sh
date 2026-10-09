@@ -9,7 +9,7 @@ project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 package="$(cd -- "$1" && pwd)"
 iface="$2"
 shift 2
-export PYTHONPATH="${project_root}/src${PYTHONPATH:+:${PYTHONPATH}}"
+export PYTHONPATH="${project_root}${PYTHONPATH:+:${PYTHONPATH}}"
 conda_root="${SIM2REAL_CONDA_ROOT:-$HOME/miniconda3}"
 mkdir -p "$project_root/outputs/real"
 run_dir="$(mktemp -d "$project_root/outputs/real/external_kaihe_XXXXXXXX")"

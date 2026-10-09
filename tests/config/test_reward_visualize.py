@@ -2,8 +2,8 @@ from pathlib import Path
 import subprocess
 import unittest
 
-from sim2real.cli.reward_visualize import payload
-from sim2real.config.runtime import compose_experiment
+from rl_infra.cli.reward_visualize import payload
+from rl_infra.config.runtime import compose_experiment
 
 
 ROOT=Path(__file__).resolve().parents[2]

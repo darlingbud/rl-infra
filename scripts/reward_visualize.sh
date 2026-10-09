@@ -13,6 +13,6 @@ else
     echo "No Python with OmegaConf found; activate env_isaaclab or set SIM2REAL_PYTHON." >&2
     exit 2
 fi
-export PYTHONPATH="${refactor_root}/src${PYTHONPATH:+:${PYTHONPATH}}"
-exec "$visualizer_python" -B -m sim2real.cli.reward_visualize \
+export PYTHONPATH="${refactor_root}${PYTHONPATH:+:${PYTHONPATH}}"
+exec "$visualizer_python" -B -m rl_infra.cli.reward_visualize \
     --project-root "$refactor_root" "$@"

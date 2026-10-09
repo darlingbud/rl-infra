@@ -1,6 +1,6 @@
 # 辅助工具
 
-`scripts/` 保留 `.sh` 用户入口；正式 CLI 实现在 `src/sim2real/cli/`。
+`scripts/` 保留 `.sh` 用户入口；正式 CLI 实现在 `rl_infra/cli/`。
 独立 Python 辅助工具按用途放在本目录。
 
 | 子目录 | 内容 |

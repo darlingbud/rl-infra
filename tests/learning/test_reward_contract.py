@@ -6,9 +6,9 @@ import unittest
 import numpy as np
 from omegaconf import OmegaConf
 import torch
-from sim2real.mdp.zest import TrackingState, evaluate, validate_config, rotate, multiply
-from sim2real.motions.requirements import check_reward_reference
-from sim2real.motions.validation import MotionValidationError
+from rl_infra.mdp.zest import TrackingState, evaluate, validate_config, rotate, multiply
+from rl_infra.motions.requirements import check_reward_reference
+from rl_infra.motions.validation import MotionValidationError
 
 
 class RewardContractTests(unittest.TestCase):
@@ -61,7 +61,7 @@ class RewardContractTests(unittest.TestCase):
         torch.testing.assert_close(self.evaluate(current=current), self.evaluate())
 
     def test_resolved_runtime_config_preserves_every_term(self):
-        from sim2real.config.schema import Reward
+        from rl_infra.config.schema import Reward
         runtime = OmegaConf.to_object(OmegaConf.merge(OmegaConf.structured(Reward),self.c))
         state = self.state()
         state.joint_pos.fill_(.2)
@@ -76,9 +76,9 @@ class RewardContractTests(unittest.TestCase):
         torch.testing.assert_close(kernels,torch.ones(2,4))
 
     def test_config_selection_shared_by_reward_rsi_and_critic(self):
-        from sim2real.config.reward import tracking_names
-        from sim2real.motions.sampling import TrackingSimilarity
-        from sim2real.policy.observation_spec import widths
+        from rl_infra.config.reward import tracking_names
+        from rl_infra.motions.sampling import TrackingSimilarity
+        from rl_infra.policy.observation_spec import widths
         del self.c.terms.base_orientation
         self.c.terms.base_position.tracking = False
         self.c.terms.base_linear_velocity.weight = 0
@@ -216,7 +216,7 @@ class RewardContractTests(unittest.TestCase):
         torch.testing.assert_close(terms['joint_position_limit'],torch.tensor([-.004,0.]),atol=1e-7,rtol=1e-5)
 
     def test_torque_penalty_uses_ninety_percent_of_dynamic_envelope(self):
-        from sim2real.tasks.actuator import torque_limit
+        from rl_infra.tasks.actuator import torque_limit
         demand = torch.zeros(2,12)
         demand[:,0] = 20.
         velocity = torch.zeros_like(demand)

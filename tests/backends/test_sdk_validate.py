@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 
-from sim2real.cli.sdk_validate import (SDK_NAMES, STAND_JOINTS, STAND_PD, STAND_TOLERANCE_RAD,
+from rl_infra.cli.sdk_validate import (SDK_NAMES, STAND_JOINTS, STAND_PD, STAND_TOLERANCE_RAD,
                                        align_reference_heading, beat_wait_s, joint_maps, joint_target,
                                        off_stance_segments, parse_beat_phases, reference_beat_phase,
                                        run_parser, stance_deviation, warn_if_clip_off_stance)
@@ -31,7 +31,7 @@ class SdkInterfaceTests(unittest.TestCase):
     def test_one_shot_reference_holds_its_last_frame(self):
         """A one-shot runtime reference clamps instead of wrapping."""
         from types import SimpleNamespace
-        from sim2real.backends.mujoco.observations import ActorObservation
+        from rl_infra.backends.mujoco.observations import ActorObservation
         frames = 5
         r = dict(fps=np.array(25.),
                  joint_pos=np.arange(frames, dtype=float)[:, None]*np.ones((1, 4)),
@@ -54,7 +54,7 @@ class SdkInterfaceTests(unittest.TestCase):
         self.assertAlmostEqual(float(closed.times(999, [0])[0]), (999*.02) % (frames/25.))
 
     def test_heading_alignment_preserves_relative_rotation(self):
-        from sim2real.artifacts.kinematics import quaternion_matrix
+        from rl_infra.artifacts.kinematics import quaternion_matrix
         initial=np.array([np.cos(.15),np.sin(.15),0,0])
         ref={'body_quat_w':np.tile(initial,(3,2,1))}
         measured=np.array([np.cos(.4),0,0,np.sin(.4)])
@@ -70,7 +70,7 @@ class SdkInterfaceTests(unittest.TestCase):
         Actor different references, and body_lin_vel_w stopped matching the
         derivative of body_pos_w.
         """
-        from sim2real.artifacts.kinematics import quaternion_matrix
+        from rl_infra.artifacts.kinematics import quaternion_matrix
         rng=np.random.default_rng(3)
         frames,bodies,base=4,3,1
         tilt=np.array([np.cos(.1),np.sin(.1),0.,0.])
@@ -117,7 +117,7 @@ class SdkInterfaceTests(unittest.TestCase):
         The policy contract stays the saved one, so the override must be visible in
         runtime.json rather than silently changing what was trained.
         """
-        from sim2real.motions.loop import viewing_loop
+        from rl_infra.motions.loop import viewing_loop
         self.assertEqual(viewing_loop('manifest',0.2,None,None),('manifest',0.2,{}))
         mode,dwell,changes=viewing_loop('manifest',0.2,'repeat',0.0)
         self.assertEqual((mode,dwell),('repeat',0.0))

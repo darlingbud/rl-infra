@@ -31,8 +31,8 @@ class TensorboardScriptTests(unittest.TestCase):
                 account = 'xiaoyang' if port in (16001,16002,16003) else 'ubuntu'
                 self.assertIn(f'/home/{account}/miniconda3/envs/env_isaaclab/bin/python',result.stdout)
                 self.assertIn(f'/home/{account}/work/rl-infra/runs',result.stdout)
-                self.assertNotIn('/sim2real/refactor/runs',result.stdout)
-                self.assertNotIn('/sim2real-v2-smoke/refactor/runs',result.stdout)
+                self.assertNotIn('/refactor/runs',result.stdout)
+                self.assertNotIn('sim2real-v2-smoke',result.stdout)
                 if port == 16001:
                     self.assertIn('\nserver1\n',result.stdout)
                 if port == 16002:

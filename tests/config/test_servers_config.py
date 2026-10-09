@@ -9,8 +9,8 @@ from pathlib import Path
 
 import yaml
 
-from sim2real.cli.download import server_choices
-from sim2real.infra.servers import aliases, load_servers, resolve_server, shell_lines
+from rl_infra.cli.download import server_choices
+from rl_infra.infra.servers import aliases, load_servers, resolve_server, shell_lines
 
 ROOT = Path(__file__).resolve().parents[2]
 # 这些字符串一旦出现在脚本或源码里，就说明有人绕过了清单（文档不受此约束）。
@@ -80,7 +80,7 @@ class ServersConfigTests(unittest.TestCase):
     def test_scripts_do_not_hardcode_servers(self):
         """唯一数据源回归：脚本与源码里不应再出现写死的主机路径或转发端口。"""
         offenders = []
-        for folder in ('scripts', 'src', 'tools'):
+        for folder in ('scripts', 'rl_infra', 'tools'):
             for path in sorted((ROOT / folder).rglob('*')):
                 if not path.is_file() or path.suffix not in ('.sh', '.py'):
                     continue

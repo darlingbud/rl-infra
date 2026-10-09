@@ -3,9 +3,9 @@ import tempfile
 import unittest
 import numpy as np
 
-from sim2real.artifacts.kinematics import matrix_quaternion, quaternion_matrix
-from sim2real.motions.import_legacy_training import convert_training
-from sim2real.motions.validation import inspect_motion, MotionValidationError
+from rl_infra.artifacts.kinematics import matrix_quaternion, quaternion_matrix
+from rl_infra.motions.import_legacy_training import convert_training
+from rl_infra.motions.validation import inspect_motion, MotionValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT.parent/'source/unitree_rl_lab/unitree_rl_lab/tasks/mimic/robots/go2/jumping_jack/jumping_jack_11_3_50hz_mimic.npz'

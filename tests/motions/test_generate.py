@@ -3,9 +3,9 @@ import unittest
 
 import numpy as np
 
-from sim2real.motions import generate as trajectory
-from sim2real.motions.loop import effective_loop, runtime_reference_arrays
-from sim2real.motions.validation import inspect_motion
+from rl_infra.motions import generate as trajectory
+from rl_infra.motions.loop import effective_loop, runtime_reference_arrays
+from rl_infra.motions.validation import inspect_motion
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -73,7 +73,7 @@ class GenerationTests(unittest.TestCase):
         self.assertLess(float(np.abs(joint_vel[-1]).max()), 0.01 * typical)
 
     def test_forward_kinematics_rebuild_matches_mirrored_stored_bodies(self):
-        from sim2real.artifacts.robot_asset import contained, resolve_asset
+        from rl_infra.artifacts.robot_asset import contained, resolve_asset
 
         urdf = contained(ASSET.parent, resolve_asset(ASSET)["entrypoint"])
         mirrored = trajectory.generate(self.source, mode="pingpong", repeats=2)

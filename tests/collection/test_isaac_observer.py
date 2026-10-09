@@ -5,8 +5,8 @@ from types import SimpleNamespace as NS
 import numpy as np
 import torch
 
-from sim2real.collection.isaaclab import IsaacCollector
-from sim2real.collection.recorder import Recorder
+from rl_infra.collection.isaaclab import IsaacCollector
+from rl_infra.collection.recorder import Recorder
 
 
 def test_wrap_and_terminal_snapshot_before_reset(tmp_path):

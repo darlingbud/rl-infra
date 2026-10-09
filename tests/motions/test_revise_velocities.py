@@ -4,9 +4,9 @@ import unittest
 
 import numpy as np
 
-from sim2real.motions.prepare import angular_velocity, derivative
-from sim2real.motions.revise_velocities import revise
-from sim2real.motions.validation import inspect_motion
+from rl_infra.motions.prepare import angular_velocity, derivative
+from rl_infra.motions.revise_velocities import revise
+from rl_infra.motions.validation import inspect_motion
 
 
 class ReviseVelocitiesTests(unittest.TestCase):

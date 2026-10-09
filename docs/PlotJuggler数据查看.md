@@ -18,7 +18,7 @@ bash scripts/plotjuggler_compare.sh outputs/plotjuggler/new_three_way/isaac_sdk_
 同目录包含用于查看的派生CSV及bundle.json。原始采集记录没有修改。
 
 ```sh
-cd /home/donquiheto/work/sim2real/refactor
+cd <rl-infra 仓库根>
 bash scripts/plotjuggler_compare.sh
 ```
 

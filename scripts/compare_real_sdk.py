@@ -127,12 +127,13 @@ def main():
 
     j = JOINTS.index(args.trace_joint)
     n = int(args.trace_seconds * args.rate)
-    t = np.arange(min(n, len(runs[0][2]['target'])))/args.rate
     for i, (label, kind, run, _) in enumerate(runs):
         m = min(n, len(run['target']))
-        axes[1].plot(t[:m], run['target'][:m, j], '--', lw=0.8,
+        # 时间轴按本条 run 自己的帧数生成：各 run 是独立一次采集，长度可以不同。
+        t = np.arange(m) / args.rate
+        axes[1].plot(t, run['target'][:m, j], '--', lw=0.8,
                      color=plt.cm.tab10(i), label=f'{label} ref')
-        axes[1].plot(t[:m], run['measured'][:m, j], '-', lw=1.0,
+        axes[1].plot(t, run['measured'][:m, j], '-', lw=1.0,
                      color=plt.cm.tab10(i), alpha=0.7, label=f'{label} measured')
     axes[1].set_xlabel('t (s)')
     axes[1].set_title(f'{args.trace_joint}, first {args.trace_seconds:g} s')

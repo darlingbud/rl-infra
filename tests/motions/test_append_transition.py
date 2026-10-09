@@ -4,10 +4,10 @@ import unittest
 
 import numpy as np
 
-from sim2real.motions.append_transition import append_transition
-from sim2real.motions.loop import effective_loop, runtime_reference_arrays
-from sim2real.motions.prepare import derivative
-from sim2real.motions.validation import inspect_motion
+from rl_infra.motions.append_transition import append_transition
+from rl_infra.motions.loop import effective_loop, runtime_reference_arrays
+from rl_infra.motions.prepare import derivative
+from rl_infra.motions.validation import inspect_motion
 
 
 ROOT = Path(__file__).resolve().parents[2]

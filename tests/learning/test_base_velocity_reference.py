@@ -6,14 +6,14 @@ import unittest
 
 import torch
 
-from sim2real.mdp.zest import TrackingState
+from rl_infra.mdp.zest import TrackingState
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class BaseVelocityReferenceTests(unittest.TestCase):
     def test_reward_uses_link_origin_despite_different_com_velocity(self):
-        tree = ast.parse((ROOT / 'src/sim2real/backends/isaaclab/joint_env.py').read_text())
+        tree = ast.parse((ROOT / 'rl_infra/backends/isaaclab/joint_env.py').read_text())
         method = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == '_get_rewards')
         # Execute the actual three state-assembly assignments, not a copied
         # implementation. Stop before reward/diagnostics and simulator updates.

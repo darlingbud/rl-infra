@@ -5,9 +5,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from sim2real.artifacts.robot_asset import resolve_asset, sha256
-from sim2real.backends.mujoco.model import MUJOCO_MAX_PHYSICS_TIMESTEP, inspect_model, load_model
-from sim2real.motions.validation import MotionValidationError
+from rl_infra.artifacts.robot_asset import resolve_asset, sha256
+from rl_infra.backends.mujoco.model import MUJOCO_MAX_PHYSICS_TIMESTEP, inspect_model, load_model
+from rl_infra.motions.validation import MotionValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
 MJCF = ROOT / 'assets/robots/go2/mujoco/asset_manifest.json'

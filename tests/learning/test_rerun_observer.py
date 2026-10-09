@@ -5,7 +5,7 @@ import inspect
 import numpy as np
 import torch
 
-from sim2real.backends.isaaclab.rerun_observer import RerunTrainingObserver
+from rl_infra.backends.isaaclab.rerun_observer import RerunTrainingObserver
 
 
 def test_single_environment_default_and_sampled_transmission():

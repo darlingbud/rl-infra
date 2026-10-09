@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 def prepare(asset_root, output):
     import numpy as np
     import trimesh
-    from sim2real.artifacts.kinematics import origin
+    from rl_infra.artifacts.kinematics import origin
     manifest = json.loads((asset_root/'asset_manifest.json').read_text())
     root = ET.parse(asset_root/manifest['entrypoint']).getroot()
     output.mkdir(parents=True, exist_ok=False)
@@ -42,7 +42,7 @@ def prepare(asset_root, output):
 def publish(folder, url, recording, *, output=None):
     import rerun as rr
     import rerun.blueprint as rrb
-    rr.init('sim2real_live_training',recording_id=uuid.uuid5(uuid.NAMESPACE_URL,recording))
+    rr.init('rl_infra_live_training',recording_id=uuid.uuid5(uuid.NAMESPACE_URL,recording))
     if output is None:
         rr.connect_tcp(url)
     else:

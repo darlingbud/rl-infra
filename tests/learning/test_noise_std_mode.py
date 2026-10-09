@@ -3,7 +3,7 @@ import pytest
 import torch
 
 from rsl_rl.modules import ActorCritic
-from sim2real.policy.action_std import log_std_size, log_std_trainable, resolve_noise_std_mode
+from rl_infra.policy.action_std import log_std_size, log_std_trainable, resolve_noise_std_mode
 
 NUM_ACTIONS = 12
 OBS_DIM = 8

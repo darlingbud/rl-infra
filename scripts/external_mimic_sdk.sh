@@ -8,7 +8,7 @@ fi
 project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 package="$(cd -- "$1" && pwd)"
 shift
-export PYTHONPATH="${project_root}/src${PYTHONPATH:+:${PYTHONPATH}}"
+export PYTHONPATH="${project_root}${PYTHONPATH:+:${PYTHONPATH}}"
 conda_root="${SIM2REAL_CONDA_ROOT:-$HOME/miniconda3}"
 mkdir -p "$project_root/outputs/sdk"
 run_dir="$(mktemp -d "$project_root/outputs/sdk/external_mimic_XXXXXXXX")"

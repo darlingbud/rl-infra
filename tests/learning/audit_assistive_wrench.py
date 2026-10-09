@@ -2,8 +2,8 @@
 import json
 from pathlib import Path
 import torch
-from sim2real.config.runtime import compose_experiment
-from sim2real.learning.preflight import preflight
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.learning.preflight import preflight
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
     app = AppLauncher(headless=True,device='cuda:0').app
     env = None
     try:
-        from sim2real.backends.isaaclab.joint_env import JointReferenceEnv, environment_config
+        from rl_infra.backends.isaaclab.joint_env import JointReferenceEnv, environment_config
         config = environment_config(experiment.config,asset,
             Path(experiment.paths()['robot.asset_manifest']),motion,output/'asset_cache')
         env = JointReferenceEnv(config,experiment.config,motion,asset)

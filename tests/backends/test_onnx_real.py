@@ -5,13 +5,13 @@ from types import SimpleNamespace as NS
 import numpy as np
 
 try:
-    from sim2real.cli.onnx_real import OnnxReal, CausalVelocityEMA
-    import go2_stepping_real as legacy
-except ModuleNotFoundError:
-    OnnxReal = None
+    from rl_infra.backends.unitree import session as session_module
+    from rl_infra.cli.onnx_real import OnnxReal, CausalVelocityEMA
+except (ModuleNotFoundError, ImportError):
+    OnnxReal = session_module = None
 
 
-@unittest.skipIf(OnnxReal is None, 'Requires existing deploy SDK environment')
+@unittest.skipIf(OnnxReal is None, 'Requires onnxruntime + unitree_sdk2py in the environment')
 class RealCommissionTests(unittest.TestCase):
     def test_velocity_filter_matches_validation_ema(self):
         f = CausalVelocityEMA(0.5)
@@ -78,7 +78,7 @@ class RealCommissionTests(unittest.TestCase):
         c.write_log=lambda rows: None
         c.real_kp_sdk=np.full(12,60); c.real_kd_sdk=np.full(12,5)
         c.ref_q=np.zeros((2,12))
-        with patch('builtins.input',return_value='MOVE'), patch.object(legacy,'RecurrentThread'), patch.object(legacy.time,'sleep'):
+        with patch('builtins.input',return_value='MOVE'), patch.object(session_module,'RecurrentThread'), patch.object(session_module.time,'sleep'):
             c.run_real()
         self.assertEqual(events,['release','damping',('interpolate',8),('interpolate',2),'RL','damping','stop'])
 

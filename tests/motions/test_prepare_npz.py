@@ -6,8 +6,8 @@ import unittest
 
 import numpy as np
 
-from sim2real.motions.prepare_npz import prepare_npz
-from sim2real.motions.validation import inspect_motion
+from rl_infra.motions.prepare_npz import prepare_npz
+from rl_infra.motions.validation import inspect_motion
 
 
 ROOT = Path(__file__).resolve().parents[2]

@@ -1,8 +1,8 @@
 from copy import deepcopy
 from pathlib import Path
 import pytest
-from sim2real.config.runtime import compose_experiment
-from sim2real.policy.contract import interface, validate_interface
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.policy.contract import interface, validate_interface
 
 ROOT = Path(__file__).resolve().parents[2]
 

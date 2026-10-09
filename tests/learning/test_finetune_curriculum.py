@@ -4,8 +4,8 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock,patch
 import numpy as np
 import pytest
-from sim2real.config.runtime import compose_experiment
-from sim2real.learning.rsl import restore
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.learning.rsl import restore
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -24,7 +24,7 @@ def test_reset_only_when_loading_curriculum(load_course):
     checkpoint = {'model_state_dict':{},'capability_curriculum_state_dict':{'format':'unified-dr-v1','level':3,'window':[]}}
     with patch('torch.load',return_value=checkpoint), \
          patch.object(Path,'read_text',return_value='{"joint_names": []}'), \
-         patch('sim2real.policy.tensor.validate_interface') as validate:
+         patch('rl_infra.policy.tensor.validate_interface') as validate:
         assert restore(runner,c,'unused.pt','unused-contract') == 0
     assert validate.call_args.args[2] == ['current_joint']
     assert validate.call_args.kwargs['topology']['link_names'] == ['base','foot']

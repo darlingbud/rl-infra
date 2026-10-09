@@ -4,8 +4,8 @@ import io
 from pathlib import Path
 from unittest.mock import patch
 import torch
-from sim2real.config.runtime import compose_experiment
-from sim2real.learning.rsl import load_rsl,make_runner
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.learning.rsl import load_rsl,make_runner
 from test_minimal_training import FakeEnv
 
 

@@ -7,11 +7,11 @@ import unittest
 from omegaconf import OmegaConf
 import torch
 
-from sim2real.config.runtime import compose_experiment
-from sim2real.learning.preflight import preflight
-from sim2real.policy.export import build_policy, export_checkpoint
-from sim2real.policy.playback import prepare_playback
-from sim2real.policy.contract import interface
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.learning.preflight import preflight
+from rl_infra.policy.export import build_policy, export_checkpoint
+from rl_infra.policy.playback import prepare_playback
+from rl_infra.policy.contract import interface
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -35,7 +35,7 @@ class PolicyPlaybackTests(unittest.TestCase):
     def test_remote_mimic_export_disables_external_force_and_uses_local_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = self.prepare(Path(tmp), ['motion.bundle=assets/motions/kaihe0915',
-                'machine.runs_dir=/home/ubuntu/work/sim2real/refactor/runs'])
+                'machine.runs_dir=/home/ubuntu/work/rl-infra/runs'])
             before = (folder/'resolved_config.yaml').read_bytes()
             saved = OmegaConf.load(folder/'resolved_config.yaml')
             for collection in (False, True):

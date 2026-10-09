@@ -24,7 +24,7 @@ def checked_runtime(path):
 
 
 if __name__ == '__main__':
-    from sim2real.cli import onnx_real
+    from rl_infra.cli import onnx_real
     # Override only this process's loader; reuse the audited real control sequence.
     onnx_real.load_runtime = checked_runtime
     # Conservative overspeed behavior; unfiltered actor dq matches SDK trial.

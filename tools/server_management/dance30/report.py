@@ -28,8 +28,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 # 服务器清单优先来自 configs/infrastructure/servers.yaml（ssh 别名只写一处）；
 # 该文件需要 PyYAML，缺失时退回静态映射，保证只读报表在任何环境都能出。
 try:
-    sys.path.insert(0, os.path.join(ROOT, 'src'))
-    from sim2real.infra.servers import load_servers
+    sys.path.insert(0, ROOT)
+    from rl_infra.infra.servers import load_servers
 
     _SERVERS = load_servers(ROOT)
     LISTS = {int(sid): f'server{sid}.list' for sid in _SERVERS if f'server{sid}.list' in os.listdir(

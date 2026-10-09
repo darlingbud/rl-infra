@@ -36,7 +36,7 @@
     "body_linear_max_abs_error_m_s": 0.0,
     "body_angular_max_abs_error_rad_s": 0.0
   },
-  "source_validation_preserved_by_reference": "/home/donquiheto/work/sim2real/refactor/assets/motions/kuabu_freebase_dynamics_experimental/validation.json",
+  "source_validation_preserved_by_reference": "external/assets/motions/kuabu_freebase_dynamics_experimental/validation.json",
   "accepted_for_training": false,
   "warning": "Velocity consistency is fixed; source dynamics/tracking acceptance was not rerun."
 }

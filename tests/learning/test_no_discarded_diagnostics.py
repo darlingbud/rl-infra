@@ -1,11 +1,11 @@
 """Static hot-path guard: output-filtered metrics must not be computed first."""
 import ast
 from pathlib import Path
-from sim2real.learning.metrics import compact_metrics
+from rl_infra.learning.metrics import compact_metrics
 
 
 def test_environment_does_not_compute_discarded_literal_metrics():
-    path = Path(__file__).resolve().parents[2]/'src/sim2real/backends/isaaclab/joint_env.py'
+    path = Path(__file__).resolve().parents[2]/'rl_infra/backends/isaaclab/joint_env.py'
     tree = ast.parse(path.read_text())
     metrics = set()
     for node in ast.walk(tree):

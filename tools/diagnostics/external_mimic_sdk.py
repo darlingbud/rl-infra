@@ -26,7 +26,7 @@ def digest(path):
 
 def prepare(package, output, root):
     import yaml
-    from sim2real.cli.sdk_validate import SDK_NAMES
+    from rl_infra.cli.sdk_validate import SDK_NAMES
     package = package.resolve()
     cfg = yaml.safe_load((package / 'params/deploy.yaml').read_text())
     config_path = package / 'config.yaml'
@@ -119,7 +119,7 @@ class Observation:
         return self.r['body_quat_w'][self.index(step), 0]
 
     def build(self, *, step, base_quat, omega_body, q, dq, raw):
-        from sim2real.artifacts.kinematics import quaternion_matrix
+        from rl_infra.artifacts.kinematics import quaternion_matrix
         i = self.index(step)
         rot = quaternion_matrix(base_quat).T @ quaternion_matrix(self.r['body_quat_w'][i, 0])
         # Preserve the packaged lookahead convention: clamp, not wrap.
@@ -186,7 +186,7 @@ def main():
     print(f'Repeating {len(r["joint_pos"])} frames ({clip_duration:.3f}s), '
           f'total duration {duration:.3f}s; lookahead clamps at each cycle end; '
           'no state/action reset or yaw realignment between cycles')
-    from sim2real.cli import sdk_validate
+    from rl_infra.cli import sdk_validate
     # Scoped to this diagnostic process; leave production loaders unchanged.
     sdk_validate.load_runtime = load_runtime
     # Build the run namespace from the shared argument definition instead of hand-listing fields:
@@ -196,8 +196,10 @@ def main():
     sdk_validate.add_run_arguments(run_parser)
     # Forward any extra run flags (--rl-ramp / --stand-pose / --joint-speed-mode ...) so the
     # external entry speaks exactly the same flag language as onnxplay.sh instead of a private subset.
-    simulator = os.environ.get('SIM2REAL_SIMULATOR',
-                               '/home/donquiheto/work/unitree_mujoco/simulate/build/unitree_mujoco')
+    simulator = os.environ.get('SIM2REAL_SIMULATOR')
+    if not simulator:
+        raise SystemExit('--simulate 需要 unitree_mujoco 可执行文件：'
+                         '用环境变量 SIM2REAL_SIMULATOR 指定（仿真器不在本仓库内）')
     ns=run_parser.parse_args([str(args.runtime), '--simulator', simulator]+list(extra))
     ns.dry_run=not args.simulate
     ns.duration=duration

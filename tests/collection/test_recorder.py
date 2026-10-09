@@ -6,7 +6,7 @@ import queue
 import numpy as np
 import pytest
 
-from sim2real.collection.recorder import Recorder, AsyncRecorder, flatten
+from rl_infra.collection.recorder import Recorder, AsyncRecorder, flatten
 
 
 def test_flatten_units_and_missing():
@@ -91,7 +91,7 @@ def test_queue_overload_is_explicit(tmp_path, monkeypatch):
 
 def test_background_write_failure_is_reported(tmp_path, monkeypatch):
     Recorder = AsyncRecorder
-    import sim2real.collection.recorder as module
+    import rl_infra.collection.recorder as module
     def fail(values):
         raise OSError('mock disk failure')
     monkeypatch.setattr(module, 'flatten', fail)

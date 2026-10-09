@@ -23,8 +23,8 @@ if [[ ! -f "${motion_package}/motion.npz" || ! -f "${motion_package}/motion_mani
     exit 2
 fi
 
-export PYTHONPATH="${refactor_root}/src${PYTHONPATH:+:${PYTHONPATH}}"
-exec "$player_python" -B -m sim2real.cli.play_motion \
+export PYTHONPATH="${refactor_root}${PYTHONPATH:+:${PYTHONPATH}}"
+exec "$player_python" -B -m rl_infra.cli.play_motion \
     --project-root "$refactor_root" \
     --motion "$motion_package" \
     "$@"

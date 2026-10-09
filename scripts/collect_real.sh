@@ -20,14 +20,14 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 conda_root="${SIM2REAL_CONDA_ROOT:-$HOME/miniconda3}"
-export PYTHONPATH="$refactor_root/src${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$refactor_root${PYTHONPATH:+:$PYTHONPATH}"
 if [[ ! -f "$collection_model/policy.onnx" ]]; then
-  "${SIM2REAL_EXPORT_PYTHON:-$conda_root/envs/env_isaaclab/bin/python}" -m sim2real.cli.export_onnx \
+  "${SIM2REAL_EXPORT_PYTHON:-$conda_root/envs/env_isaaclab/bin/python}" -m rl_infra.cli.export_onnx \
     "$collection_model" --output "${collection_model}_onnx"
   collection_model="${collection_model}_onnx"
 fi
-"${SIM2REAL_MUJOCO_PYTHON:-$conda_root/envs/m2kdr/bin/python}" -m sim2real.cli.collect_sdk prepare \
+"${SIM2REAL_MUJOCO_PYTHON:-$conda_root/envs/m2kdr/bin/python}" -m rl_infra.cli.collect_sdk prepare \
   "$collection_model" --project-root "$refactor_root" --output "$collection_output" \
   --duration "$collection_duration" --backend real
-exec "${SIM2REAL_SDK_PYTHON:-$conda_root/envs/deploy/bin/python}" -m sim2real.cli.collect_real \
+exec "${SIM2REAL_SDK_PYTHON:-$conda_root/envs/deploy/bin/python}" -m rl_infra.cli.collect_real \
   "$collection_output/runtime.json" --duration "$collection_duration" "${collection_args[@]}"

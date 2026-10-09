@@ -9,9 +9,9 @@ import unittest
 
 import numpy as np
 
-from sim2real.artifacts.robot_asset import check_motion_asset, resolve_asset, sha256, snapshot_go2
-from sim2real.motions.import_human2go2 import convert
-from sim2real.motions.validation import MotionValidationError, inspect_motion
+from rl_infra.artifacts.robot_asset import check_motion_asset, resolve_asset, sha256, snapshot_go2
+from rl_infra.motions.import_human2go2 import convert
+from rl_infra.motions.validation import MotionValidationError, inspect_motion
 from test_validation import fixture
 
 

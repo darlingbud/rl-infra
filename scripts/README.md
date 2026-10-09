@@ -124,11 +124,11 @@ HTTP监听19090、WebSocket监听19877，并且训练已开启Rerun。
 
 每段落到 `outputs/calibration/stand_<UTC>/stand_XX/recording.npz`（含 `joint_positions`、
 `joint_names`、`joint_torques`）与 `recording_summary.json`。给了 `--motion` 时，录完自动调用
-`sim2real.cli.joint_zero`：以该训练包的静止帧为参考站姿，输出逐关节偏移、段间 scatter、
+`rl_infra.cli.joint_zero`：以该训练包的静止帧为参考站姿，输出逐关节偏移、段间 scatter、
 `hardware_calibration.json`，并给出"符号模式"判语（四腿同号 → 更像姿态下垂/PD 增益，不可跨姿势复用；
 符号分散 → 更像零位/静摩擦死区）。`--holding-kp` 填**录制当时真正生效的 Kp**，
 工具会用 `zero = offset + tau/Kp` 把 PD 下垂扣掉，只有扣完的 `zero` 才能用于各种姿势。
-识别也可单独运行：`python -m sim2real.cli.joint_zero <段目录>/recording.npz --motion <bundle>`。
+识别也可单独运行：`python -m rl_infra.cli.joint_zero <段目录>/recording.npz --motion <bundle>`。
 
 ## 参考轨迹播放
 
@@ -154,13 +154,13 @@ HTTP监听19090、WebSocket监听19877，并且训练已开启Rerun。
 `onnxplay.sh`、`onnxreal.sh` 依次对应 SDK 仿真与实机验证，
 详见[ONNX_SDK验证](../docs/ONNX_SDK验证.md)、[ONNX实机验证](../docs/ONNX实机验证.md)。
 `onnxplay.sh --show-reference` 额外开一个只读窗口，把 DDS 实测的策略机器人与参考幽灵画在同一控制步上；
-无窗口量化用 `python -m sim2real.cli.shadow_view RUN_DIR --headless-check 10`。
+无窗口量化用 `python -m rl_infra.cli.shadow_view RUN_DIR --headless-check 10`。
 原 MuJoCo 直连入口 `sim2sim.sh` 已归档、不可用，见 `backups/deprecated/README.md`。
 `reward_visualize.sh experiment=kuabu_freebase_stepping` 在本机启动只读奖励设计网页；
 网页调整不写入配置，Ctrl-C 停止服务。
 
 历史规划的其余入口（`install.sh`、`train.sh`、`resume.sh`、`fetch.sh`、`evaluate.sh`、
-`deploy.sh`、`release.sh`）尚未实现；接入时使用薄脚本调用 `src/sim2real/cli/`，
+`deploy.sh`、`release.sh`）尚未实现；接入时使用薄脚本调用 `rl_infra/cli/`，
 完成验证后再替代旧入口。
 
 ## MuJoCo 直连验证（已归档，不可用）

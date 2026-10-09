@@ -21,7 +21,7 @@ q/dq及线速度采用旧加载器的时间戳差分约定；原文件没有速�
 - 循环接缝关节最大变化约0.08234rad，基座位置变化约6.57mm。保留原采样，不把它宣称为姿态/速度完全连续的接缝。
 - 这是格式转换与运动学校验，不是动力学可行性或训练质量认证；`training_ready=false`。独立训练实验为 `experiment=jumping_jack_boss`，不修改侧步实验。
 
-播放（在refactor目录）：
+播放（在仓库根）：
 
 ```bash
 ./scripts/play_motion.sh boss_11_3
@@ -30,7 +30,7 @@ q/dq及线速度采用旧加载器的时间戳差分约定；原文件没有速�
 可复现转换（目标目录必须不存在）：
 
 ```bash
-PYTHONPATH=src python -m sim2real.motions.import_legacy_training \
+PYTHONPATH=. python -m rl_infra.motions.import_legacy_training \
   --source ../source/unitree_rl_lab/unitree_rl_lab/tasks/mimic/robots/go2/jumping_jack/jumping_jack_11_3_50hz_mimic.npz \
   --asset assets/robots/go2/isaaclab/asset_manifest.json \
   --config backups/deprecated/configs/imports/boss_11_3.json \

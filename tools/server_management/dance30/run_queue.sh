@@ -55,7 +55,7 @@ mkdir -p "$log_dir" "$(dirname -- "$status_csv")"
 [[ -f "$status_csv" ]] || echo "utc_time,run_name,episode_length_s,status,seconds,last_checkpoint" > "$status_csv"
 
 cd "$root"
-export PYTHONPATH="$root/src${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}"
 read -r -a common <<< "motion.loop_mode=manifest motion.loop_stationary_s=0.2 task.terminate_at_motion_end=true assistive_wrench.enabled=true train.num_envs=4096 train.iterations=3000"
 
 echo "=== 串行训练队列 ==="
@@ -73,7 +73,7 @@ last_checkpoint() {
     ls "$runs_dir/$1" 2>/dev/null | grep -E '^model_[0-9]+\.pt$' | sed 's/model_//;s/\.pt//' | sort -n | tail -1
 }
 wait_for_idle() {
-    # 按 GPU 上的计算进程判断，而不是按进程名：外层 `bash -c "...sim2real.cli.train..."`
+    # 按 GPU 上的计算进程判断，而不是按进程名：外层 `bash -c "...rl_infra.cli.train..."`
     # 的启动壳会长期存活，用 pgrep 匹配 cmdline 会永远以为"仍在训练"。
     local n
     while :; do
@@ -106,8 +106,8 @@ while IFS= read -r line || [[ -n "$line" ]]; do
         record "$run" "$ep" incomplete 0 "$(last_checkpoint "$run")"; skipped=$((skipped + 1)); continue
     fi
 
-    preflight=("$train_python" -B -m sim2real.cli.train --preflight "motion.bundle=$bundle" "task.episode_length_s=$ep" "${common[@]}")
-    train=("$train_python" -u -B -m sim2real.cli.train --run-name "$run" "motion.bundle=$bundle" "task.episode_length_s=$ep" "${common[@]}")
+    preflight=("$train_python" -B -m rl_infra.cli.train --preflight "motion.bundle=$bundle" "task.episode_length_s=$ep" "${common[@]}")
+    train=("$train_python" -u -B -m rl_infra.cli.train --run-name "$run" "motion.bundle=$bundle" "task.episode_length_s=$ep" "${common[@]}")
     if [[ "$dry_run" -eq 1 ]]; then
         echo "    + ${preflight[*]}"
         echo "    + timeout $run_timeout ${train[*]} > $log_dir/train_$run.log 2>&1"

@@ -1,6 +1,6 @@
 # ZEST 通用奖励配置
 
-实现依据：用户提供的12项公式与参数。本次不声称复现论文的全部环境、终止逻辑或训练效果。实现位于 `src/sim2real/mdp/zest.py`，配置位于 `configs/reward/zest.yaml`。
+实现依据：用户提供的12项公式与参数。本次不声称复现论文的全部环境、终止逻辑或训练效果。实现位于 `rl_infra/mdp/zest.py`，配置位于 `configs/reward/zest.yaml`。
 
 `keyframe_kuabu` 已默认选择 `/reward: zest`。其他实验可显式使用 `reward=zest`；原 `stepping` 默认仍使用原来的两项初始奖励。
 

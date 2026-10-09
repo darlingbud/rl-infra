@@ -86,19 +86,19 @@
   "provenance": {
     "inputs": [
       {
-        "path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite/motion.npz",
+        "path": "external/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite/motion.npz",
         "sha256": "398078b36a276b32e020e278df500db5d05670e120af2e6932e5a36a4eba3155"
       },
       {
-        "path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite/motion_manifest.json",
+        "path": "external/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite/motion_manifest.json",
         "sha256": "c16db5cef9b58fc5a7cc454b7e200ae830be256b6a40cff071451febbf5a2cc9"
       },
       {
-        "path": "/home/donquiheto/work/sim2real/refactor/assets/robots/go2/isaaclab-urdf-9d22e9df/asset_manifest.json",
+        "path": "external/assets/robots/go2/isaaclab-urdf-9d22e9df/asset_manifest.json",
         "sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde"
       },
       {
-        "path": "/home/donquiheto/work/sim-lab/robot-keyframe-studio/scripts/export_urdf_training.py",
+        "path": "external/robot-keyframe-studio/scripts/export_urdf_training.py",
         "sha256": "a24fd428e7f01e80278046cb95d6d63041013ef0fb9b0eb740347f2660ef17a9"
       }
     ],
@@ -107,7 +107,7 @@
       "version": "1.0.0"
     },
     "parameters": {
-      "source_path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite",
+      "source_path": "external/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite",
       "source_joint_mapping": "identity by verified names, signs and zero frames",
       "foot_point_mapping": "URDF foot link origin = MJCF foot site + R_foot * [0.002,0,0]; joint angles unchanged",
       "base_translation_applied_m": [
@@ -213,7 +213,7 @@
       "tool": "export_urdf_training",
       "version": "1.0.0",
       "parameters": {
-        "source_path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite",
+        "source_path": "external/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite",
         "source_joint_mapping": "identity by verified names, signs and zero frames",
         "foot_point_mapping": "URDF foot link origin = MJCF foot site + R_foot * [0.002,0,0]; joint angles unchanged",
         "base_translation_applied_m": [
@@ -248,7 +248,7 @@
       "tool": "export_urdf_training",
       "version": "1.0.0",
       "parameters": {
-        "source_path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite",
+        "source_path": "external/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite",
         "source_joint_mapping": "identity by verified names, signs and zero frames",
         "foot_point_mapping": "URDF foot link origin = MJCF foot site + R_foot * [0.002,0,0]; joint angles unchanged",
         "base_translation_applied_m": [
@@ -283,7 +283,7 @@
       "tool": "export_urdf_training",
       "version": "1.0.0",
       "parameters": {
-        "source_path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite",
+        "source_path": "external/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite",
         "source_joint_mapping": "identity by verified names, signs and zero frames",
         "foot_point_mapping": "URDF foot link origin = MJCF foot site + R_foot * [0.002,0,0]; joint angles unchanged",
         "base_translation_applied_m": [
@@ -319,7 +319,7 @@
       "tool": "export_urdf_training",
       "version": "1.0.0",
       "parameters": {
-        "source_path": "/home/donquiheto/work/sim2real/refactor/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite",
+        "source_path": "external/imports/mjcf-source-before-urdf-training-20260907/side_step_keyframe_opposite",
         "source_joint_mapping": "identity by verified names, signs and zero frames",
         "foot_point_mapping": "URDF foot link origin = MJCF foot site + R_foot * [0.002,0,0]; joint angles unchanged",
         "base_translation_applied_m": [

@@ -3,8 +3,8 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 import pytest
-from sim2real.config.runtime import compose_experiment
-from sim2real.learning.rsl import restore
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.learning.rsl import restore
 
 
 ROOT = Path(__file__).resolve().parents[2]

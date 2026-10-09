@@ -19,16 +19,16 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 conda_root="${SIM2REAL_CONDA_ROOT:-$HOME/miniconda3}"
-collection_simulator="${SIM2REAL_UNITREE_MUJOCO:-$HOME/work/unitree_mujoco/simulate/build/unitree_mujoco}"
-export PYTHONPATH="$refactor_root/src${PYTHONPATH:+:$PYTHONPATH}"
+collection_simulator="${SIM2REAL_UNITREE_MUJOCO:?请设置 SIM2REAL_UNITREE_MUJOCO=<unitree_mujoco 可执行文件路径>}"
+export PYTHONPATH="$refactor_root${PYTHONPATH:+:$PYTHONPATH}"
 if [[ ! -f "$collection_model/policy.onnx" ]]; then
-  "${SIM2REAL_EXPORT_PYTHON:-$conda_root/envs/env_isaaclab/bin/python}" -m sim2real.cli.export_onnx \
+  "${SIM2REAL_EXPORT_PYTHON:-$conda_root/envs/env_isaaclab/bin/python}" -m rl_infra.cli.export_onnx \
     "$collection_model" --output "${collection_model}_onnx"
   collection_model="${collection_model}_onnx"
 fi
-"${SIM2REAL_MUJOCO_PYTHON:-$conda_root/envs/m2kdr/bin/python}" -m sim2real.cli.collect_sdk prepare \
+"${SIM2REAL_MUJOCO_PYTHON:-$conda_root/envs/m2kdr/bin/python}" -m rl_infra.cli.collect_sdk prepare \
   "$collection_model" --project-root "$refactor_root" --output "$collection_output" --duration "$collection_duration" \
   --simulator "$collection_simulator"
-exec "${SIM2REAL_SDK_PYTHON:-$conda_root/envs/deploy/bin/python}" -m sim2real.cli.collect_sdk run \
+exec "${SIM2REAL_SDK_PYTHON:-$conda_root/envs/deploy/bin/python}" -m rl_infra.cli.collect_sdk run \
   "$collection_output/runtime.json" \
   --simulator "$collection_simulator" "${collection_args[@]}"

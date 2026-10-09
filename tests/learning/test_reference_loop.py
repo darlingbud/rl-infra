@@ -7,9 +7,9 @@ import unittest
 import numpy as np
 import torch
 
-from sim2real.config.runtime import compose_experiment
-from sim2real.motions.loop import effective_loop, runtime_reference_arrays, advance_frames
-from sim2real.motions.validation import inspect_motion
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.motions.loop import effective_loop, runtime_reference_arrays, advance_frames
+from rl_infra.motions.validation import inspect_motion
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -34,7 +34,7 @@ class LoopTests(unittest.TestCase):
         arrays = runtime_reference_arrays(motion,loop)
         self.assertEqual(len(arrays['timestamps']),140)
         dt = 1/float(arrays['fps'])
-        from sim2real.motions.prepare import derivative,angular_velocity
+        from rl_infra.motions.prepare import derivative,angular_velocity
         np.testing.assert_array_equal(arrays['joint_vel'],derivative(arrays['joint_pos'].astype(float),dt,True).astype(np.float32))
         np.testing.assert_array_equal(arrays['body_lin_vel_w'],derivative(arrays['body_pos_w'].astype(float),dt,True).astype(np.float32))
         expected=np.stack([angular_velocity(arrays['body_quat_w'][:,i].astype(float),dt,True)
@@ -77,7 +77,7 @@ class LoopTests(unittest.TestCase):
             effective_loop(motion,'repeat')
 
     def test_loop_configuration(self):
-        from sim2real.config.schema import Motion
+        from rl_infra.config.schema import Motion
         self.assertEqual(Motion().loop_mode,'manifest')
         self.assertEqual(Motion().loop_stationary_s,0.)
         c = compose_experiment(ROOT).config

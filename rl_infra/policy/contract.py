@@ -1,0 +1,63 @@
+"""Current policy metadata only; historical observation layouts are rejected."""
+from rl_infra.policy.observation_spec import layout, widths, validate_observation, REFERENCE
+from rl_infra.config.reward import tracking_names
+from rl_infra.policy.action_scale import resolve_scale
+
+
+def interface(config, joint_names, topology=None):
+    validate_observation(config.observation)
+    if topology is not None:
+        links = topology['link_names']
+        shapes = topology['shape_count']
+        if not links or len(set(links)) != len(links) or type(shapes) is not int or shapes <= 0:
+            raise ValueError('Invalid physical topology for Critic dimensions')
+        if topology['shape_order'] != 'PhysX articulation material-property index':
+            raise ValueError('Unknown shape material ordering')
+    sizes = widths(len(joint_names),len(config.robot.keybody_names),
+                   len(topology['link_names']) if topology else 0,
+                   topology['shape_count'] if topology else 0,len(config.observation.future_reference_offsets),
+                   len(tracking_names(config.reward)))
+    obs = config.observation
+    return {
+        'schema_version':'2.0', 'joint_names':list(joint_names),
+        'keybody_names':list(config.robot.keybody_names), 'physical_topology':topology,
+        'observations':{'actor':layout(obs,'actor',sizes),
+                        'critic':layout(obs,'critic',sizes) if topology else None},
+        'history':{'offsets':list(obs.history_offsets),'order':obs.history_order,
+                   'layout':obs.history_layout,'reset_fill':obs.reset_fill},
+        'reference':{'current_offset_steps':obs.reference_time_offset_steps,
+                     'future_offsets':list(obs.future_reference_offsets),'fields':list(REFERENCE),
+                     'future_layout':'step_major','horizon_s':config.task.episode_length_s,
+                     'boundary':'clamp_episode_time_then_apply_clip_loop',
+                     'action_target_offset_steps':1,'reward_target_offset_steps':1,
+                     'sampling':'linear_positions_and_velocities; shortest_slerp_quaternion; left_contact'},
+        'control_dt':config.sim.dt*config.sim.decimation,
+        'action':{'kind':config.action.kind,'scale':resolve_scale(config.action.scale,joint_names),'squash':config.action.squash,
+                  'clip':config.action.clip,'clip_target_to_limits':config.action.clip_target_to_limits,
+                  'order':(['squash','clip_if_set'] if config.action.squash == 'tanh' else
+                           (['clip_if_set'] if config.action.clip is not None else []))+['scale','add_endpoint_reference']+
+                    (['soft_joint_limits'] if config.action.clip_target_to_limits else [])},
+        'normalization':obs.normalization,
+        'semantics':{'joint_pos':'absolute rad','joint_vel':'rad/s',
+                     'last_action':'previous raw output before squash and scale; zero at reset',
+                     'gravity':'unit gravity in full base frame',
+                     'keybody_positions_b':'R_base^T (p_keybody-p_base)',
+                     'keybody_linear_velocities_b':'R_base^T v_keybody_world; not relative velocity',
+                     'tracking_rewards':{'names':list(tracking_names(config.reward)),
+                                         'values':'unweighted exponential kernels, no dt'},
+                     'task_phase':'current clip phase normalized by clip period',
+                     'materials':'each PhysX shape: static friction, dynamic friction, restitution',
+                     'actor_noise':'DR Gaussian noise before history insertion; Critic clean'},
+    }
+
+
+def validate_interface(config, saved, joint_names, *, topology=None):
+    if saved.get('schema_version') != '2.0' or saved.get('physical_topology') is None:
+        raise ValueError('Expected resolved current policy contract (schema 2.0)')
+    # Offline callers can validate saved metadata without a simulator. Runtime
+    # Critic restoration must supply actual topology: equal width is not enough
+    # when link-mass or material channels have changed ordering.
+    expected = interface(config,joint_names,topology if topology is not None else saved['physical_topology'])
+    for key,value in expected.items():
+        if saved.get(key) != value:
+            raise ValueError('Policy interface/config mismatch: '+key)

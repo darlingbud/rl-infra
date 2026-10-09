@@ -32,7 +32,7 @@ for i in "${!names[@]}"; do
   name="${names[$i]}"; ov="${ovs[$i]}"; rn="$ts-sweep-$name"
   (
     echo "[$name] start $(date +%H:%M:%S) $rn"
-    PYTHONPATH=src "$py" -u -m sim2real.cli.train --run-name "$rn" \
+    PYTHONPATH=. "$py" -u -m rl_infra.cli.train --run-name "$rn" \
       motion.bundle="$motion" rsi.bin_length=5 train.iterations="$ITER" $ov >"$out/$name.log" 2>&1
     echo "[$name] exit=$? $(date +%H:%M:%S)"
   ) &

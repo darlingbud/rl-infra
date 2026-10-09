@@ -2,7 +2,7 @@
 # 宽松奖励 + 增强探索的实验档位：针对"关卡 2（奖励梯度被 σ 饱和）"与"关卡 3（探索不足）"。
 # 与 default 的唯一差别在文件末尾的三处覆盖（reward / algorithm / network），
 # 观测项、终止、RSI、DR、动作、环境数与迭代数全部沿用 default，便于与基线直接对照。
-# 用法：python -m sim2real.cli.train --run-name <name> experiment=loose_reward \
+# 用法：python -m rl_infra.cli.train --run-name <name> experiment=loose_reward \
 #          motion.bundle=assets/motions/<bundle>
 defaults:
   - /environment/robot@robot: go2_default

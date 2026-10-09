@@ -1,8 +1,11 @@
 # 新框架 ONNX 实机验证
 
 入口 `scripts/onnxreal.sh EXPORT_DIRECTORY ROBOT_INTERFACE`。这是与 onnxplay.sh 分开的实机入口。
-原有 deploy/go2_stepping_real.py / go2_stepping_sdk.py 不修改；新适配器复用其 DDS 接收、运动模式释放、
-交互确认和站立流程，替换固定 336 维观测及策略部分。因此当前仍依赖同一仓库的旧 deploy/ 目录。
+低层接管流程（DDS 接收、运动模式释放、交互确认、站立与阻尼收尾）原先复用外部
+`rl_infra/deploy/` 的 `go2_stepping_real.py` / `go2_stepping_sdk.py`；现已**逐字内化**到本仓
+`rl_infra/backends/unitree/`（`joints.py` 关节序与限位、`session.py` 接管会话），
+**不再依赖任何外部仓库**，也不再需要 `SIM2REAL_LEGACY_DEPLOY_DIR`。内化时只丢掉旧树里
+336 维策略专属的部分（obs 契约、track/deploy.yaml 加载、只服务于旧入口的 `--diagnose-*`）。
 
 ## 启动模式
 

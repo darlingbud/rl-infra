@@ -17,6 +17,6 @@ if [[ $# -lt 1 || "$1" == --help || "$1" == -h ]]; then
   exit 0
 fi
 conda_root="${SIM2REAL_CONDA_ROOT:-$HOME/miniconda3}"
-export PYTHONPATH="${refactor_root}/src${PYTHONPATH:+:${PYTHONPATH}}"
+export PYTHONPATH="${refactor_root}${PYTHONPATH:+:${PYTHONPATH}}"
 exec "${SIM2REAL_SDK_PYTHON:-$conda_root/envs/deploy/bin/python}" -B -u \
-  -m sim2real.cli.monitor_joints "$@"
+  -m rl_infra.cli.monitor_joints "$@"

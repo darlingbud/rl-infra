@@ -1,7 +1,7 @@
 """Temporary operator-run experiment: filter Actor dq only, preserving native feedback."""
 import numpy as np
-from sim2real.cli import collect_real
-from sim2real.collection import sdk
+from rl_infra.cli import collect_real
+from rl_infra.collection import sdk
 
 ALPHA = 0.5
 

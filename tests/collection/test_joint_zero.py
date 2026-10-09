@@ -4,8 +4,8 @@ import unittest
 
 import numpy as np
 
-from sim2real.cli import joint_zero
-from sim2real.collection.calibration import (holdings, load_segment, pattern, reference_stance,
+from rl_infra.cli import joint_zero
+from rl_infra.collection.calibration import (holdings, load_segment, pattern, reference_stance,
                                              report, stable_window)
 
 ROOT = Path(__file__).resolve().parents[2]

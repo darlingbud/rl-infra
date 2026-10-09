@@ -18,7 +18,7 @@ done
 if [[ -z "$collection_output" ]]; then
   collection_output="$refactor_root/outputs/collection/isaaclab_$(date +%Y%m%dT%H%M%S)_$$"
 fi
-export PYTHONPATH="$refactor_root/src${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$refactor_root${PYTHONPATH:+:$PYTHONPATH}"
 conda_root="${SIM2REAL_CONDA_ROOT:-$HOME/miniconda3}"
 exec "${SIM2REAL_ISAACLAB_PYTHON:-$conda_root/envs/env_isaaclab/bin/python}" \
-  -m sim2real.cli.play "$collection_model" --record-csv "$collection_output" "${collection_args[@]}"
+  -m rl_infra.cli.play "$collection_model" --record-csv "$collection_output" "${collection_args[@]}"

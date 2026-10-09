@@ -76,7 +76,7 @@ for entry in "${entries[@]}"; do
     fi
     if [[ ! -f "$onnx_dir/policy.onnx" ]]; then
         echo "    导出 ONNX"
-        PYTHONPATH="$root/src" "$py" -B -m sim2real.cli.export_onnx "$export_dir" --output "$onnx_dir" >/dev/null 2>&1 \
+        PYTHONPATH="$root" "$py" -B -m rl_infra.cli.export_onnx "$export_dir" --output "$onnx_dir" >/dev/null 2>&1 \
             || { echo "    ONNX 导出失败，跳过"; pending=$((pending + 1)); continue; }
     fi
     echo "    ✓ $onnx_dir"

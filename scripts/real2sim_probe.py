@@ -51,7 +51,7 @@ JOINTS = [
 KIND = {j: ("calf" if j.endswith("calf_joint") else "hip" if j.endswith("hip_joint") else "thigh")
         for j in JOINTS}
 
-# --dump-csv 的列名与实机 src/sim2real/cli/joint_sweep.py 的 CSV 逐字相同：
+# --dump-csv 的列名与实机 rl_infra/cli/joint_sweep.py 的 CSV 逐字相同：
 # 仿真与实机产出同格式文件，同一套离线拟合器吃两边数据。
 DUMP_COLS = (['time', 'round', 'phase', 'joint', 'speed_cmd', 'sign', 't_seg', 'kp', 'kd',
               'cmd_q', 'q_err_others_max', 'volt', 'temp_max', 'foot_force_total']

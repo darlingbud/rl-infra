@@ -3,7 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 import pytest
 import torch
-from sim2real.learning.rsl import load_rsl
+from rl_infra.learning.rsl import load_rsl
 
 load_rsl(Path(__file__).resolve().parents[2]/'third_party/rsl_rl')
 from rsl_rl.utils.finite_checks import assert_finite

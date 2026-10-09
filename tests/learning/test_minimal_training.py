@@ -9,11 +9,11 @@ import unittest
 import torch
 from tensordict import TensorDict
 
-from sim2real.config.runtime import compose_experiment
-from sim2real.learning.rsl import load_rsl, make_runner, restore, remaining_iterations
-from sim2real.policy.tensor import action_target, interface
-from sim2real.policy.observations import SparseHistory
-from sim2real.tasks.mimic import evaluate_termination
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.learning.rsl import load_rsl, make_runner, restore, remaining_iterations
+from rl_infra.policy.tensor import action_target, interface
+from rl_infra.policy.observations import SparseHistory
+from rl_infra.tasks.mimic import evaluate_termination
 
 
 ROOT = Path(__file__).resolve().parents[2]

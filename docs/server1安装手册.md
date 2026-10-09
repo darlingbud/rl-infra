@@ -1,6 +1,6 @@
-# server1 Sim2Real 安装手册
+# Sim2Real 安装手册
 
-本文档记录 `server1` 上 `sim2real/refactor` 项目的实际安装过程。当前项目信息以 `refactor/` 为准；本文只收录已经在目标服务器执行并验证通过的命令，后续环境安装按阶段追加。
+本文档记录在目标服务器（本文以 `server1` 为例）上安装本仓库的实际过程。仓库根目录下文统一用 `$REPO` 指代；本文只收录已在目标机器执行并验证通过的命令，后续环境安装按阶段追加。
 
 ## 1. 服务器基线
 
@@ -12,8 +12,7 @@
 | 用户 | `xiaoyang` |
 | 系统 | Ubuntu 22.04, x86_64 |
 | Shell | Bash |
-| 仓库目录 | `/home/xiaoyang/work/sim2real` |
-| 当前项目目录 | `/home/xiaoyang/work/sim2real/refactor` |
+| 仓库目录 | `$REPO`（下文统一用它指代，例如 `$HOME/work/rl-infra`） |
 | GPU | NVIDIA RTX PRO 5000 Blackwell, 48935 MiB |
 | NVIDIA 驱动 | 580.126.20 |
 
@@ -21,7 +20,8 @@
 
 ```bash
 ssh server1
-cd ~/work/sim2real/refactor
+export REPO="$HOME/work/rl-infra"   # 本仓库所在目录；下文统一用 $REPO 指代
+cd "$REPO"
 ```
 
 ## 2. 安装 Miniconda
@@ -30,7 +30,7 @@ cd ~/work/sim2real/refactor
 
 | 项目 | 实际值 |
 |---|---|
-| 安装目录 | `/home/xiaoyang/miniconda3` |
+| 安装目录 | `$HOME/miniconda3` |
 | Conda | 26.7.1 |
 | Base Python | 3.14.7 |
 | 自动激活 base | 关闭 |
@@ -107,7 +107,7 @@ conda config --show auto_activate_base
 
 ```text
 conda 26.7.1
-/home/xiaoyang/miniconda3
+$HOME/miniconda3
 auto_activate: False
 ```
 
@@ -115,7 +115,7 @@ auto_activate: False
 
 ## 3. 固定版本组合
 
-当前 `refactor/sim2real-v2` 分支采用以下版本：
+本项目当前分支采用以下版本：
 
 | 组件 | 固定版本 |
 |---|---|
@@ -127,7 +127,7 @@ auto_activate: False
 
 版本依据：
 
-- 当前项目的 `refactor/pyproject.toml` 要求 Python >=3.10、Torch >=2.6。
+- 本仓库的 `$REPO/pyproject.toml` 要求 Python >=3.10、Torch >=2.6。
 - Isaac Lab v2.3.0 官方发布说明明确该版本基于 Isaac Sim 5.1。
 - Isaac Lab v2.3.0 官方 pip 安装页要求 Isaac Sim 5.x 使用 Python 3.11，并给出上述 Isaac Sim、PyTorch 和 torchvision 固定版本。
 - 上述官方组合满足当前项目约束。
@@ -161,8 +161,8 @@ auto_activate: False
 
 ```text
 Python 3.11.16
-pip 26.2.1 from /home/xiaoyang/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/pip (python 3.11)
-env_isaaclab /home/xiaoyang/miniconda3/envs/env_isaaclab
+pip 26.2.1 from $HOME/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/pip (python 3.11)
+env_isaaclab $HOME/miniconda3/envs/env_isaaclab
 ```
 
 交互登录后激活：
@@ -243,7 +243,7 @@ curl -fL --retry 3 --connect-timeout 20 \
   https://codeload.github.com/isaac-sim/IsaacLab/tar.gz/refs/tags/v2.3.0
 sha256sum ~/.cache/codex-deploy/IsaacLab-v2.3.0.tar.gz
 scp ~/.cache/codex-deploy/IsaacLab-v2.3.0.tar.gz \
-  server1:/home/xiaoyang/work/IsaacLab-v2.3.0.tar.gz
+  server1:~/work/IsaacLab-v2.3.0.tar.gz
 ```
 
 本次归档 SHA-256：
@@ -301,13 +301,13 @@ isaaclab_mimic=1.0.15
 No broken requirements found.
 ```
 
-## 8. 安装 sim2real/refactor
+## 8. 安装本项目
 
 ```bash
 source ~/miniconda3/etc/profile.d/conda.sh
 conda activate env_isaaclab
 export PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
-cd ~/work/sim2real/refactor
+cd "$REPO"
 python -m pip install -e '.[train,mujoco]'
 python -m pip check
 ```
@@ -315,8 +315,8 @@ python -m pip check
 已验证：
 
 ```text
-sim2real=0.1.0
-module=/home/xiaoyang/work/sim2real/refactor/src/sim2real/__init__.py
+rl_infra=0.1.0
+module=$REPO/rl_infra/__init__.py
 mujoco=3.13.0
 No broken requirements found.
 ```
@@ -324,10 +324,10 @@ No broken requirements found.
 ## 9. 项目 CPU 测试和训练预检
 
 ```bash
-cd ~/work/sim2real/refactor
-PYTHONPATH=src python -B -m unittest discover -s tests/config -v
-PYTHONPATH=src python -B -m unittest discover -s tests/motions -v
-PYTHONPATH=src python -B -m unittest discover -s tests/learning -v
+cd "$REPO"
+PYTHONPATH=. python -B -m unittest discover -s tests/config -v
+PYTHONPATH=. python -B -m unittest discover -s tests/motions -v
+PYTHONPATH=. python -B -m unittest discover -s tests/learning -v
 ```
 
 本次验证结果：
@@ -406,15 +406,15 @@ Conda deactivate restored the previous LD_LIBRARY_PATH
 ```bash
 source ~/miniconda3/etc/profile.d/conda.sh
 conda activate env_isaaclab
-cd ~/work/sim2real/refactor
-sim2real-train --run-name server1-smoke-v1 \
+cd "$REPO"
+sim2real-train --run-name smoke-v1 \
   experiment=jumping_jack_boss \
   train.num_envs=16 \
   train.iterations=2 \
   train.save_interval=1
 ```
 
-命令退出码为 0，产物目录为 `runs/jumping_jack_boss/server1-smoke-v1/`。已验证：
+命令退出码为 0，产物目录为 `runs/jumping_jack_boss/smoke-v1/`。已验证：
 
 ```text
 training_result.status=completed

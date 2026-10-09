@@ -13,8 +13,8 @@ import unittest
 
 from omegaconf import OmegaConf
 
-from sim2real.cli.config import main
-from sim2real.config.runtime import ConfigurationError, compose_experiment
+from rl_infra.cli.config import main
+from rl_infra.config.runtime import ConfigurationError, compose_experiment
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -158,7 +158,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_composition_does_not_import_backends(self):
         subprocess.run([sys.executable, '-B', '-c',
-                        'import sys; from sim2real.config.runtime import compose_experiment; '
+                        'import sys; from rl_infra.config.runtime import compose_experiment; '
                         f'compose_experiment({str(ROOT)!r}); '
                         "assert not set(sys.modules).intersection({'torch','isaaclab','isaacsim','mujoco','unitree_sdk2py'})"], check=True)
 

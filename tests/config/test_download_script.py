@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from sim2real.cli.download import REMOTE_DISCOVER, download, safe_name
+from rl_infra.cli.download import REMOTE_DISCOVER, download, safe_name
 
 
 class DownloadTests(unittest.TestCase):

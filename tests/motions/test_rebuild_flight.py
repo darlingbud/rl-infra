@@ -4,8 +4,8 @@ import unittest
 
 import numpy as np
 
-from sim2real.motions.rebuild_flight import rebuild_flight
-from sim2real.motions.validation import inspect_motion
+from rl_infra.motions.rebuild_flight import rebuild_flight
+from rl_infra.motions.validation import inspect_motion
 
 
 ROOT = Path(__file__).resolve().parents[2]

@@ -3,14 +3,14 @@
 No DDS, no robot: the capture path is driven with synthetic LowState and
 SportModeState messages so the written payload can be checked against the two
 consumers that read it (`prepare_motion --adapter unitree-recording` and
-`sim2real.motions.rebuild_flight`).
+`rl_infra.motions.rebuild_flight`).
 """
 from types import SimpleNamespace as NS
 
 import numpy as np
 import pytest
 
-from sim2real.cli.record_real import (SDK_NAMES, Streams, build_arrays, flight_report,
+from rl_infra.cli.record_real import (SDK_NAMES, Streams, build_arrays, flight_report,
                                      gate_failures, main, posture_report, recent_payload,
                                      standing_report)
 

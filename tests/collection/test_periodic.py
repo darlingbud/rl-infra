@@ -1,4 +1,4 @@
-from sim2real.collection.periodic import DeadlinePacer, PeriodicThread
+from rl_infra.collection.periodic import DeadlinePacer, PeriodicThread
 
 
 def test_deadlines_subtract_work_and_skip_overrun():

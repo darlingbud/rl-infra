@@ -17,7 +17,7 @@ def active_recording(processes):
         # Skip shell wrappers and unrelated processes, including this SSH query.
         if not args or not Path(args[0]).name.startswith('python'):
             continue
-        if '-m' not in args or args[args.index('-m')+1:args.index('-m')+2] != ['sim2real.cli.train']:
+        if '-m' not in args or args[args.index('-m')+1:args.index('-m')+2] != ['rl_infra.cli.train']:
             continue
         if '--rerun-recording-id' in args and '--rerun-url' in args:
             names.append(args[args.index('--rerun-recording-id')+1])

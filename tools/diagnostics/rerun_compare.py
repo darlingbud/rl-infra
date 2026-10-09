@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from urllib.request import ProxyHandler, build_opener
 import webbrowser
 
-from sim2real.infra.servers import load_servers
+from rl_infra.infra.servers import load_servers
 
 
 # Existing receiver ports: HTTP 19090, WebSocket 19877.

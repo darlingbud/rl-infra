@@ -15,7 +15,7 @@
 #   runtime.json               prepare 产物（保留原始绝对路径，便于追溯）
 #   runtime_reference.npz      prepare 产物（运行时参考，含 loop 设定）
 #   relocalize.py              把 runtime.json 的 model/motion 改写成包内相对路径
-#   run.sh                     下游入口：自动定位包内路径后调用 sim2real.cli.sdk_validate run
+#   run.sh                     下游入口：自动定位包内路径后调用 rl_infra.cli.sdk_validate run
 #   motion/                    可选（--with-motion）：运动包，供下游自行 prepare 或核对
 #   MANIFEST.sha256            包内全部文件的哈希
 #   README_deploy.txt          环境依赖、模型参数、运行方式与安全说明
@@ -100,10 +100,10 @@ echo "  已复制导出包 5 个文件"
 # 3) prepare（生成 runtime.json 与 runtime_reference.npz）
 echo
 echo "--- [3/5] prepare 运行时参考 ---"
-prepare_args=( -B -m sim2real.cli.sdk_validate prepare "$export_dir"
+prepare_args=( -B -m rl_infra.cli.sdk_validate prepare "$export_dir"
                --project-root "$root" --output "$pkg/runtime.json" )
 [[ -n "$loop_stationary" ]] && prepare_args+=( --loop-stationary-s "$loop_stationary" )
-if ! PYTHONPATH="$root/src${PYTHONPATH:+:$PYTHONPATH}" "$py_prepare" "${prepare_args[@]}"; then
+if ! PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" "$py_prepare" "${prepare_args[@]}"; then
     echo "prepare 失败" >&2; exit 1
 fi
 mv "$pkg/../runtime_reference.npz" "$pkg/runtime_reference.npz" 2>/dev/null || true
@@ -147,7 +147,7 @@ cat > "$pkg/run.sh" <<'SH'
 #!/usr/bin/env bash
 # 下游入口：调用 SDK / 实机控制器，使用包内相对路径的 runtime.json（可从任意目录执行）。
 # 需要的环境变量：
-#   SIM2REAL_REPO       仓库根目录（默认 $HOME/work/rl-infra；必须含 src/sim2real）
+#   SIM2REAL_REPO       仓库根目录（默认 $HOME/work/rl-infra；必须含 rl_infra）
 #   SIM2REAL_SIMULATOR  仿真器路径（仅仿真路径）
 #   SIM2REAL_ONNX_REAL_IFACE  给出后走实机入口（如 enp12s0）
 # 用法: bash run.sh [额外参数，例如 --duration 8 / --sequence other/runtime.json]
@@ -155,18 +155,18 @@ set -uo pipefail
 pkg="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo="${SIM2REAL_REPO:-$HOME/work/rl-infra}"
 python="${SIM2REAL_SDK_PYTHON:-$HOME/miniconda3/envs/deploy/bin/python}"
-simulator="${SIM2REAL_SIMULATOR:-$HOME/work/unitree_mujoco/simulate/build/unitree_mujoco}"
-if [[ ! -f "$repo/src/sim2real/cli/sdk_validate.py" ]]; then
-    echo "找不到仓库代码: $repo/src/sim2real（用 SIM2REAL_REPO 指定仓库根目录）" >&2
+simulator="${SIM2REAL_SIMULATOR:?请设置 SIM2REAL_SIMULATOR=<unitree_mujoco 可执行文件路径>}"
+if [[ ! -f "$repo/rl_infra/cli/sdk_validate.py" ]]; then
+    echo "找不到仓库代码: $repo/rl_infra（用 SIM2REAL_REPO 指定仓库根目录）" >&2
     exit 3
 fi
-export PYTHONPATH="$repo/src${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$repo${PYTHONPATH:+:$PYTHONPATH}"
 if [[ -n "${SIM2REAL_ONNX_REAL_IFACE:-}" ]]; then
     # 实机入口需要 legacy commissioning 树，与仿真入口分开
-    exec "$python" -B -m sim2real.cli.onnx_real "$pkg/runtime.json" \
+    exec "$python" -B -m rl_infra.cli.onnx_real "$pkg/runtime.json" \
          --iface "$SIM2REAL_ONNX_REAL_IFACE" "${@}"
 fi
-exec "$python" -B -m sim2real.cli.sdk_validate run "$pkg/runtime.json" \
+exec "$python" -B -m rl_infra.cli.sdk_validate run "$pkg/runtime.json" \
      --simulator "$simulator" "${@}"
 SH
 chmod +x "$pkg/run.sh"
@@ -204,7 +204,7 @@ print()
 print('## 运行环境')
 print('- 推理: onnxruntime（仓库 envs/deploy 已具备）')
 print('- 若现场重新 prepare: envs/m2kdr（MuJoCo + OmegaConf）+ 本包内 motion/ 与仓库配置')
-print('- 实机: 需要 legacy commissioning 树（默认 ~/work/sim2real/deploy，可用 SIM2REAL_LEGACY_DEPLOY_DIR 指定）')
+print('- 实机: 不需要任何外部仓库；低层接管会话与关节约定都在rl_infra/backends/unitree/ 内')
 print()
 print('## 运行（控制器代码来自仓库，用 SIM2REAL_REPO 指定仓库根目录）')
 print('- 仿真: SIM2REAL_REPO=~/work/rl-infra SIM2REAL_SIMULATOR=/path/to/unitree_mujoco bash run.sh --duration 8')

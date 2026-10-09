@@ -17,7 +17,7 @@
 #   --motion BUNDLE  training package whose stationary frames define the reference stance;
 #                    when given, the zero table is identified right after the last hold
 #   --holding-kp     Kp actually active during the holds (1 or 12 values); lets the tool
-#                    subtract the PD droop from the offset, see tools/sim2real.cli.joint_zero
+#                    subtract the PD droop from the offset, see rl_infra.cli.joint_zero
 set -euo pipefail
 
 refactor_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -106,14 +106,14 @@ if [[ -n "$motion" ]]; then
   echo
   echo "== 识别零位（reference stance 取 $motion 的静止帧） =="
   # shellcheck disable=SC2086
-  PYTHONPATH="$refactor_root/src${PYTHONPATH:+:$PYTHONPATH}" \
-    "${SIM2REAL_PYTHON:-$HOME/miniconda3/envs/env_isaaclab/bin/python}" -B -m sim2real.cli.joint_zero \
+  PYTHONPATH="$refactor_root${PYTHONPATH:+:$PYTHONPATH}" \
+    "${SIM2REAL_PYTHON:-$HOME/miniconda3/envs/env_isaaclab/bin/python}" -B -m rl_infra.cli.joint_zero \
     "$output"/stand_*/recording.npz \
     --motion "$motion" --output "$output/report" \
     ${holding_kp:+--holding-kp $holding_kp}
 else
   echo
   echo "识别命令（--motion 指向该动作的训练包）:"
-  echo "  PYTHONPATH=src \$SIM2REAL_PYTHON -B -m sim2real.cli.joint_zero \\"
+  echo "  PYTHONPATH=. \$SIM2REAL_PYTHON -B -m rl_infra.cli.joint_zero \\"
   echo "    $output/stand_*/recording.npz --motion assets/motions/<bundle> --output $output/report"
 fi

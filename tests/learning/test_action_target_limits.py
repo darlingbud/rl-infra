@@ -7,11 +7,11 @@ import unittest
 import numpy as np
 import torch
 
-from sim2real.config.runtime import compose_experiment
-from sim2real.motions.validation import inspect_motion
-from sim2real.motions.loop import effective_loop, runtime_reference_arrays
-from sim2real.policy.actions import action_target as numpy_target
-from sim2real.policy.tensor import action_target, interface
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.motions.validation import inspect_motion
+from rl_infra.motions.loop import effective_loop, runtime_reference_arrays
+from rl_infra.policy.actions import action_target as numpy_target
+from rl_infra.policy.tensor import action_target, interface
 
 ROOT = Path(__file__).resolve().parents[2]
 

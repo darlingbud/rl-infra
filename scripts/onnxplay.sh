@@ -32,15 +32,15 @@ conda_root="${SIM2REAL_CONDA_ROOT:-$HOME/miniconda3}"
 export_python="${SIM2REAL_EXPORT_PYTHON:-$conda_root/envs/env_isaaclab/bin/python}"
 prepare_python="${SIM2REAL_MUJOCO_PYTHON:-$conda_root/envs/m2kdr/bin/python}"
 sdk_python="${SIM2REAL_SDK_PYTHON:-$conda_root/envs/deploy/bin/python}"
-simulator="${SIM2REAL_UNITREE_MUJOCO:-$HOME/work/unitree_mujoco/simulate/build/unitree_mujoco}"
-export PYTHONPATH="${refactor_root}/src${PYTHONPATH:+:${PYTHONPATH}}"
+simulator="${SIM2REAL_UNITREE_MUJOCO:?请设置 SIM2REAL_UNITREE_MUJOCO=<unitree_mujoco 可执行文件路径>}"
+export PYTHONPATH="${refactor_root}${PYTHONPATH:+:${PYTHONPATH}}"
 if [[ ! -f "$model_dir/policy.onnx" ]]; then
-  "$export_python" -B -m sim2real.cli.export_onnx "$model_dir" --output "${model_dir}_onnx"
+  "$export_python" -B -m rl_infra.cli.export_onnx "$model_dir" --output "${model_dir}_onnx"
   model_dir="${model_dir}_onnx"
 fi
 mkdir -p "$refactor_root/outputs/sdk"
 run_dir="$(mktemp -d "$refactor_root/outputs/sdk/onnxplay_XXXXXXXX")"
-"$prepare_python" -B -m sim2real.cli.sdk_validate prepare "$model_dir" \
+"$prepare_python" -B -m rl_infra.cli.sdk_validate prepare "$model_dir" \
   --project-root "$refactor_root" --output "$run_dir/runtime.json" "${prepare_args[@]+"${prepare_args[@]}"}"
 echo "SDK record directory: $run_dir"
 run_args=("$run_dir/runtime.json" --simulator "$simulator")
@@ -58,7 +58,7 @@ if [[ $show_reference -eq 1 ]]; then
     run_args+=(--shadow-state)
     # 影子只读运行记录：状态流停止（RL 结束）后它会自己退出，所以给一个够长的上限即可。
     # 输出留档，便于事后确认窗口是否真的起来过。
-    "$prepare_python" -B -m sim2real.cli.shadow_view "$run_dir" \
+    "$prepare_python" -B -m rl_infra.cli.shadow_view "$run_dir" \
       --project-root "$refactor_root" --duration 3600 \
       >"$run_dir/shadow_view.log" 2>&1 &
     shadow_pid=$!
@@ -66,7 +66,7 @@ if [[ $show_reference -eq 1 ]]; then
     echo "[shadow] 影子窗口已启动（策略镜像 + 参考幽灵），RL 阶段开始后显示；日志：$run_dir/shadow_view.log"
   fi
 fi
-"$sdk_python" -B -m sim2real.cli.sdk_validate run "${run_args[@]}" \
+"$sdk_python" -B -m rl_infra.cli.sdk_validate run "${run_args[@]}" \
   "${forward[@]+"${forward[@]}"}"
 status=$?
 cleanup

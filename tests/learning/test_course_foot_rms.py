@@ -1,5 +1,5 @@
 import torch
-from sim2real.curricula.unified import course_errors
+from rl_infra.curricula.unified import course_errors
 
 
 def test_rms_uses_four_distances_and_preserves_termination_max():

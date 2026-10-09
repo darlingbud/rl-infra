@@ -1,18 +1,18 @@
 # 训练服务器清单 —— 所有需要 SSH 的工具的唯一数据源。
 #
-# 消费方：src/sim2real/cli/download.py、scripts/tensorboard.sh、scripts/latest_run.sh、
+# 消费方：rl_infra/cli/download.py、scripts/tensorboard.sh、scripts/latest_run.sh、
 #         tools/diagnostics/rerun_compare.py、tools/server_management/dance30/*.sh
 # 加一台机器、换端口或改账号时**只改这个文件**，不要在脚本里再写死主机名或路径。
 #
 # 读取方式：
-#   Python : from sim2real.infra.servers import load_servers, resolve_server
+#   Python : from rl_infra.infra.servers import load_servers, resolve_server
 #   Shell  : bash scripts/servers.sh --get 3 ssh    /  --shell 3  /  --ids  /  --usage
 #
 # 字段：
 #   ssh               ~/.ssh/config 里的 Host 别名（真正的地址与密钥在那边，本文件不复制）
 #   user              远端账号（决定远端 home）
 #   remote_root       远端仓库根目录
-#   remote_python     远端运行 sim2real CLI 的解释器（download 的远端探测、tensorboard 都用它）
+#   remote_python     远端运行 rl_infra CLI 的解释器（download 的远端探测、tensorboard 都用它）
 #   tensorboard_port  本机转发端口；每条服务器固定一个，便于同时看多台
 #   rerun_http/ws     本机 rerun viewer 的转发端口（ssh -L 用；端口本身可任意选，只要不冲突）
 #

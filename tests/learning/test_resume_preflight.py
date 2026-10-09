@@ -4,9 +4,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from sim2real.config.runtime import compose_experiment
-from sim2real.learning.preflight import check_resume_files, preflight
-from sim2real.policy.contract import interface
+from rl_infra.config.runtime import compose_experiment
+from rl_infra.learning.preflight import check_resume_files, preflight
+from rl_infra.policy.contract import interface
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_missing_checkpoint_fails_before_motion_or_physics(tmp_path,mode):
     experiment = compose_experiment(ROOT,[f'train.resume_mode={mode}',
         f'train.checkpoint={tmp_path / "missing.pt"}'])
-    with patch('sim2real.learning.preflight.inspect_motion',side_effect=AssertionError('too late')):
+    with patch('rl_infra.learning.preflight.inspect_motion',side_effect=AssertionError('too late')):
         with pytest.raises(ValueError,match='checkpoint file not found'):
             preflight(experiment)
 

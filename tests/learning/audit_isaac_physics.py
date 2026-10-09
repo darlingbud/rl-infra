@@ -1,6 +1,6 @@
 """Explicit short GPU diagnostic: compare loaded nominal physics to the URDF.
 
-Run with env_isaaclab, PYTHONPATH=src. No training, transport or robot commands.
+Run with env_isaaclab, PYTHONPATH=.. No training, transport or robot commands.
 """
 import argparse
 import json
@@ -16,9 +16,9 @@ def main():
     args = parser.parse_args()
     if args.output.exists():
         raise FileExistsError(args.output)
-    from sim2real.config.runtime import compose_experiment
-    from sim2real.learning.preflight import preflight
-    from sim2real.artifacts.robot_asset import contained
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.preflight import preflight
+    from rl_infra.artifacts.robot_asset import contained
     root = Path(__file__).resolve().parents[2]
     experiment = compose_experiment(root,['motion.bundle=assets/motions/kaihe0915',
         'train.num_envs=1','randomization.enabled=false','rsi.start_mode=first',
@@ -33,7 +33,7 @@ def main():
     app = AppLauncher(headless=True,device=c.machine.device).app
     env = None
     try:
-        from sim2real.backends.isaaclab.joint_env import JointReferenceEnv,environment_config
+        from rl_infra.backends.isaaclab.joint_env import JointReferenceEnv,environment_config
         with tempfile.TemporaryDirectory(prefix='rl-infra-physics-audit-') as folder:
             cfg = environment_config(c,asset,asset_path,motion,Path(folder)/'asset_cache')
             env = JointReferenceEnv(cfg,c,motion,asset)

@@ -5,9 +5,9 @@ import unittest
 
 import numpy as np
 
-from sim2real.artifacts.kinematics import reference_fk_report, check_go2_joint, axis_rotation, forward
-from sim2real.artifacts.robot_asset import check_motion_asset, sha256
-from sim2real.motions.validation import inspect_motion, MotionValidationError
+from rl_infra.artifacts.kinematics import reference_fk_report, check_go2_joint, axis_rotation, forward
+from rl_infra.artifacts.robot_asset import check_motion_asset, sha256
+from rl_infra.motions.validation import inspect_motion, MotionValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSET = ROOT/'assets/robots/go2/isaaclab/asset_manifest.json'

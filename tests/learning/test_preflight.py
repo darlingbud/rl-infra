@@ -11,23 +11,23 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'tests/motions'))
 from test_asset_import import make_inputs
 from test_validation import fixture, describe, write_package
-from sim2real.motions.import_human2go2 import convert
-from sim2real.motions.prepare import prepare
-from sim2real.motions.validation import inspect_motion
-from sim2real.cli.train import main
+from rl_infra.motions.import_human2go2 import convert
+from rl_infra.motions.prepare import prepare
+from rl_infra.motions.validation import inspect_motion
+from rl_infra.cli.train import main
 
 
 class PreflightTests(unittest.TestCase):
     def test_training_requires_50hz_before_asset_or_physics_initialization(self):
         from types import SimpleNamespace as NS
         from unittest.mock import patch
-        from sim2real.learning.preflight import preflight
-        from sim2real.config.runtime import compose_experiment
+        from rl_infra.learning.preflight import preflight
+        from rl_infra.config.runtime import compose_experiment
         experiment = compose_experiment(ROOT,['motion.bundle=assets/motions/kaihe0915'])
         for fps in (25.,100.,0.,float('nan')):
             with self.subTest(fps=fps), \
-                 patch('sim2real.learning.preflight.inspect_motion',return_value=NS(arrays={'fps':fps})), \
-                 patch('sim2real.learning.preflight.resolve_asset',side_effect=AssertionError('must fail before model checks')):
+                 patch('rl_infra.learning.preflight.inspect_motion',return_value=NS(arrays={'fps':fps})), \
+                 patch('rl_infra.learning.preflight.resolve_asset',side_effect=AssertionError('must fail before model checks')):
                 with self.assertRaisesRegex(ValueError,'must be 50 Hz'):
                     preflight(experiment)
 

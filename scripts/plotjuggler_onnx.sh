@@ -15,7 +15,7 @@ output_dir="${3:-$default_output}"
 if [[ -e "$output_dir" ]]; then
   output_dir="${output_dir}_$(date +%Y%m%dT%H%M%S)"
 fi
-layout="$(PYTHONPATH="$root/src${PYTHONPATH:+:$PYTHONPATH}" \
+layout="$(PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" \
   /home/donquiheto/miniconda3/envs/deploy/bin/python "$root/tools/plotjuggler/plotjuggler_onnx.py" \
   "${inputs[@]}" --output "$output_dir")"
 exec plotjuggler --nosplash --layout "$layout"

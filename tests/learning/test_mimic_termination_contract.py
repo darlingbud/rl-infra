@@ -1,7 +1,7 @@
 from pathlib import Path
 import torch
 from omegaconf import OmegaConf
-from sim2real.tasks.mimic import evaluate_termination
+from rl_infra.tasks.mimic import evaluate_termination
 
 
 def inputs():

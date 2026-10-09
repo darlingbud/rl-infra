@@ -4,9 +4,9 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from sim2real.config.runtime import compose_experiment, ConfigurationError
-from sim2real.tasks.foot_force import FootForcePulses
-from sim2real.backends.isaaclab.domain_randomization import DomainRandomization
+from rl_infra.config.runtime import compose_experiment, ConfigurationError
+from rl_infra.tasks.foot_force import FootForcePulses
+from rl_infra.backends.isaaclab.domain_randomization import DomainRandomization
 
 ROOT = Path(__file__).resolve().parents[2]
 

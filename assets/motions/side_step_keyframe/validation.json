@@ -403,7 +403,7 @@
     "motion_cli_exit_code": 0,
     "train_preflight_exit_code": 0,
     "python": "/home/donquiheto/miniconda3/envs/env_isaaclab/bin/python",
-    "logs_directory": "/home/donquiheto/work/sim2real/refactor/imports/urdf-training-acceptance-20260907",
+    "logs_directory": "external/imports/urdf-training-acceptance-20260907",
     "experiment": "keyframe_kuabu",
     "simulation_verified": false
   }

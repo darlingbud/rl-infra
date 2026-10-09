@@ -1,7 +1,7 @@
 from pathlib import Path
 import unittest
 
-from sim2real.config.runtime import compose_experiment, ConfigurationError
+from rl_infra.config.runtime import compose_experiment, ConfigurationError
 
 ROOT = Path(__file__).resolve().parents[2]
 

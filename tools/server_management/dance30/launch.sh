@@ -5,7 +5,7 @@
 #   bash tools/server_management/dance30/launch.sh <1|2> [--wait-idle] [--dry-run]
 #
 #   1|2         目标服务器（server1 / server2）
-#   --wait-idle 先等到该机上没有其它 sim2real.cli.train 进程再开始（用于让正在跑的 run 先结束）
+#   --wait-idle 先等到该机上没有其它 rl_infra.cli.train 进程再开始（用于让正在跑的 run 先结束）
 #   --dry-run   只打印队列将要执行的命令，不真正训练
 #
 # 队列在服务器上以 nohup 后台运行，日志：~/work/rl-infra/log_archive/dance30_<host>.log
