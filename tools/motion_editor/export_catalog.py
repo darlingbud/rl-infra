@@ -134,7 +134,16 @@ def main(argv=None):
     root = args.project_root.resolve()
 
     motions = []
-    for package in sorted(glob.glob(str(root / 'assets' / 'motions' / '*'))):
+    # 轨迹包可以位于 assets/motions/ 下，也可以位于其一层子目录里（dance/、step/）：
+    # 先收顶层包，再把子目录里带 motion.npz 的包补进来。
+    packages = []
+    for entry in sorted(glob.glob(str(root / 'assets' / 'motions' / '*'))):
+        if os.path.isfile(os.path.join(entry, 'motion.npz')):
+            packages.append(entry)
+        elif os.path.isdir(entry):
+            packages.extend(sorted(path for path in glob.glob(os.path.join(entry, '*'))
+                                   if os.path.isfile(os.path.join(path, 'motion.npz'))))
+    for package in packages:
         motion_npz = os.path.join(package, 'motion.npz')
         manifest_path = os.path.join(package, 'motion_manifest.json')
         if not (os.path.isfile(motion_npz) and os.path.isfile(manifest_path)):

@@ -2,18 +2,18 @@
 # 配方: 仓库默认 + assistive_wrench.enabled=true, task.terminate_at_motion_end=true,
 #        motion.loop_mode=manifest, motion.loop_stationary_s=0.2, task.episode_length_s=span+0.5（上取整 0.1）
 # 训练参数由 run_queue.sh 统一追加: train.num_envs=4096 train.iterations=3000
-dance_a2_rock-zest-dwell-wrench-env4096-3000|assets/motions/dance_a2_rock|2.5
-dance_a4_twerk-zest-dwell-wrench-env4096-3000|assets/motions/dance_a4_twerk|2.5
-dance_b2_pace-zest-dwell-wrench-env4096-3000|assets/motions/dance_b2_pace|2.5
-dance_b5_bourree-zest-dwell-wrench-env4096-3000|assets/motions/dance_b5_bourree|2.5
-dance_c2_wave-zest-dwell-wrench-env4096-3000|assets/motions/dance_c2_wave|2.5
-dance_c5_pawcircle-zest-dwell-wrench-env4096-3000|assets/motions/dance_c5_pawcircle|2.5
-dance_d2_bodyroll-zest-dwell-wrench-env4096-3000|assets/motions/dance_d2_bodyroll|2.5
-dance_e1_turn2step-zest-dwell-wrench-env4096-3000|assets/motions/dance_e1_turn2step|2.5
-dance_f1_jump-zest-dwell-wrench-env4096-3000|assets/motions/dance_f1_jump|2.5
-dance_f5_squatpop-zest-dwell-wrench-env4096-3000|assets/motions/dance_f5_squatpop|2.5
-dance_h1_trot_high-zest-dwell-wrench-env4096-3000|assets/motions/dance_h1_trot_high|2.5
-dance_h4_rollcircle-zest-dwell-wrench-env4096-3000|assets/motions/dance_h4_rollcircle|2.5
-dance_i1_halfdouble-zest-dwell-wrench-env4096-3000|assets/motions/dance_i1_halfdouble|2.5
-dance_i4_accelerando-zest-dwell-wrench-env4096-3000|assets/motions/dance_i4_accelerando|3.5
+dance_a2_rock-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_a2_rock|2.5
+dance_a4_twerk-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_a4_twerk|2.5
+dance_b2_pace-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_b2_pace|2.5
+dance_b5_bourree-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_b5_bourree|2.5
+dance_c2_wave-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_c2_wave|2.5
+dance_c5_pawcircle-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_c5_pawcircle|2.5
+dance_d2_bodyroll-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_d2_bodyroll|2.5
+dance_e1_turn2step-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_e1_turn2step|2.5
+dance_f1_jump-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_f1_jump|2.5
+dance_f5_squatpop-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_f5_squatpop|2.5
+dance_h1_trot_high-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_h1_trot_high|2.5
+dance_h4_rollcircle-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_h4_rollcircle|2.5
+dance_i1_halfdouble-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_i1_halfdouble|2.5
+dance_i4_accelerando-zest-dwell-wrench-env4096-3000|assets/motions/dance/dance_i4_accelerando|3.5
 panda_walk_roll08-zest-dwell-wrench-env4096-3000|assets/motions/panda_walk_roll08|4.1
