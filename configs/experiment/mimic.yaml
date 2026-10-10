@@ -1,26 +1,25 @@
 # @package _global_
-# 统一实验入口，轨迹通过 motion.bundle 指定，不绑定具体动作。
+# mimic 实验入口（任务面档位）。轨迹通过 motion.bundle 指定，不绑定具体动作。
 # 仅组合子配置，不在此覆盖机器人、轨迹、动作或训练参数。
-# 当前 schema 和训练入口使用本组合；不接受历史契约字段。
+# 任务件（task/observation/action/reward/network）按任务分家，当前只有 mimic；AMP 入口见 experiment/amp.yaml。
 defaults:
   - /environment/robot@robot: go2_default
   - /environment/sim@sim: isaaclab_default
   - /environment/motion@motion: default
   - /environment/task@task: mimic
-  - /learning/observation@observation: default
+  - /learning/observation@observation: mimic
   - /learning/action@action: residual_direct
-  - /learning/reward@reward: default
+  - /learning/reward@reward: mimic
   - /learning/algorithm@algorithm: ppo
-  - /learning/network@network: default
+  - /learning/network@network: mimic
   - /learning/train@train: default
   - /learning/rsi@rsi: default
   - /learning/wrench@assistive_wrench: default
   - /learning/dr/randomization@randomization: default
-  - /learning/dr/curriculum@randomization.capability: default
   - /validation/evaluation@evaluation: default
   - /validation/deployment@deployment: unitree
   - /infrastructure/machine@machine: local
   - /infrastructure/logging@logging: default
   - _self_
 schema_version: "1.0"
-name: default
+name: mimic

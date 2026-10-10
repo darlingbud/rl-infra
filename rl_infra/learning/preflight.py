@@ -83,12 +83,22 @@ def preflight(experiment):
 
 
 def contract_digest(c, policy):
+    sections = ['task','robot','action','observation','reward','network','algorithm','sim','motion',
+                'randomization','rsi','assistive_wrench']
+    if c.amp.enabled:
+        # AMP 影响奖励语义（判别奖励取代任务奖励），只在启用时纳入契约：
+        # mimic 的契约因此保持逐位不变。
+        sections.append('amp')
     contract = {'policy': policy, 'configuration': {k: OmegaConf.to_container(c[k], resolve=True)
-                for k in ('task','robot','action','observation','reward','network','algorithm','sim','motion','randomization','rsi','assistive_wrench')}}
+                for k in sections}}
     # Artifact identity is determined by hashes; file location is machine-specific.
     contract['configuration']['robot'].pop('asset_manifest')
     for model in contract['configuration']['robot']['models'].values():
         model.pop('asset_manifest')
     contract['configuration']['motion'].pop('bundle')
+    # 网络初始化只决定新建策略的 t=0 权重；恢复（full / weights_only / finetune）会用检查点
+    # 覆盖权重，因此不参与契约——否则新增这些配置项会让已有检查点失去 full 恢复能力。
+    contract['configuration']['network'].pop('init')
+    # TODO(AMP)：AMP 落地后需要把 'amp'（判别器）加入上面这组 sections，它影响训练语义。
     digest = hashlib.sha256(json.dumps(contract, sort_keys=True, allow_nan=False).encode()).hexdigest()
     return digest

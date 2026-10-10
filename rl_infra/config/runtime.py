@@ -52,6 +52,11 @@ def validate(c: DictConfig) -> None:
     from rl_infra.config.collection import validate_collection
 
     check(c.schema_version == '1.0', 'schema_version', 'unsupported version')
+    # AMP 开关与任务名必须一致：启用 AMP 意味着判别奖励取代任务奖励，任务面用 amp 档位。
+    check(not c.amp.enabled or c.task.name == 'amp', 'amp.enabled',
+          'AMP requires task.name=amp (see configs/environment/task/amp.yaml)')
+    check(c.task.name != 'amp' or c.amp.enabled, 'task.name',
+          'task.name=amp requires amp.enabled=true')
     check(bool(c.name.strip()) and '/' not in c.name and '\\\\' not in c.name,
           'name', 'expected experiment name, not path')
 
@@ -89,7 +94,7 @@ def validate(c: DictConfig) -> None:
     except ValueError as exc:
         check(False, 'action.scale', str(exc))
     for path,allowed in {
-        'task.name':('joint_tracking',), 'robot.name':('go2',), 'motion.required_profile':('training',),
+        'task.name':('joint_tracking','amp'), 'robot.name':('go2',), 'motion.required_profile':('training',),
         'motion.loop_mode':('repeat','manifest'), 'task.foot_error_frame':('base',), 'task.foot_metric_frame':('base',),
         'action.kind':('reference_residual',), 'action.squash':('tanh','none'),
         'network.kind':('actor_critic_mlp',), 'network.activation':('elu','relu','tanh'),
@@ -127,6 +132,36 @@ def validate(c: DictConfig) -> None:
     for name in ('actor_hidden_dims','critic_hidden_dims'):
         values=c.network[name]
         check(bool(values) and all(type(v) is int and v>0 for v in values),'network.'+name,'positive integer widths required')
+    from rl_infra.policy.initialization import resolve_hidden_bias, resolve_output_init
+    for path, spec in (('network.init.actor_output', c.network.init.actor_output),
+                       ('network.init.critic_output', c.network.init.critic_output),
+                       ('amp.discriminator_output', c.amp.discriminator_output)):
+        try:
+            resolve_output_init(spec)
+        except ValueError as exc:
+            check(False, path, str(exc))
+    for path, value in (('network.init.hidden_bias', c.network.init.hidden_bias),
+                        ('amp.discriminator_hidden_bias', c.amp.discriminator_hidden_bias)):
+        try:
+            resolve_hidden_bias(value, path)
+        except ValueError as exc:
+            check(False, path, str(exc))
+    widths = c.amp.hidden_dims
+    check(bool(widths) and all(type(v) is int and v > 0 for v in widths),
+          'amp.hidden_dims','positive integer widths required')
+    check(c.amp.activation in ('relu','elu','tanh'), 'amp.activation','unsupported value')
+    check(c.amp.optimizer.type in ('SGD','Adam'), 'amp.optimizer.type','unsupported value')
+    for path in ('amp.num_obs_steps','amp.epochs','amp.replay_samples','amp.buffer_size',
+                 'amp.normalizer.samples'):
+        positive(path,True)
+    for path in ('amp.batch_size','amp.reward_scale','amp.normalizer.clip','amp.normalizer.min_std',
+                 'amp.optimizer.learning_rate'):
+        positive(path)
+    for path in ('amp.logit_reg','amp.grad_penalty','amp.reward_weight','amp.task_reward_weight',
+                 'amp.optimizer.momentum','amp.optimizer.weight_decay'):
+        value = OmegaConf.select(c,path)
+        check(isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value) and value >= 0,
+              path,'nonnegative finite number required')
     for name in ('gamma','lam'):
         check(math.isfinite(c.algorithm[name]) and 0<c.algorithm[name]<=1,'algorithm.'+name,'must be in (0,1]')
     check(math.isfinite(c.algorithm.entropy_coef) and c.algorithm.entropy_coef>=0,'algorithm.entropy_coef','must be nonnegative')
@@ -155,7 +190,7 @@ def validate(c: DictConfig) -> None:
     check(math.isclose(dt,c.deployment.control_dt,rel_tol=1e-9),'deployment.control_dt','must equal control dt')
     check((c.train.checkpoint is None)==(c.train.resume_mode=='none'),'train.checkpoint','required only when resuming')
     finetune_flags = ('finetune_reset_critic','finetune_keep_iteration','finetune_load_optimizer',
-                      'finetune_override_learning_rate','finetune_load_curriculum')
+                      'finetune_override_learning_rate')
     if c.train.resume_mode != 'finetune':
         check(not any(c.train[name] for name in finetune_flags),'train.finetune',
               'finetune options require resume_mode=finetune')
@@ -163,8 +198,6 @@ def validate(c: DictConfig) -> None:
           'train.finetune_reset_critic','resetting critic requires a fresh optimizer')
     check(not c.train.finetune_override_learning_rate or c.train.finetune_load_optimizer,
           'train.finetune_override_learning_rate','requires finetune_load_optimizer=true')
-    check(not c.train.finetune_load_curriculum or (c.randomization.enabled and c.randomization.capability.enabled),
-          'train.finetune_load_curriculum','requires enabled DR and curriculum')
     samples=c.train.num_envs*c.train.steps_per_env
     check(samples>=c.algorithm.num_mini_batches and samples%c.algorithm.num_mini_batches==0,
           'algorithm.num_mini_batches','must evenly partition rollout samples')
@@ -175,7 +208,7 @@ def validate(c: DictConfig) -> None:
         except ValueError as exc:
             raise ConfigurationError(f'{path}: {exc}') from exc
     try:
-        validate_randomization(c.randomization,c.observation.actor_terms,c.task)
+        validate_randomization(c.randomization,c.observation.actor_terms)
     except ValueError as exc:
         raise ConfigurationError(f'randomization: {exc}') from exc
     if c.observation.future_reference_boundary=='episode_clamp':

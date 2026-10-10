@@ -1,4 +1,4 @@
-"""Independent per-environment curriculum-scaled pulses, in world coordinates."""
+"""Independent per-environment, strength-scaled pulses, in world coordinates."""
 import math
 import torch
 from rl_infra.tasks.random_sampling import sample

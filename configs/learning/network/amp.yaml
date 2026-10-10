@@ -1,0 +1,33 @@
+# AMP 的 Actor/Critic MLP 档位。隐藏层与激活函数沿用 mimic，差别在初始化与动作噪声分布。
+# 由 experiment/amp 组合；当前 amp 入口被校验拦截（task.name 未实现），本档位暂不参与训练。
+kind: actor_critic_mlp
+
+# Actor 与 Critic 是独立网络，以下只列隐藏层宽度。
+# 输入维度由 observation 配置决定，不在这里固定。
+actor_hidden_dims: [512, 256, 128]
+critic_hidden_dims: [512, 512, 256]
+# 隐藏层激活函数；不在输出层添加 ELU。
+activation: elu
+
+# 动作标准差：按参考实现原版配置取固定 0.1（output/*/agent_config.yaml: actor_std_type FIXED
+# + action_std 0.1），防止策略过早停止探索（不带噪声的确定性输出在初期就把分布压死）。
+# fixed 模式下 min/max 不参与（只有可学习时才用）。
+init_noise_std: 0.1
+min_noise_std: 0.0001
+max_noise_std: 2.0
+noise_std_mode: fixed
+
+# 初始化（对齐 AMP 参考实现）：
+#   隐藏层权重保持框架默认（kaiming），bias 显式置 0；
+#   actor 输出层（动作均值）用微小范围 uniform ±0.01，让初始动作接近参考且稳定；
+#   critic 输出层权重保持默认，bias 置 0。
+init:
+  hidden_bias: 0.0
+  actor_output:
+    scheme: uniform
+    scale: 0.01
+    bias: 0.0
+  critic_output:
+    scheme: default
+    scale: null
+    bias: 0.0

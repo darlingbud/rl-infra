@@ -1,11 +1,11 @@
 # 可选观测方案：当前输入 + 过去 10 帧本体观测 + 额外 10 帧未来参考。
-# 继承 default 的观测含义、噪声来源和 Critic 特权项；不修改默认方案。
+# 继承 mimic 的观测含义、噪声来源和 Critic 特权项；不修改默认方案。
 # 已接入新观测构造器；不兼容历史观测拼接和时间索引。
 defaults:
-  - default
+  - mimic
   - _self_
 
-# OmegaConf 列表覆盖而非追加，所以显式保留 default 的完整输入列表。
+# OmegaConf 列表覆盖而非追加，所以显式保留 mimic 的完整输入列表。
 actor_terms:
   - torso_ang_vel_b
   - torso_gravity_b
@@ -46,7 +46,7 @@ critic_terms:
   - dr_applied_base_delta_v_xy_w
   - dr_applied_foot_forces_w
   - dr_observation_noise_std
-  - dr_curriculum_strength
+  - dr_strength
   - future_reference
 
 # 稀疏历史：过去第 1～5、10、15、20、25、30 步，再加当前步，共 11 帧。

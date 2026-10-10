@@ -41,7 +41,6 @@ def prepare_playback(model, project_root, num_envs=1, device='cuda:0', motion_na
     # The master switch also disables pulses and observation noise; keep their
     # configured ranges intact rather than constructing a different contract.
     c.randomization.enabled = False
-    c.randomization.capability.enabled = False
     c.assistive_wrench.enabled = False
     if collection:
         # Overlay only the shared nominal profile, never a current experiment.

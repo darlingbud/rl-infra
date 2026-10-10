@@ -11,8 +11,7 @@ def main():
     output = root/'outputs/acceptance/assistive_wrench'
     output.mkdir(parents=True,exist_ok=True)
     args = ['motion.bundle=assets/motions/zuoyou_kuabu_16_11','train.num_envs=16',
-            'assistive_wrench.enabled=true','rsi.initial_failure=1.0','rsi.bin_length=25',
-            'randomization.capability.enabled=false']
+            'assistive_wrench.enabled=true','rsi.initial_failure=1.0','rsi.bin_length=25']
     initial = compose_experiment(root,args)
     terms = list(initial.config.observation.critic_terms)+[
         'assistive_force','assistive_torque','assistive_wrench_scale']

@@ -15,8 +15,8 @@ class LoggingTests(unittest.TestCase):
         c = OmegaConf.structured(Experiment)
         for name,path in {
             'logging':'infrastructure/logging/default', 'algorithm':'learning/algorithm/ppo',
-            'network':'learning/network/default','train':'learning/train/default',
-            'observation':'learning/observation/default'}.items():
+            'network':'learning/network/mimic','train':'learning/train/default',
+            'observation':'learning/observation/mimic'}.items():
             # Observation contract is undergoing migration; only its normalization
             # is used by runner_config in these logging tests.
             data = OmegaConf.load(ROOT/f'configs/{path}.yaml')

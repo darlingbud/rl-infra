@@ -1,9 +1,8 @@
 """Validation of the current, ungrouped DR contract."""
 import math
-from omegaconf import OmegaConf
 
 
-def validate_randomization(c, actor_terms, task):
+def validate_randomization(c, actor_terms):
     def pair(values, name, minimum=None, maximum=None, positive=False):
         if (len(values) != 2 or any(not math.isfinite(v) for v in values) or values[0] > values[1]
                 or (minimum is not None and values[0] < minimum)
@@ -37,20 +36,4 @@ def validate_randomization(c, actor_terms, task):
         raise ValueError('Observation noise requires exactly the four proprioceptive terms')
     if set(noise.std)-set(actor_terms) or any(not math.isfinite(v) or v < 0 for v in noise.std.values()):
         raise ValueError('Noise terms must exist in actor and have nonnegative finite standard deviations')
-    from rl_infra.curricula.unified import UnifiedCurriculum
-    course = OmegaConf.to_container(c.capability,resolve=True)
-    UnifiedCurriculum(course)
-    passing = course['passing']
-    ratio = passing['termination_ratio']
-    if not math.isfinite(ratio) or not 0 < ratio < 1:
-        raise ValueError('Curriculum termination_ratio must be between 0 and 1')
-    foot_gate = ('foot_position_rms_m' if 'foot_position_rms_m' in passing['error_gates']
-                 else 'foot_position_max_m')
-    sources = {foot_gate:'foot_position_error_m',
-               'base_position_error_m':'base_position_error_m',
-               'base_orientation_error_rad':'base_orientation_error_rad'}
-    if set(passing['error_gates']) != set(sources):
-        raise ValueError('Course requires foot, base-position and reference-orientation gates')
-    for name, source in sources.items():
-        if not math.isclose(passing['error_gates'][name]['threshold'],getattr(task,source)*ratio,rel_tol=1e-12,abs_tol=0):
-            raise ValueError('Course thresholds must equal termination_ratio times termination: '+name)
+    # DR 只有开/关：启用即满强度，没有课程门槛需要校验。

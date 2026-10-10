@@ -1,4 +1,4 @@
-"""Current full-base-local termination and course errors, evaluated once per step."""
+"""Current full-base-local termination and tracking errors, evaluated once per step."""
 import torch
 from rl_infra.mdp.zest import conjugate, rotate, orientation_error_squared
 

@@ -1,0 +1,28 @@
+# @package _global_
+# AMP 实验入口（骨架）。
+# 已拆出的 amp 专属档位：任务面（task → amp）、网络（network → amp：初始化约定 + 固定 0.05 动作噪声）、
+# 判别器（amp 段）；观测/动作/奖励/算法暂时复用 mimic 档位，落地时再按需拆。
+# 已接线：amp.enabled=true + task.name=amp 时，每轮用判别奖励替换任务奖励并训练判别器
+# （见 rl_infra/learning/amp_ppo.py 与 docs/AMP判别器.md）；环境侧需 GPU 冒烟验收。
+defaults:
+  - /environment/robot@robot: go2_default
+  - /environment/sim@sim: isaaclab_default
+  - /environment/motion@motion: default
+  - /environment/task@task: amp
+  - /learning/observation@observation: mimic
+  - /learning/action@action: residual_direct
+  - /learning/reward@reward: mimic
+  - /learning/algorithm@algorithm: ppo
+  - /learning/network@network: amp
+  - /learning/amp@amp: default
+  - /learning/train@train: default
+  - /learning/rsi@rsi: default
+  - /learning/wrench@assistive_wrench: default
+  - /learning/dr/randomization@randomization: default
+  - /validation/evaluation@evaluation: default
+  - /validation/deployment@deployment: unitree
+  - /infrastructure/machine@machine: local
+  - /infrastructure/logging@logging: default
+  - _self_
+schema_version: "1.0"
+name: amp

@@ -1,5 +1,5 @@
 # Go2 完整配置：合并原 go2 -> go2_dual -> go2_mimic 的有效参数。
-# 由统一 experiment/default 组合；源资产与运行时加载后的质量仍需独立核验。
+# 由 experiment/mimic 组合（共用件）；源资产与运行时加载后的质量仍需独立核验。
 name: go2
 interface_id: go2-12dof-v1
 # 训练资产别名指向 Isaac Lab 模型；MuJoCo 模型单独声明。

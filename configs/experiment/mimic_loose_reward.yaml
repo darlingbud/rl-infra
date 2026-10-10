@@ -1,31 +1,30 @@
 # @package _global_
-# 宽松奖励 + 增强探索的实验档位：针对"关卡 2（奖励梯度被 σ 饱和）"与"关卡 3（探索不足）"。
-# 与 default 的唯一差别在文件末尾的三处覆盖（reward / algorithm / network），
-# 观测项、终止、RSI、DR、动作、环境数与迭代数全部沿用 default，便于与基线直接对照。
-# 用法：python -m rl_infra.cli.train --run-name <name> experiment=loose_reward \
+# mimic 的宽松奖励 + 增强探索档位：针对"关卡 2（奖励梯度被 σ 饱和）"与"关卡 3（探索不足）"。
+# 与 mimic 的唯一差别在文件末尾的三处覆盖（reward / algorithm / network），
+# 观测项、终止、RSI、DR、动作、环境数与迭代数全部沿用 mimic，便于与基线直接对照。
+# 用法：python -m rl_infra.cli.train --run-name <name> experiment=mimic_loose_reward \
 #          motion.bundle=assets/motions/<bundle>
 defaults:
   - /environment/robot@robot: go2_default
   - /environment/sim@sim: isaaclab_default
   - /environment/motion@motion: default
   - /environment/task@task: mimic
-  - /learning/observation@observation: default
+  - /learning/observation@observation: mimic
   - /learning/action@action: residual_direct
-  - /learning/reward@reward: default
+  - /learning/reward@reward: mimic
   - /learning/algorithm@algorithm: ppo
-  - /learning/network@network: default
+  - /learning/network@network: mimic
   - /learning/train@train: default
   - /learning/rsi@rsi: default
   - /learning/wrench@assistive_wrench: default
   - /learning/dr/randomization@randomization: default
-  - /learning/dr/curriculum@randomization.capability: default
   - /validation/evaluation@evaluation: default
   - /validation/deployment@deployment: unitree
   - /infrastructure/machine@machine: local
   - /infrastructure/logging@logging: default
   - _self_
 schema_version: "1.0"
-name: loose_reward
+name: mimic_loose_reward
 
 # 关卡 2：跟踪核是 w*exp(-kappa*e^2/sigma^2)（kappa=0.25），等价尺度 = sigma/sqrt(kappa) = 2*sigma。
 # 默认把等价尺度压到 0.10 m（基座）/ 0.02 m（足端），误差超过约 2~3 倍尺度后奖励落进 0 平台：

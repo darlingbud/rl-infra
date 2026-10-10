@@ -50,6 +50,16 @@ def make_runner(env, config, directory, contract_hash):
                       if any(output.enabled for output in config.logging.values()) else None)
 
     class ProjectRunner(OnPolicyRunner):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            # 初始化只作用于新建策略的 t=0 权重；恢复流程随后会用检查点覆盖。
+            # 测试替身（patch 掉的 OnPolicyRunner）没有 policy 属性，跳过初始化。
+            policy = getattr(self, 'policy', None)
+            if policy is None:
+                return
+            from rl_infra.policy.initialization import apply_network_init
+            apply_network_init(policy, config)
+
         def _prepare_logging_writer(self):
             if config.logging.tensorboard.enabled:
                 return super()._prepare_logging_writer()
@@ -58,7 +68,7 @@ def make_runner(env, config, directory, contract_hash):
 
         def log(self, locs, *args, **kwargs):
             # No diagnostic reductions, device-to-host copies or formatting when
-            # there is no output consumer. Curriculum owns its separate counts.
+            # there is no output consumer.
             if not any(output.enabled for output in config.logging.values()):
                 return
             target = getattr(self.env,'unwrapped',self.env)
@@ -77,8 +87,7 @@ def make_runner(env, config, directory, contract_hash):
             import json
             if hasattr(target,'record_rollout_metrics'):
                 target.record_rollout_metrics()
-            self.capability_metrics = target.metrics.drain()
-            metrics = compact_metrics(self.capability_metrics)
+            metrics = compact_metrics(target.metrics.drain())
             metrics.update(reward_percent(metrics))
             iteration = locs['it']
             if writer is not None:
@@ -100,14 +109,42 @@ def make_runner(env, config, directory, contract_hash):
 
         def save(self, path, infos=None):
             sampler = getattr(self.env.unwrapped,'adaptive_sampler',None)
+            trainer = getattr(self,'amp_trainer',None)
             super().save(path, infos={'schema_version': '2.0', 'contract_sha256': contract_hash,
                                      'completed_iterations': self.current_learning_iteration+1,
-                                     'rsi_state':sampler.state_dict() if sampler is not None else None})
-    runner = ProjectRunner(env, runner_config(config), log_dir=str(directory), device=config.machine.device)
-    if config.randomization.enabled and config.randomization.capability.enabled:
-        from rl_infra.learning.unified_curriculum import UnifiedController
-        runner.capability_curriculum = UnifiedController(env,config.randomization.capability,directory)
+                                     'rsi_state':sampler.state_dict() if sampler is not None else None,
+                                     'amp_state':trainer.state_dict() if trainer is not None else None})
+    runner_cfg = runner_config(config)
+    if config.amp.enabled:
+        # 判别器算法类通过 rsl_rl runner 模块命名空间解析（eval(class_name)）。
+        from rl_infra.learning.amp_ppo import register_algorithm
+        register_algorithm('AmpPPO')
+        runner_cfg['algorithm']['class_name'] = 'AmpPPO'
+    runner = ProjectRunner(env, runner_cfg, log_dir=str(directory), device=config.machine.device)
+    if config.amp.enabled:
+        runner.amp_trainer = _build_amp_runtime(config, env, runner)
     return runner
+
+
+def _build_amp_runtime(config, env, runner):
+    """装配判别器运行时：训练器 + 专家采样器，挂到 runner 与 alg 上。
+
+    对应 MimicKit `AMPModel`（判别器）+ `AMPAgent`（replay/归一化/优化器）的装配。
+    """
+    from rl_infra.amp.expert import ExpertDiscObservations
+    from rl_infra.amp.trainer import DiscriminatorTrainer
+    target = getattr(env,'unwrapped',env)
+    expert = ExpertDiscObservations(target.amp_motion_clips(),
+                                    keybody_names=list(config.task.foot_names),
+                                    num_obs_steps=int(config.amp.num_obs_steps),
+                                    control_dt=float(config.sim.dt*config.sim.decimation),
+                                    device=config.machine.device,
+                                    global_obs=bool(config.amp.global_obs),
+                                    root_height_obs=bool(config.amp.root_height_obs),
+                                    dof_vel_obs=bool(config.amp.dof_vel_obs))
+    trainer = DiscriminatorTrainer(config.amp, expert.obs_dim, device=config.machine.device)
+    runner.alg.attach_amp(trainer, target.amp_obs_source(), expert)
+    return trainer
 
 
 def restore(runner, config, path, contract_hash):
@@ -126,26 +163,23 @@ def restore(runner, config, path, contract_hash):
         sampler = runner.env.unwrapped.adaptive_sampler
         if info.get('schema_version') != '2.0':
             raise ValueError('Full resume requires current checkpoint metadata schema 2.0')
-        course_enabled = config.randomization.enabled and config.randomization.capability.enabled
-        if course_enabled and checkpoint.get('capability_curriculum_state_dict') is None:
-            raise ValueError('Full resume requires saved DR curriculum state')
         if sampler is not None and info.get('rsi_state') is None:
             raise ValueError('Full resume requires saved adaptive RSI state')
+        if config.amp.enabled and info.get('amp_state') is None:
+            raise ValueError('Full resume requires saved AMP discriminator state')
         runner.load_checkpoint(checkpoint, load_optimizer=True)
         if sampler is not None:
             sampler.load_state_dict(info['rsi_state'])
-        # Apply restored DR strength and RSI probabilities to fresh episodes;
-        # do not continue reset states sampled under the initial curriculum.
+        if config.amp.enabled:
+            runner.amp_trainer.load_state_dict(info['amp_state'])
+        # Apply the restored RSI probabilities to fresh episodes; do not
+        # continue reset states sampled under the previous configuration.
         runner.env.reset()
         runner.current_learning_iteration = completed
     elif mode == 'finetune':
         # Stage transition: preserve Actor/Critic AND observation statistics;
-        # intentionally start a new optimizer and stage-local curriculum clock.
+        # intentionally start a new optimizer and a stage-local iteration clock.
         from rl_infra.policy.tensor import validate_interface
-        if config.train.finetune_load_curriculum:
-            state = checkpoint.get('capability_curriculum_state_dict')
-            if state is None or runner.capability_curriculum is None:
-                raise ValueError('Finetune curriculum restore requested but checkpoint/runner has no curriculum')
         saved = json.loads((Path(path).parent/'policy_interface.json').read_text())
         names = runner.env.unwrapped.motion.arrays['joint_names'].tolist()
         if config.train.finetune_reset_critic:
@@ -177,11 +211,6 @@ def restore(runner, config, path, contract_hash):
                         'shape_order':'PhysX articulation material-property index'}
             validate_interface(config,saved,names,topology=topology)
             runner.alg.policy.load_state_dict(checkpoint['model_state_dict'], strict=True)
-        if config.train.finetune_load_curriculum:
-            runner.capability_curriculum.load_state_dict(state)
-            # Initial episodes were sampled before loading the saved level.
-            # Reset once here so physical parameters/noise match that level.
-            runner.env.reset()
         if config.train.finetune_load_optimizer:
             runner.alg.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
             rate = (runner.alg.optimizer.param_groups[0]['lr'] if runner.alg.schedule == 'adaptive' and not config.train.finetune_override_learning_rate
@@ -201,7 +230,7 @@ def restore(runner, config, path, contract_hash):
         runner.alg.policy.load_state_dict(current, strict=True)
         runner.current_learning_iteration = 0
     if mode == 'finetune' and config.train.finetune_keep_iteration:
-        # Keep the clock used by restored curriculum upgrade/recovery timestamps.
+        # Keep the checkpoint's iteration clock when requested.
         runner.current_learning_iteration = int(checkpoint['iter'])+1
     return runner.current_learning_iteration
 

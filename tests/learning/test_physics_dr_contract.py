@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 def fixture(enabled=True):
     config = OmegaConf.load(ROOT/'configs/learning/dr/randomization/default.yaml')
     config.enabled = enabled
-    config.capability = {'enabled': False}
     count = 8
     values = {
         'masses': torch.full((count,5),2.),
@@ -65,49 +64,17 @@ def test_reset_is_subset_nominal_based_and_restore_is_exact():
     for key in dr.nominal:
         assert getattr(dr.view,'get_'+key).call_count == 1
         assert torch.equal(getattr(dr.view,'set_'+key).call_args.args[1],ids)
-    dr.set_strength(0.)
-    dr.reset(ids)
-    for key in dr.nominal:
-        assert torch.equal(dr.physical[key],dr.nominal[key])
-    assert torch.equal(dr.critic_state()['dr_joint_stiffness'],torch.full((8,12),50.))
-    assert torch.count_nonzero(dr.critic_state()['dr_observation_noise_std']) == 0
-    dr.reset(ids)
-    for key in dr.nominal:
-        assert getattr(dr.view,'set_'+key).call_count == 3
 
 
-def test_initial_zero_level_skips_transfer_sampling_and_force_initialization():
+def test_impulse_adds_velocity_with_configured_magnitude():
     dr,env = fixture()
-    dr.set_strength(0.)
-    ids = torch.arange(env.num_envs)
-    with patch.object(torch.Tensor, 'to', side_effect=AssertionError('unexpected transfer')), \
-         patch('rl_infra.backends.isaaclab.domain_randomization.sample', side_effect=AssertionError('unexpected sampling')), \
-         patch.object(dr.pulses, 'reset', side_effect=AssertionError('unexpected pulse reset')):
-        for _ in range(3):
-            dr.reset(ids)
-            dr.step()
-    for key in dr.nominal:
-        assert getattr(dr.view,'get_'+key).call_count == 1
-        getattr(dr.view,'set_'+key).assert_not_called()
-    env.robot.set_external_force_and_torque.assert_not_called()
-    assert not dr.has_randomized
-    # The fast path must not prevent a later curriculum upgrade.
-    dr.set_strength(.05)
-    dr.reset(ids)
-    assert dr.has_randomized
-    assert dr.view.set_masses.call_count == 1
-
-
-def test_impulse_adds_velocity_with_fixed_scaled_magnitude():
-    dr,env = fixture()
-    dr.set_strength(.4)
     dr.reset(torch.arange(8))
     dr.push_wait.fill_(100.)
     dr.push_wait[2] = 0
     dr.step()
     args,kwargs = env.robot.write_root_velocity_to_sim.call_args
     assert kwargs['env_ids'].tolist() == [2]
-    assert torch.allclose((args[0][:,:2]-1).norm(dim=-1),torch.tensor([.2]),atol=1e-6)
+    assert torch.allclose((args[0][:,:2]-1).norm(dim=-1),torch.tensor([.5]),atol=1e-6)
     assert torch.equal(args[0][:,2:],torch.ones(1,4))
     assert torch.allclose(dr.critic_state()['dr_applied_base_delta_v_xy_w'][2],args[0][0,:2]-1)
     dr.push_wait.fill_(100.)
@@ -115,9 +82,8 @@ def test_impulse_adds_velocity_with_fixed_scaled_magnitude():
     assert torch.count_nonzero(dr.push_delta) == 0
 
 
-def test_noise_is_actor_only_and_cached_standard_deviation_matches_strength():
+def test_noise_is_actor_only_and_cached_standard_deviation_matches_configuration():
     dr,env = fixture()
-    dr.set_strength(.5)
     dr.reset(torch.arange(8))
     clean = {name:torch.zeros(8,3 if name.startswith('torso') else 12) for name in NOISE_ORDER}
     clean['last_action'] = torch.ones(8,12)
@@ -126,5 +92,5 @@ def test_noise_is_actor_only_and_cached_standard_deviation_matches_strength():
         assert torch.count_nonzero(clean[name]) == 0
         assert torch.count_nonzero(actor[name]) > 0
     assert actor['last_action'] is clean['last_action']
-    expected = torch.tensor([.05,.0075,.0025,.125]).repeat(8,1)
+    expected = torch.tensor([.1,.015,.005,.25]).repeat(8,1)
     assert torch.allclose(dr.critic_state()['dr_observation_noise_std'],expected)

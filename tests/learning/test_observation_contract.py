@@ -12,9 +12,9 @@ from rl_infra.policy.observations import (widths,layout,validate_observation,Spa
 class ObservationContractTests(unittest.TestCase):
     def config(self, preview=False):
         root = Path(__file__).resolve().parents[2]/'configs/learning/observation'
-        c = OmegaConf.merge(OmegaConf.structured(Observation),OmegaConf.load(root/'default.yaml'))
+        c = OmegaConf.merge(OmegaConf.structured(Observation),OmegaConf.load(root/'mimic.yaml'))
         if preview:
-            other = OmegaConf.load(root/'history10_future10.yaml')
+            other = OmegaConf.load(root/'mimic_history10_future10.yaml')
             del other['defaults']
             other.reference_horizon_s = 10.
             c = OmegaConf.merge(c,other)

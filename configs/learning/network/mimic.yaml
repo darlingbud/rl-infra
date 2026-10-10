@@ -1,5 +1,5 @@
 # 通用 Actor/Critic MLP，隐藏层和激活函数对齐用户提供的 ZEST 超参数表。
-# 由统一 experiment/default 组合，维度取实际 Actor/Critic 契约。
+# 由 experiment/mimic 组合，维度取实际 Actor/Critic 契约。
 kind: actor_critic_mlp
 
 # Actor 与 Critic 是独立网络，以下只列隐藏层宽度。

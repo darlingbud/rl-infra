@@ -43,7 +43,6 @@ class PolicyPlaybackTests(unittest.TestCase):
                 c = experiment.config
                 self.assertFalse(c.randomization.enabled)
                 self.assertTrue(c.randomization.foot_force.enabled)  # Total DR switch gates execution.
-                self.assertFalse(c.randomization.capability.enabled)
                 self.assertEqual(experiment.paths()['machine.runs_dir'],str(ROOT/'outputs'/'isaaclab'))
                 self.assertEqual((c.robot.stiffness,c.robot.damping),(saved.robot.stiffness,saved.robot.damping))
                 self.assertEqual(c.reward.kind,'zest')
@@ -60,7 +59,6 @@ class PolicyPlaybackTests(unittest.TestCase):
             self.assertEqual(c.train.num_envs,1)
             self.assertEqual(c.rsi.start_mode,'first')
             self.assertFalse(c.randomization.enabled)
-            self.assertFalse(c.randomization.capability.enabled)
             self.assertEqual(c.task.episode_length_s,10.)
             self.assertEqual(c.reward.terms.keybody_position.parameters.sigma,saved.reward.terms.keybody_position.parameters.sigma)
             self.assertEqual(c.reward.terms.keybody_position.parameters.aggregation,'power_mean_4')

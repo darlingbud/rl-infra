@@ -170,6 +170,22 @@ class JointReferenceEnv(DirectRLEnv):
         self.reference_keybody_ids = [motion.arrays['body_names'].tolist().index(n) for n in self.reward_keybody_names]
         self.reference_keybody_contact_ids = [motion.arrays['contact_names'].tolist().index(n) for n in self.reward_keybody_names]
         self.reward_contact_ids = [self.foot_contact.body_names.index(n) for n in self.reward_keybody_names]
+        # AMP：判别输入历史 + 本 rollout 的逐帧判别输入（MimicKit amp_env 的两级缓冲）。
+        self.disc_history = None
+        self.disc_rollout = None
+        self.amp_joint_axes = None
+        if c.amp.enabled:
+            from rl_infra.amp.expert import joint_axes_from_names
+            from rl_infra.amp.rollout import DiscObsHistory, RolloutDiscObservations
+            self.amp_joint_axes = joint_axes_from_names(names)
+            self.disc_history = DiscObsHistory(self.num_envs, c.amp.num_obs_steps,
+                                               num_joints=len(self.joint_ids),
+                                               num_key_bodies=len(self.keybody_ids),
+                                               joint_axes=self.amp_joint_axes, device=self.device,
+                                               global_obs=c.amp.global_obs,
+                                               root_height_obs=c.amp.root_height_obs,
+                                               dof_vel_obs=c.amp.dof_vel_obs)
+            self.disc_rollout = RolloutDiscObservations()
         # Binary contact validation is performed once during preflight.
         self.observation_assembler = ObservationAssembler(c.observation,self.observation_sizes,self.num_envs,self.device)
         self.tracking_names = tracking_names(self.reward_config)
@@ -186,10 +202,6 @@ class JointReferenceEnv(DirectRLEnv):
         self.zero_assistance = None
         if self.assistance is None and any(n.startswith('assistive_') for n in c.observation.critic_terms):
             self.zero_assistance = torch.zeros(self.num_envs,7,device=self.device)
-        self.course_counts = None
-        if c.randomization.enabled and c.randomization.capability.enabled:
-            from rl_infra.curricula.unified import GateAccumulator
-            self.course_counts = GateAccumulator(c.randomization.capability.passing,self.device)
         self.rerun_observer = None
         if rerun_options is not None:
             from rl_infra.backends.isaaclab.rerun_observer import RerunTrainingObserver
@@ -263,9 +275,6 @@ class JointReferenceEnv(DirectRLEnv):
             timeout |= self.frames >= self.frame_count-1
         self._metric_failed,self._metric_timeout = failed,timeout
         self._termination_reasons = reasons
-        if self.course_counts is not None:
-            from rl_infra.curricula.unified import course_errors
-            self.course_counts.add(course_errors(errors,self.foot_error_vector,self.course_counts.names),failed,timeout)
         done = failed | timeout
         if self.diagnostics_enabled:
             self.metrics.add('Episode/completed_count',done,mode='sum')
@@ -275,6 +284,7 @@ class JointReferenceEnv(DirectRLEnv):
         return failed, timeout
 
     def _get_rewards(self):
+        self._update_amp_disc_obs()
         config = self.reward_config
         components = {}
         if self.diagnostics_enabled:
@@ -473,6 +483,61 @@ class JointReferenceEnv(DirectRLEnv):
         self.robot.write_root_pose_to_sim(root[:,:7], env_ids=env_ids)
         self.robot.write_root_link_velocity_to_sim(root[:,7:], env_ids=env_ids)
         self.robot.write_joint_state_to_sim(q,dq,env_ids=env_ids)
+        self._fill_amp_disc_history(env_ids)
+
+    def _update_amp_disc_obs(self):
+        """每步写入当前帧并产出该步判别输入（MimicKit `_update_misc` + `_update_disc_obs`）。
+
+        位置特征用**环境局部世界系**（减掉 env origin）——MimicKit 的 `get_root_pos` 同样不含环境偏移，
+        否则判别器可以靠原点偏移区分策略数据与专家数据。
+        """
+        if self.disc_history is None:
+            return
+        data, origin = self.robot.data, self.scene.env_origins
+        self.disc_history.push(root_pos=data.root_link_pos_w-origin,
+                               root_quat=data.root_link_quat_w,
+                               root_vel=data.root_link_lin_vel_w,
+                               root_ang_vel=data.root_link_ang_vel_w,
+                               joint_pos=data.joint_pos[:,self.joint_ids],
+                               joint_vel=data.joint_vel[:,self.joint_ids],
+                               key_pos=data.body_link_pos_w[:,self.keybody_ids]-origin[:,None,:])
+        self.disc_rollout.push(self.disc_history.observations())
+
+    def _fill_amp_disc_history(self, env_ids):
+        """reset 时用参考轨迹的过去 T 帧填充判别历史（MimicKit `_reset_disc_hist`）。"""
+        if self.disc_history is None or len(env_ids) == 0:
+            return
+        steps = self.disc_history.num_obs_steps
+        offsets = torch.arange(steps-1,-1,-1,device=self.device)
+        index = (self.frames[env_ids][:,None]-offsets[None,:]).clamp(0,self.frame_count-1)
+        r, base, keys = self.reference, self.base_index, self.reference_keybody_ids
+        self.disc_history.fill(env_ids,
+            root_pos=r['body_pos_w'][index,base].transpose(0,1),
+            root_quat=r['body_quat_w'][index,base].transpose(0,1),
+            root_vel=r['body_lin_vel_w'][index,base].transpose(0,1),
+            root_ang_vel=r['body_ang_vel_w'][index,base].transpose(0,1),
+            joint_pos=r['joint_pos'][index].transpose(0,1),
+            joint_vel=r['joint_vel'][index].transpose(0,1),
+            key_pos=r['body_pos_w'][index][:,:,keys].transpose(0,1))
+
+    def amp_obs_source(self):
+        """AMP 算法用：取走本 rollout 的逐帧判别输入（取走即清空）。"""
+        if self.disc_rollout is None:
+            raise ValueError('AMP disc observations are not enabled')
+        return self.disc_rollout
+
+    def amp_motion_clips(self):
+        """把当前参考轨迹包成 AMP 专家 clip：与策略侧同一关节/key body 顺序、同一环境局部世界系。"""
+        from rl_infra.amp.expert import MotionClip
+        r = self.reference
+        timestamps = torch.arange(self.frame_count,device=self.device,dtype=torch.float32)*self.sample_dt
+        return [MotionClip(timestamps=timestamps,
+                           joint_pos=r['joint_pos'], joint_vel=r['joint_vel'],
+                           body_pos_w=r['body_pos_w'], body_quat_w=r['body_quat_w'],
+                           body_lin_vel_w=r['body_lin_vel_w'], body_ang_vel_w=r['body_ang_vel_w'],
+                           body_names=list(self.motion.arrays['body_names']),
+                           joint_names=list(self.motion.arrays['joint_names']),
+                           joint_axes=self.amp_joint_axes)]
         self.raw[env_ids], self.previous[env_ids] = 0, 0
         self.target[env_ids] = action_target(self.raw[env_ids], r['joint_pos'][frames],
                                             self.project_config.action, self.action_lower, self.action_upper, scale=self.action_scale)

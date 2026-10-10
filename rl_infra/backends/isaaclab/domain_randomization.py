@@ -21,19 +21,14 @@ class DomainRandomization:
                       for name,act in self.robot.actuators.items()}
         self.non_nominal = torch.zeros(env.num_envs,dtype=torch.bool,device='cpu')
         self.env_strength = torch.zeros(env.num_envs,device=env.device)
-        self.strength = 0.
-        # Python-side lifecycle flag: no GPU reduction/synchronization is needed
-        # to skip nominal resets before the first nonzero curriculum level.
-        self.has_randomized = False
-        if self.config.enabled:
-            course = self.config.capability
-            self.strength = course.initial_level*course.step_size if course.enabled else 1.
+        # DR 只有开/关：启用即满强度 1.0，没有课程升温。
+        self.strength = 1. if self.config.enabled else 0.
         self.push_wait = torch.zeros(env.num_envs,device=env.device)
         self.push_delta = torch.zeros(env.num_envs,2,device=env.device)
         # No pulse state machine is allocated when the feature is disabled.
         self.pulses = (FootForcePulses(self.config.foot_force,env.num_envs,env.device,env.step_dt)
                        if self.config.enabled and self.config.foot_force.enabled else None)
-        # Bounded material palette; 64 values per strength, <=21 configured levels.
+        # Bounded material palette: 64 sampled materials at full strength.
         self.palette = torch.stack([sample(self.config.dynamics[key],1.,(64,),'cpu')
                                     for key in ('static_friction','dynamic_friction','restitution')],dim=-1) if self.config.enabled else None
         self.noise_std = torch.tensor([self.config.observation_noise.std[n] for n in NOISE_ORDER],device=env.device)
@@ -52,11 +47,6 @@ class DomainRandomization:
                 self.privileged[key][:,indices] = self.gains[name][attr]
         self.zero_foot_force = torch.zeros(env.num_envs,12,device=env.device)
 
-    def set_strength(self, value):
-        if not math.isfinite(value) or not 0 <= value <= 1:
-            raise ValueError('DR strength must be finite in [0,1]')
-        self.strength = float(value) if self.config.enabled else 0.
-
     def critic_state(self):
         state = dict(self.privileged)
         for name in ('dr_joint_stiffness','dr_joint_damping'):
@@ -65,7 +55,7 @@ class DomainRandomization:
             dr_applied_base_delta_v_xy_w=self.push_delta,
             dr_applied_foot_forces_w=self.pulses.force.flatten(1) if self.pulses else self.zero_foot_force,
             dr_observation_noise_std=self.actual_noise_std,
-            dr_curriculum_strength=self.env_strength[:,None])
+            dr_strength=self.env_strength[:,None])
         return state
 
     def actor_state(self, state):
@@ -84,8 +74,6 @@ class DomainRandomization:
         # sampling, PhysX setter or gain rewrite is needed on reset.
         if not self.config.enabled:
             return
-        if self.strength == 0. and not self.has_randomized:
-            return
         env,c,s = self.env,self.config,self.strength
         cpu_ids = ids.to(device='cpu',dtype=torch.long)
         n = len(ids)
@@ -93,7 +81,6 @@ class DomainRandomization:
         self.actual_noise_std[ids] = self.noise_std*s if c.observation_noise.enabled else 0.
         self.push_delta[ids] = 0
         if s > 0:
-            self.has_randomized = True
             mass_scale = sample(c.dynamics.mass_scale,s,self.nominal['masses'][cpu_ids].shape,'cpu',1.)
             masses = self.nominal['masses'][cpu_ids]*mass_scale
             coms = self.nominal['coms'][cpu_ids].clone()

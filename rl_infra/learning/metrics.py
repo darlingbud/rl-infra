@@ -29,7 +29,6 @@ def compact_metrics(metrics):
         'Termination/normal_timeout_episode_fraction', 'Reference/wrap_count',
         'Tracking/worst_foot_error_mean_m', 'Sampling/max_bin_probability',
         'Control/raw_action_abs_mean', 'Control/torque_abs_nm',
-        'Curriculum/foot_position_sigma_m',
     }
     def keep(name):
         if name in redundant:

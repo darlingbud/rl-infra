@@ -13,7 +13,7 @@ def test_actor_numpy_matches_training_through_history_wrap_and_horizon(sparse):
     root = Path(__file__).resolve().parents[2]/'configs/learning/observation'
     c = OmegaConf.merge(OmegaConf.structured(Observation),OmegaConf.load(root/'default.yaml'))
     if sparse:
-        override = OmegaConf.load(root/'history10_future10.yaml')
+        override = OmegaConf.load(root/'mimic_history10_future10.yaml')
         del override['defaults']
         override.reference_horizon_s = 1.
         c = OmegaConf.merge(c,override)

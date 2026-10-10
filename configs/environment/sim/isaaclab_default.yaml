@@ -1,5 +1,5 @@
 # Isaac Lab 完整配置：保留原 isaaclab_mimic 的有效参数。
-# 由统一 experiment/default 组合，控制周期与部署声明在启动前校验。
+# 由 experiment/mimic 组合（共用件），控制周期与部署声明在启动前校验。
 backend: isaaclab
 
 # 物理时间步，单位秒：0.004 s 对应 250 Hz。

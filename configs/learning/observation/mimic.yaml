@@ -54,7 +54,7 @@ critic_terms:
   - dr_applied_base_delta_v_xy_w # 2：当前步实际施加的基座世界系水平速度增量，m/s
   - dr_applied_foot_forces_w     # 3*nkb：当前步实际施加的足端外力，世界系，N
   - dr_observation_noise_std     # 4：当前课程强度下实际标准差，不是本步随机噪声样本
-  - dr_curriculum_strength      # 1：当前统一 DR 强度，0～1
+  - dr_strength                 # DR 强度：1 = 已启用（满强度），0 = 关闭
 
 # 不堆叠历史、不输入未来多帧；参考输入采用下一控制步对应的参考状态。
 # reference_time_offset_steps 相对当前控制时刻；不可用当前参考帧冒充下一步。

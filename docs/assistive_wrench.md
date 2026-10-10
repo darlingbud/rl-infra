@@ -3,7 +3,7 @@
 来源：[ZEST 补充材料 S6](https://arxiv.org/html/2602.00401v1#A6)。
 配置 `configs/learning/wrench/default.yaml`，顶层 `assistive_wrench`。
 默认 `enabled: false`；不开启时不创建控制器、不计算辅助加速度/惯量/合力。
-这不是DR，独立于DR开关与DR升级课程；不改策略动作或电机PD。
+这不是 DR，独立于 DR 开关；不改策略动作或电机PD。
 
 ## 难度与时序
 

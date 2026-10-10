@@ -28,6 +28,5 @@ def validate_collection(c):
         values = list(p[name])
         check(set(values) == required and len(values) == len(required),
               'collection.'+name, 'expected the complete unique diagnostic field groups')
-    r = c.randomization
-    check(not r.enabled and not r.capability.enabled, 'collection.randomization',
+    check(not c.randomization.enabled, 'collection.randomization',
           'nominal diagnostics require DR, synthetic noise and reset perturbations disabled')

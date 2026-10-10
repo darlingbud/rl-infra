@@ -21,8 +21,6 @@ def test_current_noise_push_and_force_contract():
     assert c.external_disturbance.vxy_m_s == .5
     assert c.external_disturbance.operation == 'add_velocity'
     assert c.observation_noise.std.joint_vel == .25
-    assert c.capability.initial_level == 0
-    assert c.capability.step_size == .05
     assert 'delay_seconds' not in c.actuator
     # Total disable is sufficient; a configured foot feature must not reject it.
     disabled = config('randomization.enabled=false').randomization
@@ -60,6 +58,7 @@ def test_wrench_full_batch_world_frame():
     p.reset(torch.tensor([0]))
     calls = []
     dr = DomainRandomization.__new__(DomainRandomization)
+    dr.env = SimpleNamespace(assistance=None)
     dr.pulses, dr.foot_ids = p, [2, 4, 6, 8]
     dr.force_torque = torch.zeros_like(p.force)
     dr.robot = SimpleNamespace(set_external_force_and_torque=lambda **kw: calls.append(kw))

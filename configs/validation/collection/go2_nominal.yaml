@@ -41,8 +41,6 @@ collection:
 # Nominal diagnostics, independent of the training experiment's DR settings.
 randomization:
   enabled: false
-  capability:
-    enabled: false
 rsi:
   start_mode: first
 train:

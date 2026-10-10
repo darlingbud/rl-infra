@@ -204,39 +204,6 @@ class ObservationNoise:
 
 
 @dataclass
-class ErrorGate:
-    threshold: float = MISSING
-    fraction_min: float = MISSING
-
-
-@dataclass
-class DRPassing:
-    termination_ratio: float = MISSING
-    success_rate_min: float = MISSING
-    reduction: str = MISSING
-    error_gates: Dict[str, ErrorGate] = MISSING
-    window_iterations: int = MISSING
-
-
-@dataclass
-class DRScheduler:
-    strategy: str = MISSING
-    reset_window_on_upgrade: bool = MISSING
-    allow_demotion: bool = MISSING
-
-
-@dataclass
-class DRCurriculum:
-    name: str = MISSING
-    enabled: bool = MISSING
-    initial_level: int = MISSING
-    num_levels: int = MISSING
-    step_size: float = MISSING
-    passing: DRPassing = field(default_factory=DRPassing)
-    scheduler: DRScheduler = field(default_factory=DRScheduler)
-
-
-@dataclass
 class Randomization:
     enabled: bool = MISSING
     dynamics: DRDynamics = field(default_factory=DRDynamics)
@@ -245,7 +212,78 @@ class Randomization:
     external_disturbance: BaseImpulse = field(default_factory=BaseImpulse)
     foot_force: FootForceRandomization = field(default_factory=FootForceRandomization)
     observation_noise: ObservationNoise = field(default_factory=ObservationNoise)
-    capability: DRCurriculum = field(default_factory=DRCurriculum)
+
+
+@dataclass
+class OutputInit:
+    """输出层初始化。default 不动权重；uniform 取 ±scale；orthogonal 取 gain=scale。"""
+    scheme: str = 'default'
+    # scheme=default 时忽略；uniform 为半宽，orthogonal 为 gain。
+    scale: Optional[float] = None
+    # None 表示保持框架默认 bias，给数值则覆盖输出层 bias。
+    bias: Optional[float] = None
+
+
+@dataclass
+class NetworkInit:
+    """隐藏层权重保持框架默认（kaiming），这里只按需覆盖 bias。"""
+    # None 表示保持框架默认 bias。
+    hidden_bias: Optional[float] = None
+    actor_output: OutputInit = field(default_factory=OutputInit)
+    critic_output: OutputInit = field(default_factory=OutputInit)
+
+
+@dataclass
+class AmpNormalizer:
+    """判别输入的运行统计归一化（MimicKit `Normalizer`）。"""
+    clip: float = 10.0
+    min_std: float = 1e-4
+    # MimicKit 的更新上限样本数：1e8 意味着每轮都更新。
+    samples: int = 100000000
+
+
+@dataclass
+class AmpOptimizer:
+    """判别器优化器（MimicKit `disc_optimizer`；SGD 固定 momentum=0.9）。"""
+    type: str = 'SGD'
+    learning_rate: float = 2.5e-4
+    momentum: float = 0.9
+    weight_decay: float = 1e-4
+
+
+@dataclass
+class Amp:
+    """AMP 判别器配置，默认值取自 MimicKit 的 go2 AMP 配置。
+
+    判别器实现见 `rl_infra/amp/`，训练接线见 `rl_infra/learning/amp_ppo.py`：
+    `enabled=true` 时每轮 rollout 用判别奖励替换任务奖励，并在 PPO 更新后训练判别器。
+    只有 `experiment=amp`（`amp.enabled` + `task.name=amp` 同时成立）才会启用；
+    mimic 不组合本段，`enabled` 保持 schema 默认 false。
+    """
+    enabled: bool = False
+    # 网络：fc_2layers_1024units（layer_sizes = [1024, 512]），激活默认 ReLU。
+    hidden_dims: List[int] = field(default_factory=lambda: [1024, 512])
+    activation: str = 'relu'
+    # 判别输入：过去 num_obs_steps 帧（含当前帧），间隔一个控制步。
+    num_obs_steps: int = 10
+    global_obs: bool = True
+    root_height_obs: bool = True
+    dof_vel_obs: bool = True
+    # 训练：batch = batch_size × num_envs，步数 = ceil(样本/batch) × epochs。
+    epochs: int = 2
+    batch_size: float = 2.0
+    replay_samples: int = 1000
+    buffer_size: int = 200000
+    # 损失与奖励。
+    logit_reg: float = 0.01
+    grad_penalty: float = 5.0
+    reward_scale: float = 2.0
+    reward_weight: float = 1.0
+    task_reward_weight: float = 0.0
+    normalizer: AmpNormalizer = field(default_factory=AmpNormalizer)
+    optimizer: AmpOptimizer = field(default_factory=AmpOptimizer)
+    discriminator_hidden_bias: Optional[float] = None
+    discriminator_output: OutputInit = field(default_factory=OutputInit)
 
 
 @dataclass
@@ -260,6 +298,7 @@ class Network:
     # 动作标准差模式：fixed / constant / variable（也可写 0 / 1 / 2）。
     # 默认 variable，与历史上"每个动作一个可学习 log_std"的行为一致。
     noise_std_mode: str = "variable"
+    init: NetworkInit = field(default_factory=NetworkInit)
 
 
 @dataclass
@@ -300,7 +339,6 @@ class Train:
     finetune_keep_iteration: bool = False
     finetune_load_optimizer: bool = False
     finetune_override_learning_rate: bool = False
-    finetune_load_curriculum: bool = False
     num_envs: int = MISSING
     steps_per_env: int = MISSING
     iterations: int = MISSING
@@ -380,6 +418,7 @@ class Experiment:
     reward: Reward = field(default_factory=Reward)
     randomization: Randomization = field(default_factory=Randomization)
     network: Network = field(default_factory=Network)
+    amp: Amp = field(default_factory=Amp)
     algorithm: Algorithm = field(default_factory=Algorithm)
     sim: Sim = field(default_factory=Sim)
     train: Train = field(default_factory=Train)

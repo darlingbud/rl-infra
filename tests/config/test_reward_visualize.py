@@ -26,7 +26,7 @@ class RewardVisualizerTests(unittest.TestCase):
     def test_payload_uses_resolved_experiment_without_writes(self):
         experiment=compose_experiment(ROOT,['motion.bundle=assets/motions/kuabu_freebase_dynamics_velocity_v1'])
         result=payload(experiment)
-        self.assertEqual(result['experiment'],'default')
+        self.assertEqual(result['experiment'],'mimic')
         self.assertEqual(result['reward']['kind'],'zest')
         # 逐名对照解析后的实验，而不是写死数量：奖励项增减时失败信息直接给出差异，
         # 也让"payload 用的确实是解析结果"这件事一直被守住（payload 无任何过滤）。
@@ -41,12 +41,6 @@ class RewardVisualizerTests(unittest.TestCase):
         # 之前那条 assertNotIn 是它还没进配置时写下的，属于过时断言。
         self.assertAlmostEqual(result['termination']['base_height_error_m'],.25)
         self.assertAlmostEqual(result['termination']['base_orientation_error_rad'],0.3490658503988659)
-        passing = experiment.config.randomization.capability.passing
-        self.assertEqual(passing.error_gates.foot_position_max_m.threshold,.04)
-        self.assertEqual(passing.error_gates.base_position_error_m.threshold,.05)
-        self.assertAlmostEqual(passing.error_gates.base_orientation_error_rad.threshold,0.17453292519943295)
-        self.assertEqual(passing.error_gates.foot_position_max_m.fraction_min,.95)
-        self.assertEqual(passing.error_gates.base_position_error_m.fraction_min,.95)
         self.assertEqual(result['motion']['bundle'],'assets/motions/kuabu_freebase_dynamics_velocity_v1')
 
     def test_browser_script_parses_on_project_node_runtime(self):

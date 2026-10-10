@@ -123,7 +123,7 @@ def metadata(c):
                 requested_duration_s=c['duration_s'], loop=c['loop'],
                 software_versions={'python':platform.python_version(), 'onnxruntime':onnxruntime.__version__},
                 hardware_calibration=None,
-                effective_randomization={'synthetic_noise':False, 'random_pushes':False, 'curriculum':False},
+                effective_randomization={'synthetic_noise':False, 'random_pushes':False},
                 signal_sources_units_frames={
                     'feedback':'SDK LowState, not chip raw; q rad, dq rad/s, tau_est Nm; quaternion wxyz',
                     'gyro_b':'SDK IMU gyroscope rad/s in IMU frame; mounting equivalence to base requires hardware calibration',

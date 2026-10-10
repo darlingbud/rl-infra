@@ -53,7 +53,7 @@ class ConfigTests(unittest.TestCase):
     def test_unknown_fields_and_bad_types_rejected(self):
         for override in ('train.num_env=32', '+train.typo=1', 'train.num_envs=abc', 'train.num_envs=2.5',
                          'algorithm.gamma=2', 'sim.dt=0', 'randomization.level=0.1',
-                         'curriculum.enabled=true', 'network.actor_hidden_dims=[0]',
+                         'network.actor_hidden_dims=[0]',
                          'observation.actor_terms=[unknown]', 'action.scale=.nan'):
             with self.subTest(override=override), self.assertRaises(ConfigurationError):
                 compose_experiment(ROOT, [override])
@@ -66,10 +66,10 @@ class ConfigTests(unittest.TestCase):
 
     def test_only_current_training_profiles_remain_selectable(self):
         expected = {
-            'experiment':{'default','loose_reward'},'learning/reward':{'default'},
-            'learning/observation':{'default','history10_future10'},
-            'learning/dr/randomization':{'default'},'learning/dr/curriculum':{'default'},
-            'environment/task':{'mimic'},
+            'experiment':{'mimic','mimic_loose_reward','amp'},'learning/reward':{'mimic'},
+            'learning/observation':{'mimic','mimic_history10_future10'},
+            'learning/dr/randomization':{'default'},
+            'environment/task':{'mimic','amp'},
         }
         for group,names in expected.items():
             with self.subTest(group=group):
@@ -106,9 +106,7 @@ class ConfigTests(unittest.TestCase):
         base = ['train.resume_mode=finetune','train.checkpoint=runs/model.pt']
         for overrides,message in (
             (['train.finetune_reset_critic=true','train.finetune_load_optimizer=true'],'fresh optimizer'),
-            (['train.finetune_override_learning_rate=true'],'requires finetune_load_optimizer'),
-            (['train.finetune_load_curriculum=true','randomization.enabled=false'],'enabled DR'),
-            (['train.finetune_load_curriculum=true','randomization.capability.enabled=false'],'enabled DR')):
+            (['train.finetune_override_learning_rate=true'],'requires finetune_load_optimizer')):
             with self.subTest(overrides=overrides),self.assertRaisesRegex(ConfigurationError,message):
                 compose_experiment(ROOT,base+overrides)
 
@@ -143,7 +141,7 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(metadata['config_sha256'], hashlib.sha256(payload).hexdigest())
             self.assertEqual(OmegaConf.load(destination / 'resolved_config.yaml'), c.config)
             self.assertEqual(metadata['overrides'], ['train.num_envs=64'])
-            self.assertIn('configs/experiment/default.yaml', metadata['config_sources'])
+            self.assertIn('configs/experiment/mimic.yaml', metadata['config_sources'])
             with self.assertRaises(FileExistsError):
                 c.snapshot(destination)
             self.assertEqual(payload, (destination / 'resolved_config.yaml').read_bytes())

@@ -12,18 +12,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.parametrize('missing,message',[
     ('schema_version','schema 2.0'),
-    ('capability_curriculum_state_dict','saved DR curriculum state'),
     ('rsi_state','saved adaptive RSI state'),
 ])
 def test_full_resume_requires_algorithmic_state(missing,message):
-    config = compose_experiment(ROOT,['train.resume_mode=full','train.checkpoint=unused.pt',
-                                      'randomization.capability.enabled=true']).config
+    config = compose_experiment(ROOT,['train.resume_mode=full','train.checkpoint=unused.pt']).config
     data = dict(iter=2,infos=dict(schema_version='2.0',contract_sha256='same',
-        completed_iterations=3,rsi_state={'present':True}),capability_curriculum_state_dict={'present':True})
-    if missing == 'capability_curriculum_state_dict':
-        del data[missing]
-    else:
-        del data['infos'][missing]
+        completed_iterations=3,rsi_state={'present':True}))
+    del data['infos'][missing]
     runner = NS(device='cpu',load_checkpoint=Mock(),
                 env=NS(unwrapped=NS(adaptive_sampler=Mock()),reset=Mock()))
     with patch('torch.load',return_value=data) as read:

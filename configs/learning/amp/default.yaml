@@ -1,0 +1,52 @@
+# AMP 专属段（判别器）。实现见 rl_infra/amp/，训练接线见 rl_infra/learning/amp_ppo.py；
+# 数值默认逐项对齐 MimicKit 的 go2 AMP 配置
+# （output/amp_go2_walk/agent_config.yaml、data/agents/amp_go2_agent.yaml、data/envs/amp_go2_walk_env.yaml）。
+# 只有 amp 入口组合本段；启用时要求 task.name=amp（判别奖励取代任务奖励）。
+enabled: true
+
+# ---- 网络：disc_net = fc_2layers_1024units（layer_sizes = [1024, 512]）----
+hidden_dims: [1024, 512]
+# MimicKit base_model 固定 torch.nn.ReLU，agent 配置未覆盖。
+activation: relu
+
+# ---- 判别输入（可配；默认即 MimicKit go2 环境配置）----
+num_obs_steps: 10          # 过去 10 帧，间隔一个控制步（50 Hz → 0.18 s 窗口）
+global_obs: true           # 世界系特征（参考系取单位元）
+root_height_obs: true      # root 高度用绝对 z
+dof_vel_obs: true          # 速度部分含 dof_vel
+
+# ---- 训练 ----
+epochs: 2                  # disc_epochs
+batch_size: 2.0            # disc_batch_size：batch = 2 × num_envs
+replay_samples: 1000       # disc_replay_samples：replay 写满后每轮再塞的样本数
+buffer_size: 200000        # disc_buffer_size
+optimizer:
+  type: SGD                # MimicKit 支持 SGD / Adam；SGD 固定 momentum=0.9
+  learning_rate: 2.5e-4
+  momentum: 0.9
+  weight_decay: 1e-4
+
+# ---- 损失 ----
+logit_reg: 0.01            # logit 头权重 L2 正则系数
+grad_penalty: 5.0          # 梯度惩罚系数（对判别输入求导的平方和）
+
+# ---- 奖励 ----
+# disc_r = -log(max(1 - sigmoid(logit), 1e-4)) × reward_scale
+reward_scale: 2.0
+task_reward_weight: 0.0    # MimicKit AMP 只用判别奖励
+reward_weight: 1.0         # 即 MimicKit 的 disc_reward_weight
+
+# ---- 判别输入归一化（MimicKit Normalizer(shape, clip=10)）----
+normalizer:
+  clip: 10.0
+  min_std: 1.0e-4
+  samples: 100000000       # 1e8 ⇒ 样本数永远小于上限 ⇒ 每轮都更新
+
+# ---- 初始化（MimicKit _build_disc）----
+# 隐藏层：权重保持框架默认（kaiming），bias 显式置 0。
+discriminator_hidden_bias: 0.0
+# logit 头：uniform(-1, 1)，bias 置 0（MimicKit init_output_scale = 1.0）。
+discriminator_output:
+  scheme: uniform
+  scale: 1.0
+  bias: 0.0

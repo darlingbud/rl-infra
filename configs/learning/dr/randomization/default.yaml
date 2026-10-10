@@ -50,7 +50,7 @@ foot_force:
 
 observation_noise:
   # Table S3；数值为标准差，不是方差，使用零均值加性高斯噪声。
-  # 受 DR 总开关和统一课程控制：实际标准差 = 下列满级值 × 课程强度。
+  # 受 DR 总开关控制：启用即按下列满强度值加噪（无课程升温）。
   enabled: true
   distribution: gaussian
   actor_only: true

@@ -1,4 +1,4 @@
 defaults:
-  - experiment: default
+  - experiment: mimic
   - /validation/collection: disabled
   - _self_

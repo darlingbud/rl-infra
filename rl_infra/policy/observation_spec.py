@@ -21,7 +21,7 @@ def widths(joints, keybodies, links, shapes, preview_count, tracking_count):
         'dr_shape_materials':3*shapes, 'dr_base_com_offset_b':3, 'dr_joint_stiffness':joints,
         'dr_joint_damping':joints, 'dr_applied_base_delta_v_xy_w':2,
         'dr_applied_foot_forces_w':3*keybodies, 'dr_observation_noise_std':4,
-        'dr_curriculum_strength':1,
+        'dr_strength':1,
         'assistive_force':3, 'assistive_torque':3, 'assistive_wrench_scale':1,
     }
 
