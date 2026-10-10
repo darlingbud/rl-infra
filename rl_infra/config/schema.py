@@ -93,6 +93,16 @@ class RSI:
 @dataclass
 class Motion:
     bundle: Optional[str] = MISSING
+    # 追加的轨迹目录（多条轨迹训练）。加载顺序为 [bundle] + bundles：所有轨迹必须共用同一
+    # 套关节/刚体与 fps（见 motions/library.py），RSI 的采样范围是所有轨迹的联合帧空间。
+    bundles: List[str] = field(default_factory=list)
+    # 多条轨迹的接续方式：
+    #   none       每条 episode 只播一条轨迹（默认，一次性轨迹播完即结束 episode）
+    #   sequential 播完接着播下一条（按 motion.clips 顺序循环）
+    #   random     播完由自适应采样器再抽一条（轨迹与帧都用 RSI 的选择）
+    # 接续时把新轨迹的**起点位姿刚性对齐到机器人当前 base 位姿**（对齐 xy 与朝向、不动高度），
+    # 机器人不被瞬移 —— 见 motions/transform.py。
+    chain: str = 'none'
     required_profile: str = MISSING
     loop_mode: str = 'manifest'
     loop_stationary_s: float = 0.0

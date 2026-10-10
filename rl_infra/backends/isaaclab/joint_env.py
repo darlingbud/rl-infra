@@ -15,7 +15,8 @@ from isaaclab.utils import configclass
 
 from rl_infra.artifacts.robot_asset import contained
 from rl_infra.policy.tensor import action_target
-from rl_infra.policy.observations import ObservationAssembler, widths, layout, reference_state, reference_times, sample_motion_state
+from rl_infra.policy.observations import ObservationAssembler, widths, layout, reference_state, reference_times, sample_motion_state, clip_batches, merge_clip_batches, motion_end_mask
+from rl_infra.motions.transform import align_yaw_offset, apply_transform, identity_yaw_offset
 from rl_infra.mdp.zest import TrackingState, evaluate as zest_reward
 from rl_infra.motions.loop import effective_loop, runtime_reference_arrays
 from rl_infra.learning.metrics import RolloutMetrics
@@ -120,17 +121,30 @@ class JointReferenceEnv(DirectRLEnv):
         if set(names) != set(self.robot.joint_names):
             raise ValueError('Loaded articulation joints differ from motion/asset interface')
         self.joint_ids = [self.robot.joint_names.index(n) for n in names]
-        loop = effective_loop(motion, c.motion.loop_mode,c.motion.loop_stationary_s, motion_config=c.motion)
-        runtime_reference = runtime_reference_arrays(motion,loop)
-        self.reference = {k: torch.tensor(np.array(v), device=self.device, dtype=torch.float32)
-                          for k,v in runtime_reference.items() if k in ('joint_pos','joint_vel','body_pos_w','body_quat_w','body_lin_vel_w','body_ang_vel_w','contact_state')}
+        # 多条轨迹：库把各条轨迹的参考数组首尾拼接成一张表（联合帧空间），每条 env 在 reset
+        # 时锁定一条轨迹，之后只在自己那条轨迹内推进（与 MimicKit 的 motion_id 锁定一致）。
+        # 采样时按轨迹切开再用单轨迹采样函数，所以插值不会跨过轨迹边界。
+        self.library = motion
+        self.clip_layout = motion.layout()
+        self.total_frames = motion.frame_count
+        self.reference = {key: torch.cat([torch.tensor(np.array(clip.arrays[key]), device=self.device,
+                                                       dtype=torch.float32)
+                                          for clip in motion.clips], dim=0)
+                          for key in ('joint_pos','joint_vel','body_pos_w','body_quat_w',
+                                      'body_lin_vel_w','body_ang_vel_w','contact_state')}
+        self.metadata = motion.metadata(self.device)
+        # 逐轨迹常量都用张量：它们要拿 CUDA 上的轨迹/帧号来索引（numpy 数组索引 CUDA 张量会报错）。
+        self.clip_starts = self.metadata['clip_starts']
+        self.clip_frame_counts = self.metadata['frame_counts']
+        self.clip_period_s = self.metadata['period_s']
+        self.clip_periodic = self.metadata['periodic']
         self.base_index = motion.arrays['body_names'].tolist().index(asset['base_body_name'])
-        self.frames = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
-        self.periodic = loop['mode'] == 'repeat'
-        self.frame_count = int(loop['end_frame_exclusive'])
+        self.frames = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)      # 轨迹内帧号
+        self.clip_ids = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)    # 锁定的轨迹
+        self.global_frames = self.frames.clone()                                           # 联合帧号
         self.sample_dt = 1./float(motion.arrays['fps'])
-        self.period_s = self.frame_count*self.sample_dt
-        self.reference = {name:value[:self.frame_count] for name,value in self.reference.items()}
+        # 单值 frame_count 仍然保留：给与"哪条轨迹"无关的消费者（例如 foot amplitude 的帧空间上界）。
+        self.frame_count = int(max(self.clip_layout))
         self.metrics = RolloutMetrics()
         self.diagnostics_enabled = (any(s.enabled for s in c.logging.values())
                                     or c.collection.enabled)
@@ -139,11 +153,18 @@ class JointReferenceEnv(DirectRLEnv):
         self.metric_worst_foot = torch.zeros(self.num_envs,device=self.device) if self.diagnostics_enabled else None
         self.adaptive_sampler = None
         self.rsi = c.rsi
-        self.rsi_start_frames = self.frames.clone()
+        self.rsi_start_frames = self.frames.clone()          # 轨迹内帧号（相位时钟）
+        self.rsi_start_global = self.frames.clone()          # 联合帧号（自适应桶的覆盖统计）
+        # 多轨迹接续（motion.chain）：一条播完后把下一条的起点位姿对齐到机器人当前 base 位姿，
+        # 机器人不被瞬移。默认 none = 每条 episode 只播一条；每段有自己的一套 (rsi_start_*,
+        # metric_steps 作为"段内时钟")，整段的锚定在换轨/重置时确定。
+        self.chain = c.motion.chain
+        self.anchor_yaw, self.anchor_offset = identity_yaw_offset(self.num_envs, self.device)
         self.rsi_similarity_sum = torch.zeros(self.num_envs,device=self.device)
         if self.rsi.start_mode == 'adaptive':
             from rl_infra.motions.sampling import AdaptiveFrameSampler, TrackingSimilarity
-            self.adaptive_sampler = AdaptiveFrameSampler(self.frame_count,float(motion.arrays['fps']),self.rsi,self.device)
+            # 分桶的帧空间 = 所有轨迹的联合帧空间（这就是"RSI 采样范围 = 全部轨迹"）。
+            self.adaptive_sampler = AdaptiveFrameSampler(self.clip_layout,float(motion.arrays['fps']),self.rsi,self.device)
             self.tracking_similarity = TrackingSimilarity(self.reward_config,self.step_dt)
         self.raw = torch.zeros(self.num_envs, len(names), device=self.device)
         self.previous = self.raw.clone()
@@ -241,10 +262,17 @@ class JointReferenceEnv(DirectRLEnv):
         # The action applies over [t,t+dt]; its residual baseline and subsequent
         # reward both target t+dt. Observation preview offsets are relative to t.
         times = reference_times(self.rsi_start_frames*self.sample_dt,self.metric_steps,[1],
-            self.step_dt,self.project_config.task.episode_length_s,self.period_s,
-            periodic=self.periodic,sample_dt=self.sample_dt)[:,0]
-        self.step_reference = sample_motion_state(self.reference,times,self.sample_dt)
-        self.frames = (times/self.sample_dt).floor().long().clamp(max=self.frame_count-1)
+            self.step_dt,self.project_config.task.episode_length_s,
+            self.clip_period_s[self.clip_ids][:,None],
+            periodic=self.clip_periodic[self.clip_ids][:,None],sample_dt=self.sample_dt)[:,0]
+        reference = {}
+        for _, mask, clip_reference in clip_batches(self.reference,self.clip_ids,self.clip_starts,self.clip_layout):
+            merge_clip_batches(reference,mask,
+                               sample_motion_state(clip_reference,times[mask],self.sample_dt))
+        self.step_reference = apply_transform(reference, self.anchor_yaw[self.clip_ids],
+                                              self.anchor_offset[self.clip_ids])
+        self.frames = (times/self.sample_dt).floor().long().clamp(max=self.clip_frame_counts[self.clip_ids]-1)
+        self.global_frames = self.clip_starts[self.clip_ids]+self.frames
         self.previous.copy_(self.raw)
         self.raw.copy_(actions)
         self.target = action_target(self.raw, self.step_reference['joint_pos'],
@@ -271,8 +299,13 @@ class JointReferenceEnv(DirectRLEnv):
             self.base_contact.data.net_forces_w,data.root_link_lin_vel_w,c)
         failed = torch.stack(list(reasons.values())).any(dim=0)
         timeout = self.episode_length_buf >= self.max_episode_length
-        if not self.periodic or c.terminate_at_motion_end:
-            timeout |= self.frames >= self.frame_count-1
+        # 逐 env：闭合轨迹环绕、一次性轨迹播到末帧结束；库里混着两种也不会互相带偏。
+        clip_end = motion_end_mask(self.frames, self.clip_ids, self.clip_frame_counts,
+                                   self.clip_periodic,
+                                   terminate_at_motion_end=c.terminate_at_motion_end)
+        if self.chain == 'none':
+            timeout |= clip_end
+        # 接续模式下 clip_end 不是结束，而是"该换下一条轨迹"：换轨在 reward 尾部执行（不重置机器人）。
         self._metric_failed,self._metric_timeout = failed,timeout
         self._termination_reasons = reasons
         done = failed | timeout
@@ -367,26 +400,40 @@ class JointReferenceEnv(DirectRLEnv):
             self.metric_returns += result
         if self.rerun_observer is not None:
             self.rerun_observer.log(self)
-        ids = (self._metric_failed | self._metric_timeout).nonzero().flatten()
+        episode_end = self._metric_failed | self._metric_timeout
+        segment_end = episode_end
+        if self.chain != 'none':
+            # 接续模式：播到本段末尾也算"这一段结束"，参与 RSI 覆盖统计，然后换轨。
+            segment_end = segment_end | motion_end_mask(
+                self.frames, self.clip_ids, self.clip_frame_counts, self.clip_periodic,
+                terminate_at_motion_end=False)
+        ids = segment_end.nonzero().flatten()
         if self.adaptive_sampler is not None:
             self.rsi_similarity_sum += self.tracking_similarity(components)
             motion_steps = None
-            if not self.periodic or self.project_config.task.terminate_at_motion_end:
-                remaining_frames = self.frame_count-1-self.rsi_start_frames[ids]
-                if self.periodic:
-                    # Starting on the last frame wraps on the first action;
-                    # the next terminal last frame is one full cycle away.
-                    remaining_frames = torch.where(remaining_frames == 0,
-                                                   self.frame_count, remaining_frames)
+            clip_frames = self.clip_frame_counts[self.clip_ids[ids]]
+            clip_periodic = self.clip_periodic[self.clip_ids[ids]]
+            if not bool(clip_periodic.all()) or self.project_config.task.terminate_at_motion_end:
+                remaining_frames = clip_frames-1-self.rsi_start_frames[ids]
+                # Starting on the last frame wraps on the first action;
+                # the next terminal last frame is one full cycle away (闭合轨迹才有环绕).
+                remaining_frames = torch.where(clip_periodic & (remaining_frames == 0),
+                                               clip_frames, remaining_frames)
                 motion_steps = torch.ceil(remaining_frames
                                          * (self.sample_dt/self.step_dt)).long()
             similarity = episode_similarity(
                 self.rsi_similarity_sum[ids], self.metric_steps[ids],
                 self.episode_length_buf[ids], self.max_episode_length,
                 motion_steps=motion_steps)
-            self.adaptive_sampler.record(self.rsi_start_frames[ids],similarity)
+            # 记录的是联合帧号：分桶是按"所有轨迹拼起来的帧空间"划分的。
+            self.adaptive_sampler.record(self.rsi_start_global[ids],similarity)
             if self.diagnostics_enabled:
                 self.metrics.add('Sampling/episode_similarity',similarity)
+        if self.chain != 'none':
+            # 只对"本段播完但这一集还没结束"的 env 换轨；失败/超时的照常走自动重置。
+            switching = (segment_end & ~episode_end).nonzero().flatten()
+            if switching.numel():
+                self._switch_clip(switching)
         if self.diagnostics_enabled:
             self.metrics.add('Episode/duration_s',self.metric_steps[ids]*self.step_dt)
             self.metrics.add('Episode/return',self.metric_returns[ids])
@@ -411,9 +458,17 @@ class JointReferenceEnv(DirectRLEnv):
             'joint_vel':data.joint_vel[:,self.joint_ids],
             'last_action':self.raw,
         }
-        sample_dt = 1./float(self.motion.arrays['fps'])
-        state.update(reference_state(self.reference,self.rsi_start_frames*sample_dt,
-            self.metric_steps,c.observation,self.step_dt,c.task.episode_length_s,sample_dt,self.base_index,periodic=self.periodic))
+        sample_dt = self.sample_dt
+        # 参考观测逐轨迹分批：未来参考帧必须落在该 env 自己那条轨迹里（长度/周期都不同）。
+        reference = {}
+        for index, mask, clip_reference in clip_batches(self.reference,self.clip_ids,self.clip_starts,self.clip_layout):
+            merge_clip_batches(reference,mask,reference_state(
+                clip_reference,(self.rsi_start_frames*sample_dt)[mask],self.metric_steps[mask],
+                c.observation,self.step_dt,c.task.episode_length_s,sample_dt,self.base_index,
+                periodic=bool(self.clip_periodic[index])))
+        # 参考观测同样落在该 env 的段锚定坐标系里（与步进参考、奖励、终止判定一致）。
+        state.update(apply_transform(reference, self.anchor_yaw[self.clip_ids],
+                                     self.anchor_offset[self.clip_ids]))
         actor = self.dr.actor_state(state)
         state = dict(state)
         state.update({
@@ -428,8 +483,10 @@ class JointReferenceEnv(DirectRLEnv):
             'keybody_linear_velocities_b':rotate(body_inverse,
                 data.body_link_lin_vel_w[:,self.keybody_ids]).flatten(1),
             'tracking_rewards':self.tracking_rewards,
-            'task_phase':((self.rsi_start_frames*sample_dt+self.metric_steps*self.step_dt)
-                          .remainder(self.frame_count*sample_dt)/(self.frame_count*sample_dt))[:,None],
+            # 相位按每条 env 自己的轨迹周期归一化（各轨迹长度可以不同）。
+            'task_phase':(((self.rsi_start_frames*sample_dt+self.metric_steps*self.step_dt)
+                           % self.clip_period_s[self.clip_ids])
+                          / self.clip_period_s[self.clip_ids])[:,None],
         })
         state.update(self.dr.critic_state())
         if self.assistance is not None:
@@ -457,33 +514,79 @@ class JointReferenceEnv(DirectRLEnv):
     def _reset_idx(self, env_ids):
         super()._reset_idx(env_ids)
         self.metric_steps[env_ids] = 0
+        # 新 episode 从参考自身的坐标系开始（锚定 = 恒等）；接续时才建立逐 env 的锚定。
+        self.anchor_yaw[env_ids], self.anchor_offset[env_ids] = identity_yaw_offset(
+            len(env_ids), self.device)
         if self.diagnostics_enabled:
             self.metric_returns[env_ids] = 0
             self.metric_worst_foot[env_ids] = 0
         if self.foot_amplitude is not None:
             self.foot_amplitude.reset(env_ids)
         if self.adaptive_sampler is not None:
-            self.frames[env_ids] = self.adaptive_sampler.sample(len(env_ids))
+            sampled = self.adaptive_sampler.sample(len(env_ids))
         elif self.rsi.start_mode == 'random':
-            self.frames[env_ids] = torch.randint(self.frame_count, (len(env_ids),), device=self.device)
+            sampled = torch.randint(self.total_frames, (len(env_ids),), device=self.device)
         else:
-            self.frames[env_ids] = 0
-        self.rsi_start_frames[env_ids] = self.frames[env_ids]
+            sampled = torch.zeros(len(env_ids), dtype=torch.long, device=self.device)
+        # 采样得到的是联合帧号：拆成 (轨迹, 轨迹内帧号)，本 episode 就锁定这条轨迹。
+        clip_ids, frames = self.library.locate(sampled)
+        self.clip_ids[env_ids] = clip_ids
+        self.frames[env_ids] = frames
+        self.rsi_start_frames[env_ids] = frames
+        self.rsi_start_global[env_ids] = sampled
+        self.global_frames[env_ids] = sampled
         self.rsi_similarity_sum[env_ids] = 0
-        frames = self.frames[env_ids]
+        index = self.clip_starts[clip_ids]+frames           # 拼接参考表里的行号
         r = self.reference
         root = self.robot.data.default_root_state[env_ids].clone()
-        root[:,:3] = r['body_pos_w'][frames,self.base_index] + self.scene.env_origins[env_ids]
-        root[:,3:7] = r['body_quat_w'][frames,self.base_index]
-        root[:,7:10] = r['body_lin_vel_w'][frames,self.base_index]
-        root[:,10:13] = r['body_ang_vel_w'][frames,self.base_index]
+        root[:,:3] = r['body_pos_w'][index,self.base_index] + self.scene.env_origins[env_ids]
+        root[:,3:7] = r['body_quat_w'][index,self.base_index]
+        root[:,7:10] = r['body_lin_vel_w'][index,self.base_index]
+        root[:,10:13] = r['body_ang_vel_w'][index,self.base_index]
         q = self.robot.data.default_joint_pos[env_ids].clone()
         dq = self.robot.data.default_joint_vel[env_ids].clone()
-        q[:,self.joint_ids], dq[:,self.joint_ids] = r['joint_pos'][frames], r['joint_vel'][frames]
+        q[:,self.joint_ids], dq[:,self.joint_ids] = r['joint_pos'][index], r['joint_vel'][index]
         self.robot.write_root_pose_to_sim(root[:,:7], env_ids=env_ids)
         self.robot.write_root_link_velocity_to_sim(root[:,7:], env_ids=env_ids)
         self.robot.write_joint_state_to_sim(q,dq,env_ids=env_ids)
         self._fill_amp_disc_history(env_ids)
+        self.raw[env_ids], self.previous[env_ids] = 0, 0
+        self.target[env_ids] = action_target(self.raw[env_ids], r['joint_pos'][index],
+                                            self.project_config.action, self.action_lower, self.action_upper, scale=self.action_scale)
+        self.dr.reset(env_ids)
+        if self.assistance is not None:
+            self.assistance.reset(env_ids)
+        self.tracking_rewards[env_ids] = 1.
+        self.observation_assembler.reset(env_ids)
+        self._observation_step = -1
+
+    def _switch_clip(self, env_ids):
+        """一次性轨迹播完 → 接续下一条，并把新轨迹起点位姿对齐到机器人当前 base 位姿。
+
+        关键点：**不写机器人状态**。对齐只作用在参考侧（`anchor_*`），所以机器人从当前姿态
+        继续、参考挪过来接上（对齐 xy 与朝向，不动高度）。本段随之开始：段内时钟归零、
+        RSI 起点/相似度累加重置（这一段会作为独立样本参与 RSI 覆盖统计）。
+        """
+        count = len(env_ids)
+        if self.chain == 'random' and self.adaptive_sampler is not None:
+            sampled = self.adaptive_sampler.sample(count)
+        else:
+            # 顺序接续：下一条轨迹的第 0 帧（联合帧号 = 该轨迹的起点）。
+            next_index = (self.clip_ids[env_ids]+1) % len(self.library.clips)
+            sampled = self.clip_starts[next_index]
+        clip_ids, frames = self.library.locate(sampled)
+        rows = self.clip_starts[clip_ids]+frames
+        source_pos = self.reference['body_pos_w'][rows, self.base_index]
+        source_quat = self.reference['body_quat_w'][rows, self.base_index]
+        target_pos = self.robot.data.root_link_pos_w[env_ids]-self.scene.env_origins[env_ids]
+        target_quat = self.robot.data.root_link_quat_w[env_ids]
+        yaw, offset = align_yaw_offset(source_pos, source_quat, target_pos, target_quat)
+        self.anchor_yaw[env_ids], self.anchor_offset[env_ids] = yaw, offset
+        self.clip_ids[env_ids], self.frames[env_ids] = clip_ids, frames
+        self.rsi_start_frames[env_ids], self.rsi_start_global[env_ids] = frames, sampled
+        self.global_frames[env_ids] = sampled
+        self.rsi_similarity_sum[env_ids] = 0
+        self.metric_steps[env_ids] = 0          # 段内时钟：相位从新轨迹的起点重新算
 
     def _update_amp_disc_obs(self):
         """每步写入当前帧并产出该步判别输入（MimicKit `_update_misc` + `_update_disc_obs`）。
@@ -509,7 +612,9 @@ class JointReferenceEnv(DirectRLEnv):
             return
         steps = self.disc_history.num_obs_steps
         offsets = torch.arange(steps-1,-1,-1,device=self.device)
-        index = (self.frames[env_ids][:,None]-offsets[None,:]).clamp(0,self.frame_count-1)
+        # 历史帧不跨轨迹：下界夹到该 env 所属轨迹的起点（上界自然是当前帧）。
+        starts = self.clip_starts[self.clip_ids[env_ids]][:,None]
+        index = (self.global_frames[env_ids][:,None]-offsets[None,:]).clamp_min(starts)
         r, base, keys = self.reference, self.base_index, self.reference_keybody_ids
         self.disc_history.fill(env_ids,
             root_pos=r['body_pos_w'][index,base].transpose(0,1),
@@ -527,23 +632,21 @@ class JointReferenceEnv(DirectRLEnv):
         return self.disc_rollout
 
     def amp_motion_clips(self):
-        """把当前参考轨迹包成 AMP 专家 clip：与策略侧同一关节/key body 顺序、同一环境局部世界系。"""
+        """把库里**每条**轨迹各包成一个 AMP 专家 clip：判别器因此见到全部轨迹。
+
+        与策略侧共用同一关节/key body 顺序与同一环境局部世界系；切片是视图，不复制数据。
+        """
         from rl_infra.amp.expert import MotionClip
-        r = self.reference
-        timestamps = torch.arange(self.frame_count,device=self.device,dtype=torch.float32)*self.sample_dt
-        return [MotionClip(timestamps=timestamps,
+        clips = []
+        for index, clip in enumerate(self.library.clips):
+            start, count = int(self.clip_starts[index]), int(self.clip_frame_counts[index])
+            r = {name: value[start:start+count] for name, value in self.reference.items()}
+            timestamps = torch.arange(count,device=self.device,dtype=torch.float32)*self.sample_dt
+            clips.append(MotionClip(timestamps=timestamps,
                            joint_pos=r['joint_pos'], joint_vel=r['joint_vel'],
                            body_pos_w=r['body_pos_w'], body_quat_w=r['body_quat_w'],
                            body_lin_vel_w=r['body_lin_vel_w'], body_ang_vel_w=r['body_ang_vel_w'],
                            body_names=list(self.motion.arrays['body_names']),
                            joint_names=list(self.motion.arrays['joint_names']),
-                           joint_axes=self.amp_joint_axes)]
-        self.raw[env_ids], self.previous[env_ids] = 0, 0
-        self.target[env_ids] = action_target(self.raw[env_ids], r['joint_pos'][frames],
-                                            self.project_config.action, self.action_lower, self.action_upper, scale=self.action_scale)
-        self.dr.reset(env_ids)
-        if self.assistance is not None:
-            self.assistance.reset(env_ids)
-        self.tracking_rewards[env_ids] = 1.
-        self.observation_assembler.reset(env_ids)
-        self._observation_step = -1
+                           joint_axes=self.amp_joint_axes))
+        return clips

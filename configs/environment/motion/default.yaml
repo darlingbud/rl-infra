@@ -3,6 +3,13 @@
 
 # 轨迹资产目录，例如 assets/motions/kaihe0915；必须由实验显式指定。
 bundle: null
+# 追加的轨迹目录（多条轨迹训练）：加载顺序为 [bundle] + bundles，
+# 加载后按顺序排在联合帧空间里，RSI 的采样范围覆盖全部轨迹。
+# 例：motion.bundles=[assets/motions/xxx, assets/motions/yyy]
+bundles: []
+# 多条轨迹的接续：none（每条 episode 只播一条）/ sequential（顺序接下一条）/ random（RSI 再抽一条）。
+# 接续时把新轨迹起点位姿对齐到机器人当前 base 位姿（xy + 朝向，不动高度），机器人不被瞬移。
+chain: none
 # 要求轨迹具备训练所需的数据字段。
 required_profile: training
 # repeat：重复循环；manifest：使用轨迹清单的循环设置。

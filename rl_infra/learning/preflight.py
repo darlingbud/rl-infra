@@ -40,45 +40,60 @@ def check_resume_files(config, checkpoint_path):
 def preflight(experiment):
     c, paths = experiment.config, experiment.paths()
     check_resume_files(c, paths['train.checkpoint'])
-    require(paths['motion.bundle'] is not None,'motion.bundle','select an explicit trajectory asset directory')
-    motion = inspect_motion(paths['motion.bundle'])
+    clips = paths.get('motion.clips') or []
+    require(bool(clips),'motion.bundle','select an explicit trajectory asset directory')
+    from rl_infra.motions.requirements import check_training_rate
+    from rl_infra.motions.requirements import check_reward_reference
+    # 先逐条过 50 Hz 门槛（不依赖模型/物理），再建库做跨轨迹一致性校验。
+    inspections = [(Path(clip).name, inspect_motion(clip)) for clip in clips]
+    for _, inspection in inspections:
+        check_training_rate(inspection)
+    # 多条轨迹：库负责"每条各自解析循环 + 校验共用同一套关节/刚体/fps"，并按轨迹给出
+    # 身份与哈希。单条轨迹时库的下游接口与旧的单个 motion 一致（arrays/manifest/hashes）。
+    from rl_infra.motions.library import MotionLibrary
+    motion = MotionLibrary.from_motions(inspections, c.motion)
     from rl_infra.motions.generate import from_config as generation_config
     from rl_infra.motions.generate import generate as generate_trajectory
     generation = generation_config(c.motion)
-    if generation is not None:
-        motion = generate_trajectory(motion, **generation)
-    from rl_infra.motions.requirements import check_training_rate
-    check_training_rate(motion)
+    from rl_infra.motions.loop import runtime_reference_arrays
+    from rl_infra.artifacts.kinematics import reference_fk_report
+    from rl_infra.artifacts.robot_asset import contained
     asset_path = Path(paths['robot.asset_manifest'])
     asset = resolve_asset(asset_path)
-    check_motion_asset(motion, asset_path)
-    m = motion.manifest
-    require(m['profile'] == 'training','motion.required_profile','training package required')
-    require(m['robot_interface_id'] == c.robot.interface_id,'robot.interface_id','motion interface mismatch')
-    from rl_infra.motions.requirements import check_reward_reference
-    check_reward_reference(c.reward,motion,asset)
-    require(m['environment']['kind'] == 'flat', 'environment', 'minimal backend supports flat ground only')
-    # Backend expands the ground footprint to cover the configured environment count.
-    from rl_infra.motions.loop import effective_loop, runtime_reference_arrays
-    loop = effective_loop(motion, c.motion.loop_mode,c.motion.loop_stationary_s)
-    # Exercise the backend's own slice so a loop the runner cannot consume fails here
-    # rather than after the simulator has been loaded.
-    require(len(runtime_reference_arrays(motion,loop)['timestamps']) == loop['end_frame_exclusive'],
-            'loop', 'runtime reference length differs from the frame bound')
-    if loop['mode'] == 'repeat':
-        expected_motion_end = len(motion.arrays['timestamps'])-int(loop.get('source_endpoint_included',False))
-        require(loop['start_frame'] == 0 and loop.get('motion_end_frame_exclusive',loop['end_frame_exclusive']) == expected_motion_end,
-                'loop', 'minimal backend supports whole-clip loops, optionally excluding one duplicate endpoint')
-        require(loop['cycle_translation_w'] == [0,0,0] and loop['cycle_yaw_rad'] == 0,
-                'loop', 'translated/turning loops are not implemented')
+    fk_reports, loops = {}, {}
+    for identity, clip in zip(motion.identities, motion.clips):
+        # 检查对象与运行时一致：库里的参考数组来自 effective_loop 的 generation 规格，
+        # 这里按同一规格生成一份用于校验的 inspection。
+        checked = generate_trajectory(clip.motion, **generation) if generation else clip.motion
+        loop = clip.loop
+        check_motion_asset(checked, asset_path)
+        m = checked.manifest
+        require(m['profile'] == 'training','motion.required_profile','training package required')
+        require(m['robot_interface_id'] == c.robot.interface_id,'robot.interface_id','motion interface mismatch')
+        require(m['environment']['kind'] == 'flat', 'environment', 'minimal backend supports flat ground only')
+        check_reward_reference(c.reward, checked, asset)
+        # Exercise the backend's own slice so a loop the runner cannot consume fails here
+        # rather than after the simulator has been loaded.
+        require(len(runtime_reference_arrays(checked,loop)['timestamps']) == loop['end_frame_exclusive'],
+                'loop', 'runtime reference length differs from the frame bound')
+        if loop['mode'] == 'repeat':
+            expected_motion_end = len(checked.arrays['timestamps'])-int(loop.get('source_endpoint_included',False))
+            require(loop['start_frame'] == 0 and loop.get('motion_end_frame_exclusive',loop['end_frame_exclusive']) == expected_motion_end,
+                    'loop', 'minimal backend supports whole-clip loops, optionally excluding one duplicate endpoint')
+            require(loop['cycle_translation_w'] == [0,0,0] and loop['cycle_yaw_rad'] == 0,
+                    'loop', 'translated/turning loops are not implemented')
+        fk_reports[identity] = reference_fk_report(checked, contained(asset_path.parent,asset['entrypoint']),
+                             c.robot.reference_position_tolerance_m,c.robot.reference_orientation_tolerance_rad)
+        loops[identity] = loop
+    single = motion.identities[0] if len(motion.clips) == 1 else None
+    first = motion.clips[0].motion.manifest
     policy = interface(c, motion.arrays['joint_names'].tolist())
     policy['asset_manifest_sha256'] = sha256(asset_path)
-    policy['source_asset_manifest_sha256'] = m['asset']['manifest_sha256']
-    from rl_infra.artifacts.kinematics import reference_fk_report
-    policy['reference_fk_check'] = reference_fk_report(motion, contained(asset_path.parent,asset['entrypoint']),
-                                 c.robot.reference_position_tolerance_m,c.robot.reference_orientation_tolerance_rad)
+    policy['source_asset_manifest_sha256'] = first['asset']['manifest_sha256']
+    # 单条轨迹保持旧形状（同一份报告/同一份循环规格），多条轨迹改为按轨迹身份分组。
+    policy['reference_fk_check'] = fk_reports[single] if single else fk_reports
     policy['motion_hashes'] = motion.hashes
-    policy['reference_loop'] = loop
+    policy['reference_loop'] = loops[single] if single else loops
     return motion, asset, policy, contract_digest(c,policy)
 
 
@@ -96,6 +111,13 @@ def contract_digest(c, policy):
     for model in contract['configuration']['robot']['models'].values():
         model.pop('asset_manifest')
     contract['configuration']['motion'].pop('bundle')
+    # 轨迹目录同样是机器相关的路径：身份由 policy.motion_hashes（逐轨迹文件哈希 + 轨迹集合）
+    # 决定，因此这里把 bundle/bundles 都剔除 —— 单条轨迹的契约因此与改动前逐位一致。
+    contract['configuration']['motion'].pop('bundles', None)
+    if contract['configuration']['motion'].get('chain') == 'none':
+        # 默认行为与改动前一致，因此默认值不写入契约：既有检查点的契约保持逐位相同。
+        # 非默认（接续）会改变参考语义，必须留在契约里。
+        contract['configuration']['motion'].pop('chain', None)
     # 网络初始化只决定新建策略的 t=0 权重；恢复（full / weights_only / finetune）会用检查点
     # 覆盖权重，因此不参与契约——否则新增这些配置项会让已有检查点失去 full 恢复能力。
     contract['configuration']['network'].pop('init')

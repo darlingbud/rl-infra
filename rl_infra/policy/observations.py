@@ -125,16 +125,39 @@ def reference_times(start_phase_s, elapsed_steps, offsets, control_dt, horizon_s
 
     The episode terminal state at horizon_s is a valid last reference sample.
     Elapsed steps are actual episode progress, not a staggered timeout counter.
+    period_s (and periodic) may be per-environment tensors, since multiple clips
+    in one library have different clip lengths.
     """
-    if not all(math.isfinite(v) and v > 0 for v in (control_dt,horizon_s,period_s)):
+    if not all(math.isfinite(v) and v > 0 for v in (control_dt,horizon_s)):
         raise ValueError('Reference clock requires positive finite durations')
     future = torch.as_tensor(offsets,device=start_phase_s.device,dtype=start_phase_s.dtype)
     time = ((elapsed_steps[:,None]+future)*control_dt).clamp(0,horizon_s)
-    phase = start_phase_s[:,None]+time
+    return wrap_phase(start_phase_s[:,None]+time, period_s, periodic=periodic, sample_dt=sample_dt)
+
+
+def wrap_phase(phase, period_s, *, periodic=True, sample_dt=None):
+    """轨迹内时间语义的**唯一实现**：闭合轨迹取模环绕，一次性轨迹停在末帧。
+
+    训练（episode 时钟）与可视化（播放游标）共用它，避免两边各写一份"环绕还是停住"
+    的判定 —— 那正是过去预览与训练分叉的来源之一。`phase`/`period_s`/`periodic`
+    可以逐 env（多条轨迹长度不同，也可能混着一次性轨迹）。
+    """
+    if torch.is_tensor(period_s):
+        if not bool(((period_s > 0) & torch.isfinite(period_s)).all()):
+            raise ValueError('Reference clock requires positive finite clip periods')
+    elif not (math.isfinite(period_s) and period_s > 0):
+        raise ValueError('Reference clock requires positive finite durations')
+    if isinstance(periodic, torch.Tensor):
+        if not bool(periodic.all()) and (sample_dt is None or sample_dt <= 0):
+            raise ValueError('Nonperiodic clock requires sample_dt')
+        follow = (period_s-sample_dt).clamp_min(0) if sample_dt else period_s
+        return torch.where(periodic, phase.remainder(period_s), torch.minimum(phase, follow))
     if periodic:
         return phase.remainder(period_s)
     if sample_dt is None or sample_dt <= 0:
         raise ValueError('Nonperiodic clock requires sample_dt')
+    if torch.is_tensor(period_s):
+        return torch.minimum(phase, (period_s-sample_dt).clamp_min(0))
     return phase.clamp(0,max(0.,period_s-sample_dt))
 
 
@@ -143,6 +166,48 @@ def sample_motion_state(arrays, times, sample_dt):
     return {name:sample_uniform_reference(value,times,sample_dt,
                 quaternion=name == 'body_quat_w',discrete=name == 'contact_state')
             for name,value in arrays.items()}
+
+
+def motion_end_mask(frames, clip_ids, clip_frame_counts, clip_periodic, *, terminate_at_motion_end=False):
+    """哪些 env 因为"参考轨迹播到尾帧"而该结束这一集。
+
+    闭合轨迹（periodic）在末帧之后环绕回开头，不因末帧结束；一次性轨迹播到末帧即结束。
+    `terminate_at_motion_end` 打开时闭合轨迹也在末帧结束（"只播一遍就重开"的用法）。
+    判定是**逐 env**的：库里可以同时混有闭合轨迹与一次性轨迹，各按各的语义收尾。
+    """
+    reached = frames >= clip_frame_counts[clip_ids]-1
+    if terminate_at_motion_end:
+        return reached
+    return reached & ~clip_periodic[clip_ids]
+
+
+def merge_clip_batches(into, mask, values):
+    """把某条轨迹小批的采样结果写回整批张量（首次出现时按该小批的形状/类型分配）。
+
+    `into` 为空字典开始、逐轨迹累积；每条 env 恰好属于一条轨迹，所以不会漏填。
+    """
+    for name, value in values.items():
+        if name not in into:
+            into[name] = torch.zeros((int(mask.numel()),)+tuple(value.shape[1:]),
+                                     dtype=value.dtype, device=value.device)
+        into[name][mask] = value
+    return into
+
+
+def clip_batches(reference, clip_ids, clip_starts, clip_counts):
+    """按 env 所属轨迹产出 `(轨迹号, 掩码, 该轨迹的参考表切片)`。
+
+    参考表是把各轨迹首尾拼接而成的，需要按轨迹切开再用单轨迹的采样函数 —— 否则
+    插值会跨过轨迹边界（例如第一条轨迹的末帧与第二条的首帧混合）。
+    """
+    for index, (start, count) in enumerate(zip(clip_starts, clip_counts)):
+        mask = clip_ids == index
+        if not bool(mask.any()):
+            continue
+        # 起点/长度可能是 numpy 标量、0 维张量或 CUDA 张量：一律转成 python int 再切片，
+        # 否则张量切片会被 numpy/torch 来回转换（CUDA 张量转 numpy 会直接报错）。
+        start, count = int(start), int(count)
+        yield index, mask, {name: value[start:start+count] for name, value in reference.items()}
 
 
 def sample_uniform_reference(array, times, sample_dt, *, quaternion=False, discrete=False):

@@ -27,6 +27,18 @@ def check(ok, path, message):
         raise ConfigurationError(f'{path}: {message}')
 
 
+def motion_clips(paths):
+    """实际要加载的轨迹目录：顺序为 [motion.bundle] + motion.bundles。
+
+    单条轨迹时就只有一个元素，与改动前的行为完全一致。
+    """
+    clips = []
+    if paths.get('motion.bundle'):
+        clips.append(paths['motion.bundle'])
+    clips.extend(paths.get('motion.bundles') or [])
+    return clips
+
+
 def project_path(root: Path, value: str) -> Path:
     path = Path(value).expanduser()
     return (path if path.is_absolute() else root / path).resolve()
@@ -173,6 +185,26 @@ def validate(c: DictConfig) -> None:
     check(isinstance(c.motion.extend_harmonics,int) and not isinstance(c.motion.extend_harmonics,bool)
           and 1<=c.motion.extend_harmonics<=64,'motion.extend_harmonics','must be an integer in 1..64')
     check(math.isfinite(c.motion.extend_duration_s) and c.motion.extend_duration_s>=0,'motion.extend_duration_s','must be nonnegative')
+    # 多条轨迹：目录之间不能重复（重复会加载出两条同身份轨迹，采样范围被静默放大）。
+    extras = [str(entry) for entry in (c.motion.bundles or [])]
+    check(all(entry.strip() for entry in extras),'motion.bundles','entries must be non-empty paths')
+    repeated = sorted({entry for entry in extras if extras.count(entry) > 1})
+    check(not repeated,'motion.bundles','duplicate trajectory directories: '+', '.join(repeated))
+    check(c.motion.bundle is None or str(c.motion.bundle) not in extras,
+          'motion.bundles','duplicate trajectory directories: '+str(c.motion.bundle))
+    # 多条轨迹接续：一次性轨迹播完后把下一条对齐到机器人当前位姿接着播（见 motions/transform.py）。
+    check(c.motion.chain in ('none','sequential','random'),'motion.chain',
+          'expected none, sequential or random')
+    if c.motion.chain != 'none':
+        # 接续只在"轨迹会播完"时才有意义：闭合轨迹会环绕，永远到不了末尾。
+        check(c.motion.loop_mode=='manifest','motion.loop_mode',
+              'chaining needs per-clip loop semantics: set motion.loop_mode=manifest so one-shot clips end instead of wrapping')
+        check(not c.task.terminate_at_motion_end,'task.terminate_at_motion_end',
+              'chaining continues onto the next clip at the clip end; end the episode on failure or the episode clock')
+        # 接续会给每条 env 一个自己的参考坐标系（位姿对齐），判别器输入的世界系因此不再统一，
+        # 专家数据却仍在原始坐标系 —— 先不支持同时开启，避免判别器靠"帧偏移"分辨策略/专家。
+        check(not c.amp.enabled,'motion.chain',
+              'chained references are per-environment frames; disable amp or use motion.chain=none')
     if c.motion.extend_mode != 'none':
         check(c.motion.loop_stationary_s==0,'motion.loop_stationary_s','generation owns the cycle layout; append no stationary hold')
         if c.motion.extend_mode=='cycle' and c.motion.extend_keep_travel:
@@ -239,42 +271,50 @@ class ComposedExperiment:
             value = OmegaConf.select(self.config, key)
             check(value is None or bool(value.strip()), key, 'empty path is not allowed')
             paths[key] = None if value is None else str(project_path(self.root, value))
+        paths['motion.bundles'] = [str(project_path(self.root, str(entry)))
+                                   for entry in (OmegaConf.select(self.config, 'motion.bundles') or [])]
+        # 派生项：实际要加载的轨迹目录（顺序 = [motion.bundle] + motion.bundles）。
+        paths['motion.clips'] = motion_clips(paths)
         return paths
 
     def resources(self, strict=False):
         paths = self.paths()
         issues = []
-        for key, directory in (('robot.asset_manifest', False), ('motion.bundle', True)):
-            value = paths[key]
-            if value is None:
-                issues.append(f'{key}: not selected')
-            elif not (Path(value).is_dir() if directory else Path(value).is_file()):
-                issues.append(f'{key}: missing {value}')
+        value = paths['robot.asset_manifest']
+        if value is None:
+            issues.append('robot.asset_manifest: not selected')
+        elif not Path(value).is_file():
+            issues.append(f'robot.asset_manifest: missing {value}')
+        clips = paths['motion.clips']
+        if not clips:
+            issues.append('motion.bundle: not selected')
+        issues.extend(f'motion.bundles: missing {clip}' for clip in clips if not Path(clip).is_dir())
         checkpoint = paths['train.checkpoint']
         if checkpoint is not None and not Path(checkpoint).is_file():
             issues.append(f'train.checkpoint: missing {checkpoint}')
         if not issues:
             from rl_infra.artifacts.robot_asset import check_motion_asset
             from rl_infra.motions.validation import inspect_motion
-            try:
-                motion = inspect_motion(paths['motion.bundle'])
-                from rl_infra.motions.requirements import check_training_rate
-                check_training_rate(motion)
-                check(motion.manifest['profile'] == 'training', 'motion.required_profile', 'training package required')
-                check_motion_asset(motion, Path(paths['robot.asset_manifest']))
-                from rl_infra.artifacts.robot_asset import resolve_asset
-                from rl_infra.motions.requirements import check_reward_reference
-                asset = resolve_asset(Path(paths['robot.asset_manifest']))
-                check_reward_reference(self.config.reward, motion, asset)
-                from rl_infra.artifacts.kinematics import reference_fk_report
-                from rl_infra.artifacts.robot_asset import contained
-                reference_fk_report(motion, contained(Path(paths['robot.asset_manifest']).parent,asset['entrypoint']),
-                                    self.config.robot.reference_position_tolerance_m,
-                                    self.config.robot.reference_orientation_tolerance_rad)
-                check(motion.manifest['robot_interface_id'] == self.config.robot.interface_id,
-                      'robot.interface_id', 'motion interface mismatch')
-            except ValueError as exc:
-                issues.append(str(exc))
+            from rl_infra.motions.requirements import check_training_rate
+            from rl_infra.artifacts.robot_asset import resolve_asset
+            from rl_infra.motions.requirements import check_reward_reference
+            from rl_infra.artifacts.kinematics import reference_fk_report
+            from rl_infra.artifacts.robot_asset import contained
+            asset = resolve_asset(Path(paths['robot.asset_manifest']))
+            for clip in clips:
+                try:
+                    motion = inspect_motion(clip)
+                    check_training_rate(motion)
+                    check(motion.manifest['profile'] == 'training', 'motion.required_profile', 'training package required')
+                    check_motion_asset(motion, Path(paths['robot.asset_manifest']))
+                    check_reward_reference(self.config.reward, motion, asset)
+                    reference_fk_report(motion, contained(Path(paths['robot.asset_manifest']).parent,asset['entrypoint']),
+                                        self.config.robot.reference_position_tolerance_m,
+                                        self.config.robot.reference_orientation_tolerance_rad)
+                    check(motion.manifest['robot_interface_id'] == self.config.robot.interface_id,
+                          'robot.interface_id', 'motion interface mismatch')
+                except ValueError as exc:
+                    issues.append(str(exc))
         if strict and issues:
             raise ConfigurationError('; '.join(issues))
         return {'issues': issues, 'training_ready': False,

@@ -22,17 +22,48 @@ def episode_similarity(similarity_sum, elapsed_steps, episode_clock, max_steps,
 
 
 class AdaptiveFrameSampler:
-    def __init__(self, frame_count, fps, config, device):
+    """ZEST 式自适应 RSI；分桶覆盖**所有轨迹**的联合帧空间。
+
+    `layout` 是每条轨迹的帧数（`[T0, T1, ...]`；单条轨迹可直接传 int）。桶在联合帧空间
+    上**按轨迹边界切开**，所以每个桶只属于一条轨迹、桶内帧号不会跨轨迹：
+
+        layout=[4, 4], bin_length=3  →  桶: [0,1,2] [3] | [4,5,6] [7]
+
+    因此"帧 ↔ 桶"仍是双射（用 `frame_to_bin` 精确映射，不靠整除），抽到一个帧号就同时
+    确定了轨迹与轨迹内帧号 —— 这就是"RSI 采样范围 = 所有轨迹"的实现方式。
+    """
+
+    def __init__(self, layout, fps, config, device):
         validate_rsi(config)
-        if frame_count < 1:
-            raise ValueError('RSI requires at least one frame')
-        self.frame_count = frame_count
+        if isinstance(layout, int):
+            layout = [layout]
+        self.layout = [int(count) for count in layout]
+        if not self.layout or any(count < 1 for count in self.layout):
+            raise ValueError('RSI requires at least one frame per clip')
+        self.fps = float(fps)
+        self.frame_count = sum(self.layout)
         self.bin_length = config.bin_length
-        self.bin_count = (frame_count + self.bin_length - 1) // self.bin_length
         self.config = config
+        lengths = [-(-count//self.bin_length) for count in self.layout]
+        starts, sizes = [], []
+        offset = 0
+        for count in self.layout:
+            end = offset+count
+            for start in range(offset, end, self.bin_length):
+                starts.append(start)
+                sizes.append(min(self.bin_length, end-start))
+            offset = end
+        self.bin_starts = torch.tensor(starts, device=device, dtype=torch.long)
+        self.bin_sizes = torch.tensor(sizes, device=device, dtype=torch.long)
+        self.bin_count = len(starts)
+        # 每个桶属于哪条轨迹（诊断/按轨迹统计用）。
+        self.bin_clips = torch.repeat_interleave(
+            torch.arange(len(self.layout), device=device, dtype=torch.long),
+            torch.tensor(lengths, device=device, dtype=torch.long))
+        # 联合帧号 → 桶号：桶按帧顺序排列，repeat_interleave 即得精确映射（含跨轨迹边界）。
+        self.frame_to_bin = torch.repeat_interleave(
+            torch.arange(self.bin_count, device=device, dtype=torch.long), self.bin_sizes)
         self.counts = torch.full((self.bin_count,), float(config.initial_failure), device=device)
-        self.bin_starts = torch.arange(self.bin_count, device=device)*self.bin_length
-        self.bin_sizes = (frame_count-self.bin_starts).clamp_max(self.bin_length)
         self.temperature = config.base_temperature / math.log1p(self.bin_count)
 
     def record(self, start_frames, episode_similarity):
@@ -43,7 +74,7 @@ class AdaptiveFrameSampler:
         """
         if start_frames.numel() == 0:
             return
-        bins = start_frames // self.bin_length
+        bins = self.frame_to_bin[start_frames]
         failures = 1 - episode_similarity.clamp(0, 1)
         sums = torch.zeros_like(self.counts).scatter_add_(0, bins, failures)
         visits = torch.bincount(bins, minlength=self.bin_count)
@@ -64,11 +95,18 @@ class AdaptiveFrameSampler:
         return self.bin_starts[bins]+offsets
 
     def state_dict(self):
-        return {'format':'binned-rsi-v2','frame_count':self.frame_count,'bin_length':self.bin_length,
+        """v3：记录每条轨迹的帧数（layout），因此"轨迹集合/帧数"变化会被恢复时拦下。"""
+        return {'format':'binned-rsi-v3','layout':list(self.layout),'bin_length':self.bin_length,
                 'failure_ema':self.counts.detach().clone()}
 
     def load_state_dict(self, state):
-        if (state.get('format') != 'binned-rsi-v2' or state.get('frame_count') != self.frame_count
+        format_name = state.get('format')
+        layout = state.get('layout')
+        if format_name == 'binned-rsi-v2':
+            # v2 只记录了单条轨迹的帧数，等价于 layout=[frame_count]，可直接迁移。
+            layout = [state.get('frame_count')]
+        if (format_name not in ('binned-rsi-v2', 'binned-rsi-v3')
+                or list(layout or []) != list(self.layout)
                 or state.get('bin_length') != self.bin_length):
             raise ValueError('RSI checkpoint does not match reference frame/bin layout')
         values = state['failure_ema'].to(device=self.counts.device,dtype=self.counts.dtype)

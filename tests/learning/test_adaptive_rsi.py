@@ -33,10 +33,10 @@ class RSITests(unittest.TestCase):
                                     torch.empty(0,dtype=torch.long),500)
         self.assertEqual(result.numel(),0)
 
-    def sampler(self, **overrides):
+    def sampler(self, layout=4, **overrides):
         values = dict(start_mode='adaptive', bin_length=1, initial_failure=0., alpha=.005, base_temperature=1., uniform_floor_weight=.15)
         values.update(overrides)
-        return AdaptiveFrameSampler(4, 50., NS(**values), 'cpu')
+        return AdaptiveFrameSampler(layout, 50., NS(**values), 'cpu')
 
     def test_duplicate_mean_and_empty_batch(self):
         a, b = self.sampler(), self.sampler()
@@ -151,6 +151,60 @@ class RSITests(unittest.TestCase):
         torch.testing.assert_close(sampler.probabilities(),torch.ones(1))
         draws = sampler.sample(1000)
         self.assertEqual(set(draws.tolist()),{0,1,2,3})
+
+    # ---- 多轨迹：RSI 的采样范围 = 所有轨迹的联合帧空间 ----
+    def test_multi_clip_bins_do_not_straddle_clips(self):
+        # 两条轨迹 4+2 帧、每桶 3 帧 → 桶 [0,1,2] [3] | [4,5]，不跨轨迹成桶。
+        sampler = self.sampler(layout=[4, 2], bin_length=3)
+        torch.testing.assert_close(sampler.bin_starts, torch.tensor([0, 3, 4]))
+        torch.testing.assert_close(sampler.bin_sizes, torch.tensor([3, 1, 2]))
+        torch.testing.assert_close(sampler.bin_clips, torch.tensor([0, 0, 1]))
+        torch.testing.assert_close(sampler.frame_to_bin, torch.tensor([0, 0, 0, 1, 2, 2]))
+        self.assertEqual(sampler.layout, [4, 2])
+        self.assertEqual(sampler.frame_count, 6)
+        self.assertEqual(sampler.bin_count, 3)
+
+    def test_multi_clip_sampling_covers_every_clip(self):
+        # 均匀采样下两条轨迹都必须被抽到，且"帧 → 桶 → 轨迹"三者始终一致。
+        torch.manual_seed(0)
+        sampler = self.sampler(layout=[5, 7], bin_length=2, uniform_floor_weight=1.)
+        draws = sampler.sample(4000)
+        self.assertTrue(bool((draws >= 0).all() and (draws < 12).all()))
+        self.assertTrue(bool((draws < 5).any()))
+        self.assertTrue(bool((draws >= 5).any()))
+        torch.testing.assert_close(sampler.bin_clips[sampler.frame_to_bin[draws]],
+                                   (draws >= 5).long())
+
+    def test_multi_clip_failures_land_in_their_own_clip(self):
+        # 同一批里两条轨迹各有一条失败：计数分别落在自己那半区，互不串桶。
+        sampler = self.sampler(layout=[4, 4], bin_length=1, alpha=1.)
+        sampler.record(torch.tensor([2, 6]), torch.tensor([.2, .6]))
+        torch.testing.assert_close(sampler.counts,
+                                   torch.tensor([0., 0., .8, 0., 0., 0., .4, 0.]))
+
+    def test_multi_clip_checkpoint_layout(self):
+        source = self.sampler(layout=[4, 4])
+        source.record(torch.tensor([1, 6]), torch.tensor([.5, .9]))
+        state = source.state_dict()
+        self.assertEqual(state['format'], 'binned-rsi-v3')
+        self.assertEqual(state['layout'], [4, 4])
+        target = self.sampler(layout=[4, 4])
+        target.load_state_dict(state)
+        torch.testing.assert_close(target.probabilities(), source.probabilities())
+        # 轨迹集合或帧数变化必须拒绝恢复（否则桶↔轨迹的对应会错位）。
+        for layout in ([4, 3], [8], [2, 2, 4]):
+            with self.assertRaises(ValueError):
+                self.sampler(layout=layout).load_state_dict(state)
+
+    def test_single_clip_accepts_legacy_v2_checkpoint(self):
+        # 兼容旧的单轨迹检查点：v2 的 frame_count 等价于 layout=[frame_count]。
+        sampler = self.sampler(layout=4)
+        sampler.load_state_dict({'format':'binned-rsi-v2','frame_count':4,'bin_length':1,
+                                 'failure_ema':torch.tensor([.1,.2,.3,.4])})
+        torch.testing.assert_close(sampler.counts, torch.tensor([.1,.2,.3,.4]))
+        with self.assertRaises(ValueError):
+            self.sampler(layout=5).load_state_dict({'format':'binned-rsi-v2','frame_count':4,
+                                                    'bin_length':1,'failure_ema':torch.zeros(4)})
 
     def test_checkpoint_rejects_bin_changes_even_same_bin_count(self):
         source = self.sampler(bin_length=4)
