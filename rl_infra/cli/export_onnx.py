@@ -16,7 +16,7 @@ def main():
     parser.add_argument('--output',required=True,type=Path)
     args = parser.parse_args()
     source = args.source.resolve()
-    from rl_infra.artifacts.robot_asset import contained
+    from rl_infra.environment.robot.robot_asset import contained
     manifest = json.loads((source/'export_manifest.json').read_text())
     if manifest['format'] != 'torchscript':
         raise ValueError('Expected a TorchScript export directory')

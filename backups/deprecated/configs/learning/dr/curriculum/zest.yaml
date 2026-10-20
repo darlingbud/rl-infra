@@ -1,5 +1,0 @@
-# @package randomization.capability
-# Archived: superseded by the unified DR default; not a selectable training profile.
-# 尚无独立确认的 ZEST 分组升级门槛，明确禁用，不复用 heading 足端门槛。
-name: zest
-enabled: false

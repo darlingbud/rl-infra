@@ -12,8 +12,8 @@
 * **关节序**：`POLICY_JOINT_NAMES` 是 type-major（四个 hip → 四个 thigh → 四个 calf），
   训练与导出侧一直用它；`SDK_JOINT_NAMES` 是 Unitree 的 slot 序（FR/FL/RR/RL × hip/thigh/calf）。
   两者不同，把 SDK 序当 policy 序会直接打乱站立姿态（历史上踩过这个坑）。
-* **限位**：按 SDK 序的 `JOINT_LO_SDK`/`JOINT_HI_SDK`（hip ±1.04、thigh [-1.40, 3.00]、
-  calf [-2.85, -0.84]，四条腿堆叠）。低层下发的目标一律先过它们裁剪。
+* **限位**：按 SDK 序的 `JOINT_LO_SDK`/`JOINT_HI_SDK`，采用 Unitree 官方
+  Go2 URDF 数值。前后腿 thigh 范围不同；低层下发目标一律先过这些边界裁剪。
 * **四元数**：全部 wxyz、右手系、local→world；`orientation_error` 取 `conj(q)·ref` 的 w 分量
   算 `2·acos(|w|)`，与真机遥测口径一致（`sdk_validate` 与 `kuabu_keyboard` 里另有同功能实现，
   数值一致即可）。
@@ -40,8 +40,21 @@ POLICY_FROM_SDK = np.asarray([SDK_JOINT_NAMES.index(name) for name in POLICY_JOI
 GO2_OFFICIAL_STAND_Q_SDK = np.tile(
     np.asarray([0.0, 0.78, -1.43], dtype=np.float32), 4
 )
-JOINT_LO_SDK = np.tile([-1.04, -1.40, -2.85], 4).astype(np.float32)
-JOINT_HI_SDK = np.tile([1.04, 3.00, -0.84], 4).astype(np.float32)
+# Unitree official Go2 URDF joint limits.  SDK order is FR, FL, RR, RL and
+# each leg is hip, thigh, calf.  Keep float32 so a target clipped by a hook to
+# the same published boundary compares exactly at the real-time safety gate.
+JOINT_LO_SDK = np.asarray([
+    -1.0472, -1.5708, -2.7227,  # FR
+    -1.0472, -1.5708, -2.7227,  # FL
+    -1.0472, -0.5236, -2.7227,  # RR
+    -1.0472, -0.5236, -2.7227,  # RL
+], dtype=np.float32)
+JOINT_HI_SDK = np.asarray([
+    1.0472, 3.4907, -0.83776,  # FR
+    1.0472, 3.4907, -0.83776,  # FL
+    1.0472, 4.5379, -0.83776,  # RR
+    1.0472, 4.5379, -0.83776,  # RL
+], dtype=np.float32)
 
 # -- 四元数（wxyz）----------------------------------------------------------
 def quat_normalize(q):

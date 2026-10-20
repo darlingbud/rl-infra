@@ -13,5 +13,7 @@ root="$runs_root"
 count="${2:-10}"
 case "$count" in ''|*[!0-9]*) echo 'N must be a positive integer' >&2; exit 2 ;; esac
 if [ "$count" -lt 1 ]; then echo 'N must be a positive integer' >&2; exit 2; fi
+# 自动识别实验档目录（runs/<实验档>/<run>；改名后不再是 runs/default）。
 ssh -o ConnectTimeout=10 -o ConnectionAttempts=2 "$server" \
-    "ls -1t ${root}/default/*/resolved_config.yaml 2>/dev/null | head -${count} | sed 's#/resolved_config.yaml\$##'"
+    "ls -1t ${root}/*/*/resolved_config.yaml ${root}/*/*/metrics.jsonl 2>/dev/null | head -${count} \
+     | xargs -r -n1 dirname | awk '!seen[\$0]++'"

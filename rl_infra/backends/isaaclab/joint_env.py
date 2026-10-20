@@ -13,16 +13,16 @@ from isaaclab.sensors import ContactSensor, ContactSensorCfg
 import isaaclab.sim as sim
 from isaaclab.utils import configclass
 
-from rl_infra.artifacts.robot_asset import contained
-from rl_infra.policy.tensor import action_target
-from rl_infra.policy.observations import ObservationAssembler, widths, layout, reference_state, reference_times, sample_motion_state, clip_batches, merge_clip_batches, motion_end_mask
-from rl_infra.motions.transform import align_yaw_offset, apply_transform, identity_yaw_offset
-from rl_infra.mdp.zest import TrackingState, evaluate as zest_reward
-from rl_infra.motions.loop import effective_loop, runtime_reference_arrays
-from rl_infra.learning.metrics import RolloutMetrics
-from rl_infra.mdp.zest import orientation_error_squared
+from rl_infra.environment.robot.robot_asset import contained
+from rl_infra.learning.action.tensor import action_target
+from rl_infra.learning.observation.assembler import ObservationAssembler, widths, layout, reference_state, reference_times, sample_motion_state, clip_batches, merge_clip_batches, motion_end_mask
+from rl_infra.environment.motion.transform import align_yaw_offset, apply_transform, identity_yaw_offset
+from rl_infra.learning.reward.tracking import TrackingState, evaluate as zest_reward
+from rl_infra.environment.motion.loop import effective_loop, runtime_reference_arrays
+from rl_infra.learning.metrics.tracking import RolloutMetrics
+from rl_infra.environment.robot.quaternion import orientation_error_squared
 from rl_infra.config.reward import tracking_names
-from rl_infra.motions.sampling import episode_similarity
+from rl_infra.learning.initialization.sampling import episode_similarity
 
 
 @configclass
@@ -41,7 +41,7 @@ def environment_config(c, asset, asset_path, motion, cache):
     adapted = cache/'robot.urdf'
     tree.write(adapted, encoding='utf-8', xml_declaration=True)
     names = motion.arrays['joint_names'].tolist()
-    from rl_infra.policy.gains import actuator_gain, effort_limits
+    from rl_infra.environment.robot.gains import actuator_gain, effort_limits
     kp, kd = actuator_gain(c.robot.stiffness,names), actuator_gain(c.robot.damping,names)
     effort = dict(zip(names,effort_limits(c.robot,asset,names)))
     armature = (None if c.robot.armature is None else
@@ -107,6 +107,7 @@ class JointReferenceEnv(DirectRLEnv):
 
     def __init__(self, cfg, project_config, motion, asset, rerun_options=None):
         self.project_config, self.motion, self.asset = project_config, motion, asset
+        self.is_yaw_turn = project_config.task.provider == 'commanded_yaw_turn'
         self.training_iteration = 0
         self.collection_observer = None
         super().__init__(cfg)
@@ -116,7 +117,7 @@ class JointReferenceEnv(DirectRLEnv):
         from omegaconf import OmegaConf
         self.reward_config = OmegaConf.to_object(c.reward)
         names = motion.arrays['joint_names'].tolist()
-        from rl_infra.policy.action_scale import resolve_scale
+        from rl_infra.learning.action.scale import resolve_scale
         self.action_scale = torch.as_tensor(resolve_scale(c.action.scale,names),device=self.device,dtype=torch.float32)
         if set(names) != set(self.robot.joint_names):
             raise ValueError('Loaded articulation joints differ from motion/asset interface')
@@ -152,7 +153,7 @@ class JointReferenceEnv(DirectRLEnv):
         self.metric_returns = torch.zeros(self.num_envs,device=self.device) if self.diagnostics_enabled else None
         self.metric_worst_foot = torch.zeros(self.num_envs,device=self.device) if self.diagnostics_enabled else None
         self.adaptive_sampler = None
-        self.rsi = c.rsi
+        self.rsi = c.initialization
         self.rsi_start_frames = self.frames.clone()          # 轨迹内帧号（相位时钟）
         self.rsi_start_global = self.frames.clone()          # 联合帧号（自适应桶的覆盖统计）
         # 多轨迹接续（motion.chain）：一条播完后把下一条的起点位姿对齐到机器人当前 base 位姿，
@@ -162,7 +163,7 @@ class JointReferenceEnv(DirectRLEnv):
         self.anchor_yaw, self.anchor_offset = identity_yaw_offset(self.num_envs, self.device)
         self.rsi_similarity_sum = torch.zeros(self.num_envs,device=self.device)
         if self.rsi.start_mode == 'adaptive':
-            from rl_infra.motions.sampling import AdaptiveFrameSampler, TrackingSimilarity
+            from rl_infra.learning.initialization.sampling import AdaptiveFrameSampler, TrackingSimilarity
             # 分桶的帧空间 = 所有轨迹的联合帧空间（这就是"RSI 采样范围 = 全部轨迹"）。
             self.adaptive_sampler = AdaptiveFrameSampler(self.clip_layout,float(motion.arrays['fps']),self.rsi,self.device)
             self.tracking_similarity = TrackingSimilarity(self.reward_config,self.step_dt)
@@ -174,7 +175,7 @@ class JointReferenceEnv(DirectRLEnv):
         center = (self.lower+self.upper)/2
         half = (self.upper-self.lower)/2*c.robot.soft_joint_limit_factor
         self.action_lower,self.action_upper = center-half,center+half
-        from rl_infra.policy.gains import effort_limits
+        from rl_infra.environment.robot.gains import effort_limits
         self.effort = torch.tensor(effort_limits(c.robot,asset,names), device=self.device)
         self.actuator_limit_buffer = torch.zeros_like(self.robot.data.computed_torque)
         torque_term = self.reward_config.terms.get('joint_torque_limit')
@@ -183,10 +184,12 @@ class JointReferenceEnv(DirectRLEnv):
         self.reference_keybody_contact_ids = []
         self.foot_ids = [self.robot.body_names.index(n) for n in c.task.foot_names]
         self.reference_foot_ids = [motion.arrays['body_names'].tolist().index(n) for n in c.task.foot_names]
-        from rl_infra.learning.foot_amplitude import FootAmplitude
+        from rl_infra.learning.metrics.foot_amplitude import FootAmplitude
         self.foot_amplitude = (FootAmplitude(self.num_envs,len(self.foot_ids),self.frame_count,self.device,
-                                            c.evaluation.foot_amplitude_axes) if self.diagnostics_enabled else None)
-        self.reward_keybody_names = list(c.reward.zest.keybody_names)
+                                            c.evaluation.foot_amplitude_axes)
+                               if self.diagnostics_enabled and not self.is_yaw_turn else None)
+        self.reward_keybody_names = (list(c.task.foot_names) if self.is_yaw_turn
+                                     else list(c.reward.zest.keybody_names))
         self.keybody_ids = [self.robot.body_names.index(n) for n in self.reward_keybody_names]
         self.reference_keybody_ids = [motion.arrays['body_names'].tolist().index(n) for n in self.reward_keybody_names]
         self.reference_keybody_contact_ids = [motion.arrays['contact_names'].tolist().index(n) for n in self.reward_keybody_names]
@@ -195,14 +198,16 @@ class JointReferenceEnv(DirectRLEnv):
         self.disc_history = None
         self.disc_rollout = None
         self.amp_joint_axes = None
-        if c.amp.enabled:
-            from rl_infra.amp.expert import joint_axes_from_names
-            from rl_infra.amp.rollout import DiscObsHistory, RolloutDiscObservations
+        if c.algorithm.name == 'amp_ppo':
+            from rl_infra.learning.amp.expert import joint_axes_from_names
+            from rl_infra.learning.amp.rollout import DiscObsHistory, RolloutDiscObservations
             self.amp_joint_axes = joint_axes_from_names(names)
             self.disc_history = DiscObsHistory(self.num_envs, c.amp.num_obs_steps,
                                                num_joints=len(self.joint_ids),
                                                num_key_bodies=len(self.keybody_ids),
                                                joint_axes=self.amp_joint_axes, device=self.device,
+                                               control_dt=self.step_dt,
+                                               duration_time=c.amp.duration_time,
                                                global_obs=c.amp.global_obs,
                                                root_height_obs=c.amp.root_height_obs,
                                                dof_vel_obs=c.amp.dof_vel_obs)
@@ -211,6 +216,9 @@ class JointReferenceEnv(DirectRLEnv):
         self.observation_assembler = ObservationAssembler(c.observation,self.observation_sizes,self.num_envs,self.device)
         self.tracking_names = tracking_names(self.reward_config)
         self.tracking_rewards = torch.ones(self.num_envs,len(self.tracking_names),device=self.device)
+        self.command_target_yaw = torch.zeros(self.num_envs,device=self.device)
+        self.command_anchor_xy = torch.zeros(self.num_envs,2,device=self.device)
+        self.command_success_steps = torch.zeros(self.num_envs,dtype=torch.long,device=self.device)
         self._observation_step = -1
         self._cached_obs = None
         # Even nominal playback exposes actual physical parameters to the Critic.
@@ -259,6 +267,14 @@ class JointReferenceEnv(DirectRLEnv):
         self.scene.sensors['foot_contact'] = self.foot_contact
 
     def _pre_physics_step(self, actions):
+        if self.is_yaw_turn:
+            self.previous.copy_(self.raw)
+            self.raw.copy_(actions)
+            baseline = self.robot.data.default_joint_pos[:,self.joint_ids]
+            self.target = action_target(self.raw,baseline,self.project_config.action,
+                                        self.action_lower,self.action_upper,scale=self.action_scale)
+            self.dr.step()
+            return
         # The action applies over [t,t+dt]; its residual baseline and subsequent
         # reward both target t+dt. Observation preview offsets are relative to t.
         times = reference_times(self.rsi_start_frames*self.sample_dt,self.metric_steps,[1],
@@ -288,7 +304,24 @@ class JointReferenceEnv(DirectRLEnv):
         self.robot.set_joint_position_target(self.target, joint_ids=self.joint_ids)
 
     def _get_dones(self):
-        from rl_infra.tasks.mimic import evaluate_termination
+        if self.is_yaw_turn:
+            from rl_infra.environment.task.yaw_turn import evaluate_termination
+            data,c = self.robot.data,self.project_config.task
+            reasons = evaluate_termination(data.root_link_pos_w,data.root_link_quat_w,
+                self.base_contact.data.net_forces_w,data.root_link_lin_vel_w,
+                self.command_anchor_xy,c)
+            failed = torch.stack(list(reasons.values())).any(0)
+            timeout = self.episode_length_buf >= self.max_episode_length
+            self._metric_failed,self._metric_timeout = failed,timeout
+            self._termination_reasons = reasons
+            if self.diagnostics_enabled:
+                done=failed|timeout
+                self.metrics.add('Episode/completed_count',done,mode='sum')
+                for name,mask in reasons.items():
+                    self.metrics.add(f'Termination/{name}_episode_fraction',mask[done])
+                self.metrics.add('Termination/failure_episode_fraction',failed[done])
+            return failed,timeout
+        from rl_infra.environment.task.motion_tracking import evaluate_termination
         c = self.project_config.task
         data, ref = self.robot.data, self.step_reference
         reasons,errors,self.foot_error_vector = evaluate_termination(
@@ -318,6 +351,8 @@ class JointReferenceEnv(DirectRLEnv):
 
     def _get_rewards(self):
         self._update_amp_disc_obs()
+        if self.is_yaw_turn:
+            return self._get_yaw_turn_rewards()
         config = self.reward_config
         components = {}
         if self.diagnostics_enabled:
@@ -444,10 +479,48 @@ class JointReferenceEnv(DirectRLEnv):
             self.collection_observer.post_physics(self, result, components)
         return result
 
+    def _get_yaw_turn_rewards(self):
+        from rl_infra.learning.reward.yaw_turn import evaluate_reward
+        data = self.robot.data
+        torque = data.computed_torque[:,self.joint_ids]
+        result,components,error,_ = evaluate_reward(
+            root_pos=data.root_link_pos_w,root_quat=data.root_link_quat_w,
+            root_ang_vel_b=data.root_link_ang_vel_b,root_lin_vel_b=data.root_link_lin_vel_b,
+            gravity_b=data.projected_gravity_b,anchor_xy=self.command_anchor_xy,
+            target_yaw=self.command_target_yaw,raw_action=self.raw,previous_action=self.previous,
+            torque=torque,foot_velocity_w=data.body_link_lin_vel_w[:,self.keybody_ids],
+            contact_force_w=self.foot_contact.data.net_forces_w[:,self.reward_contact_ids],
+            config=self.reward_config,command=self.project_config.task.command)
+        success_cfg = self.project_config.task.success
+        within = ((error.abs() <= math.radians(float(success_cfg.yaw_error_deg)))
+                  & (data.root_link_ang_vel_b[:,2].abs() <= float(success_cfg.yaw_rate_rad_s)))
+        self.command_success_steps = torch.where(within,self.command_success_steps+1,
+                                                 torch.zeros_like(self.command_success_steps))
+        success_steps = max(1,math.ceil(float(success_cfg.hold_s)/self.step_dt))
+        success = self.command_success_steps >= success_steps
+        if self.diagnostics_enabled:
+            for name,value in components.items(): self.metrics.add(f'Reward/yaw_turn/{name}',value)
+            self.metrics.add('Task/yaw_error_deg',error.abs()*180/math.pi)
+            self.metrics.add('Task/anchor_drift_m',(data.root_link_pos_w[:,:2]-self.command_anchor_xy).norm(dim=-1))
+            self.metrics.add('Task/success_fraction',success)
+            self.metrics.add('Reward/total_per_step',result)
+            self.metric_returns += result
+        self.metric_steps += 1
+        if bool(self.project_config.task.command.resample_on_success) and success.any():
+            self._reset_yaw_command(success.nonzero().flatten())
+        if self.rerun_observer is not None: self.rerun_observer.log(self)
+        ids=(self._metric_failed|self._metric_timeout).nonzero().flatten()
+        if self.diagnostics_enabled:
+            self.metrics.add('Episode/duration_s',self.metric_steps[ids]*self.step_dt)
+            self.metrics.add('Episode/return',self.metric_returns[ids])
+        if self.collection_observer is not None:
+            self.collection_observer.post_physics(self,result,components)
+        return result
+
     def _get_observations(self):
         if self._observation_step == self.common_step_counter:
             return self._cached_obs
-        from rl_infra.mdp.zest import conjugate, rotate
+        from rl_infra.environment.robot.quaternion import conjugate, rotate
         c, data = self.project_config, self.robot.data
         inverse = conjugate(data.root_link_quat_w)
         body_inverse = inverse[:,None,:].expand(-1,len(self.keybody_ids),-1)
@@ -458,6 +531,36 @@ class JointReferenceEnv(DirectRLEnv):
             'joint_vel':data.joint_vel[:,self.joint_ids],
             'last_action':self.raw,
         }
+        if self.is_yaw_turn:
+            from rl_infra.environment.task.yaw_turn import command_state
+            error,_ = command_state(data.root_link_quat_w,self.command_target_yaw,
+                c.task.command.turn_rate_max_rad_s,c.task.command.yaw_rate_gain)
+            displacement = data.root_link_pos_w[:,:2]-self.command_anchor_xy
+            displacement3 = torch.cat((displacement,torch.zeros(self.num_envs,1,device=self.device)),dim=-1)
+            local_displacement = rotate(inverse,displacement3)[:,:2]
+            state.update(command_yaw_error_sin=torch.sin(error)[:,None],
+                         command_yaw_error_cos=torch.cos(error)[:,None],
+                         command_turn_rate_limit=torch.full((self.num_envs,1),
+                             float(c.task.command.turn_rate_max_rad_s),device=self.device))
+            actor=self.dr.actor_state(state)
+            state=dict(state)
+            state.update(command_yaw_error_sin_gt=torch.sin(error)[:,None],
+                         command_yaw_error_cos_gt=torch.cos(error)[:,None],
+                         command_anchor_displacement_b=local_displacement,
+                         base_lin_vel=data.root_link_lin_vel_b,
+                         base_height=(data.root_link_pos_w[:,2]-self.scene.env_origins[:,2])[:,None],
+                         base_contact_force_b=rotate(inverse,self.base_contact.data.net_forces_w.sum(dim=1)),
+                         keybody_contact_forces_b=rotate(body_inverse,
+                            self.foot_contact.data.net_forces_w[:,self.reward_contact_ids]).flatten(1),
+                         keybody_positions_b=rotate(body_inverse,
+                            data.body_link_pos_w[:,self.keybody_ids]-data.root_link_pos_w[:,None,:]).flatten(1),
+                         keybody_linear_velocities_b=rotate(body_inverse,
+                            data.body_link_lin_vel_w[:,self.keybody_ids]).flatten(1))
+            state.update(self.dr.critic_state())
+            observations=self.observation_assembler.assemble({'actor':actor,'critic':state},self.common_step_counter)
+            self._cached_obs={'policy':observations['actor'],'critic':observations['critic']}
+            self._observation_step=self.common_step_counter
+            return self._cached_obs
         sample_dt = self.sample_dt
         # 参考观测逐轨迹分批：未来参考帧必须落在该 env 自己那条轨迹里（长度/周期都不同）。
         reference = {}
@@ -471,6 +574,10 @@ class JointReferenceEnv(DirectRLEnv):
                                      self.anchor_offset[self.clip_ids]))
         actor = self.dr.actor_state(state)
         state = dict(state)
+        if 'reference_rotation_error_6d' in c.observation.critic_terms:
+            from rl_infra.learning.observation.assembler import relative_rotation_6d
+            state['reference_rotation_error_6d'] = relative_rotation_6d(
+                data.root_link_quat_w, reference['reference_base_quat_w'])
         state.update({
             'base_lin_vel':data.root_link_lin_vel_b,
             'base_height':(data.root_link_pos_w[:,2]-self.scene.env_origins[:,2])[:,None],
@@ -543,6 +650,12 @@ class JointReferenceEnv(DirectRLEnv):
         root[:,3:7] = r['body_quat_w'][index,self.base_index]
         root[:,7:10] = r['body_lin_vel_w'][index,self.base_index]
         root[:,10:13] = r['body_ang_vel_w'][index,self.base_index]
+        if self.is_yaw_turn:
+            from rl_infra.environment.task.yaw_turn import normalize_motion_reset
+            root = normalize_motion_reset(
+                root,self.scene.env_origins[env_ids],
+                normalize_xy=bool(self.rsi.normalize_world_xy),
+                normalize_yaw=bool(self.rsi.normalize_world_yaw))
         q = self.robot.data.default_joint_pos[env_ids].clone()
         dq = self.robot.data.default_joint_vel[env_ids].clone()
         q[:,self.joint_ids], dq[:,self.joint_ids] = r['joint_pos'][index], r['joint_vel'][index]
@@ -553,12 +666,28 @@ class JointReferenceEnv(DirectRLEnv):
         self.raw[env_ids], self.previous[env_ids] = 0, 0
         self.target[env_ids] = action_target(self.raw[env_ids], r['joint_pos'][index],
                                             self.project_config.action, self.action_lower, self.action_upper, scale=self.action_scale)
+        if self.is_yaw_turn:
+            baseline=self.robot.data.default_joint_pos[env_ids][:,self.joint_ids]
+            self.target[env_ids]=action_target(self.raw[env_ids],baseline,self.project_config.action,
+                                               self.action_lower,self.action_upper,scale=self.action_scale)
+            self._reset_yaw_command(env_ids,root_pos=root[:,:3],root_quat=root[:,3:7])
         self.dr.reset(env_ids)
         if self.assistance is not None:
             self.assistance.reset(env_ids)
         self.tracking_rewards[env_ids] = 1.
         self.observation_assembler.reset(env_ids)
         self._observation_step = -1
+
+    def _reset_yaw_command(self,env_ids,root_pos=None,root_quat=None):
+        from rl_infra.environment.task.yaw_turn import sample_yaw_delta,wrap_angle
+        from rl_infra.environment.motion.transform import yaw_of_quat
+        if root_pos is None:
+            root_pos=self.robot.data.root_link_pos_w[env_ids]
+            root_quat=self.robot.data.root_link_quat_w[env_ids]
+        delta=sample_yaw_delta(len(env_ids),self.project_config.task.command,self.device)
+        self.command_anchor_xy[env_ids]=root_pos[:,:2]
+        self.command_target_yaw[env_ids]=wrap_angle(yaw_of_quat(root_quat)+delta)
+        self.command_success_steps[env_ids]=0
 
     def _switch_clip(self, env_ids):
         """一次性轨迹播完 → 接续下一条，并把新轨迹起点位姿对齐到机器人当前 base 位姿。
@@ -610,7 +739,7 @@ class JointReferenceEnv(DirectRLEnv):
         """reset 时用参考轨迹的过去 T 帧填充判别历史（MimicKit `_reset_disc_hist`）。"""
         if self.disc_history is None or len(env_ids) == 0:
             return
-        steps = self.disc_history.num_obs_steps
+        steps = self.disc_history.history_steps
         offsets = torch.arange(steps-1,-1,-1,device=self.device)
         # 历史帧不跨轨迹：下界夹到该 env 所属轨迹的起点（上界自然是当前帧）。
         starts = self.clip_starts[self.clip_ids[env_ids]][:,None]
@@ -636,7 +765,7 @@ class JointReferenceEnv(DirectRLEnv):
 
         与策略侧共用同一关节/key body 顺序与同一环境局部世界系；切片是视图，不复制数据。
         """
-        from rl_infra.amp.expert import MotionClip
+        from rl_infra.learning.amp.expert import MotionClip
         clips = []
         for index, clip in enumerate(self.library.clips):
             start, count = int(self.clip_starts[index]), int(self.clip_frame_counts[index])

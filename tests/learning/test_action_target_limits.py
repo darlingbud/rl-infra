@@ -8,17 +8,18 @@ import numpy as np
 import torch
 
 from rl_infra.config.runtime import compose_experiment
-from rl_infra.motions.validation import inspect_motion
-from rl_infra.motions.loop import effective_loop, runtime_reference_arrays
-from rl_infra.policy.actions import action_target as numpy_target
-from rl_infra.policy.tensor import action_target, interface
+from rl_infra.environment.motion.validation import inspect_motion
+from rl_infra.environment.motion.loop import effective_loop, runtime_reference_arrays
+from rl_infra.learning.action.numpy import action_target as numpy_target
+from rl_infra.learning.action.tensor import action_target, interface
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class ActionTargetLimitsTests(unittest.TestCase):
     def test_actual_reference_respects_current_clipping_contract(self):
-        c = compose_experiment(ROOT, ['motion.bundle=assets/motions/kuabu_freebase_dynamics_velocity_v1']).config
+        c = compose_experiment(ROOT, ['motion.bundle=assets/motions/panda_walk_roll08',
+                                      'motion.loop_mode=manifest']).config
         motion = inspect_motion(ROOT / c.motion.bundle)
         arrays = runtime_reference_arrays(motion, effective_loop(motion, c.motion.loop_mode, c.motion.loop_stationary_s))
         reference = arrays['joint_pos'].copy()

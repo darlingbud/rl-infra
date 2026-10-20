@@ -1,3 +1,0 @@
-# 3 号服务器的批训练清单（与 1/2 号同格式：RUN_NAME|MOTION_BUNDLE|EPISODE_LENGTH_S）
-# 这条用 cycle 延长：motion.extend_mode=cycle、extend_duration_s=30，episode_length_s 取默认 10.0。
-panda_walk_roll08_lift45_cycle30-20260924|assets/motions/panda_walk_roll08_lift45_balanced_long|10.0

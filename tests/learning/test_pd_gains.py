@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from rl_infra.config.runtime import compose_experiment
-from rl_infra.policy.gains import resolve_gain, actuator_gain, gain_vector, effort_limits
+from rl_infra.environment.robot.gains import resolve_gain, actuator_gain, gain_vector, effort_limits
 
 
 def test_default_pd_and_effort_are_name_ordered():
@@ -17,8 +17,21 @@ def test_default_pd_and_effort_are_name_ordered():
     assert c.action.scale==.25
     assert c.action.squash=='none' and not c.action.clip_target_to_limits
     assert c.robot.actuator_kind=='ideal_pd'
-    assert c.robot.joint_friction==0.0
+    assert resolve_gain(c.robot.joint_friction,names,allow_zero=True)==[.9,.25,.15]
+    assert resolve_gain(c.robot.joint_friction_coeff,names,allow_zero=True)==[.21,.15,.053]
     np.testing.assert_allclose(np.array(effort_limits(c.robot,{},names))*.9,[40.5,21.15,21.15])
+
+
+def test_standing_pd_is_isolated_from_other_experiments():
+    root=Path(__file__).resolve().parents[2]
+    names=['FR_hip_joint','FR_thigh_joint','FR_calf_joint']
+    for profile in ('mimic','amp_yaw_turn','mimic_stand_robust'):
+        c=compose_experiment(root,[f'experiment={profile}']).config
+        assert resolve_gain(c.robot.stiffness,names)==[20.,20.,40.]
+        expected=[1.5,1.5,3.] if profile=='mimic_stand_robust' else [1.,1.,2.]
+        assert resolve_gain(c.robot.damping,names)==expected
+        if profile=='mimic_stand_robust':
+            assert list(c.randomization.actuator.damping_scale)==[.8,1.2]
 
 
 def test_scalar_gain_and_sdk_reordering():

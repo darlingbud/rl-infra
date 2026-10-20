@@ -1,15 +1,24 @@
-# 测试布局
+# 测试与验收
 
-旧项目 `tests/` 保留原位置和执行方式。本工作区分类目录用于后续迁移：
+在已配置训练依赖的环境、项目根目录运行：
 
-- `config/`：配置组合与启动前校验。
-- `policy/`：观测、历史、动作与导出一致性。
-- `motions/`：轨迹格式与适配。
-- `curricula/`：课程评估、升级和恢复。
-- `learning/`：训练接入与恢复语义；算法内部测试继续放在 `third_party/rsl_rl/tests/`。
-- `amp/`：AMP 判别器（判别输入特征、网络与初始化、损失、奖励、训练调度、专家采样）。
-- `backends/`：各后端短运行与接口对比。
-- `artifacts/`：Bundle、哈希与发布保留。
-- `integration/`：迁移等价和端到端验证。
+```bash
+PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider
+```
 
-目录骨架不表示相关测试已经实现。
+默认使用 importlib 模式，不收集 `manual/`。覆盖配置预检、动作/观测、策略契约与导出、
+轨迹格式、网页工作台路由和本地日志读取，以及独立部署包的完整性和拒绝条件。导出测试使用小型合成 ONNX 模型；
+需要 onnx/onnxruntime，缺失导致的跳过不能当成导出功能通过。
+
+离线实机控制测试不连接机器人，但导入需要 Unitree SDK2 和 ONNX Runtime：
+
+```bash
+/home/donquiheto/miniconda3/envs/deploy/bin/python -m unittest tests.manual.test_onnx_real -q
+```
+
+`manual/test_unitree_joints.py` 另检查官方物理关节限位。
+`learning/audit_*.py` 是显式调用的物理验收脚本，不随普通单测自动运行。
+测试通过只证明所覆盖行为，不等于完整 GPU 训练、策略收敛或实机安全验收。
+验证阶段划分见 [验证指南](../docs/validation/README.md)。
+
+旧测试与旧文档备份是本地历史材料，不应自动恢复到默认测试发现路径。

@@ -34,7 +34,7 @@ def main(argv=None):
     try:
         experiment = compose_experiment(args.project_root, args.overrides)
         c, paths = experiment.config, experiment.paths()
-        from rl_infra.learning.rsl import load_rsl, make_runner, restore, remaining_iterations, runner_config
+        from rl_infra.learning.algorithm.rsl import load_rsl, make_runner, restore, remaining_iterations, runner_config
         fork = load_rsl(paths['machine.rsl_rl_dir'])
         from rl_infra.learning.preflight import preflight
         motion, asset, policy, contract_hash = preflight(experiment)

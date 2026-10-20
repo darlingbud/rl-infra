@@ -4,14 +4,14 @@ import pytest
 import torch
 from omegaconf import OmegaConf
 from rl_infra.config.schema import Observation
-from rl_infra.policy.observations import ObservationAssembler,widths,reference_state
+from rl_infra.learning.observation.assembler import ObservationAssembler,widths,reference_state
 from rl_infra.backends.mujoco.observations import ActorObservation
 
 
 @pytest.mark.parametrize('sparse',[False,True])
 def test_actor_numpy_matches_training_through_history_wrap_and_horizon(sparse):
     root = Path(__file__).resolve().parents[2]/'configs/learning/observation'
-    c = OmegaConf.merge(OmegaConf.structured(Observation),OmegaConf.load(root/'default.yaml'))
+    c = OmegaConf.merge(OmegaConf.structured(Observation),OmegaConf.load(root/'mimic.yaml'))
     if sparse:
         override = OmegaConf.load(root/'mimic_history10_future10.yaml')
         del override['defaults']

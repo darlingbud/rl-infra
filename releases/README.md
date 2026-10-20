@@ -1,5 +1,9 @@
-# 正式交付模型
+# 导出与交付产物
 
-保存筛选通过、可独立恢复的完整冻结包，不能依赖可清理的 `runs/` 或 `imports/` 文件。
-正式版本不可静默覆盖，`latest` 不作为正式版本标识。当前尚未实现发布与保留保护功能。
-仅本说明进入 Git；交付包不自动进入 Git，后续明确持久存储与索引机制。
+保存正式导出的模型或部署包，和训练目录、临时验证结果分离。
+检查点 → TorchScript → ONNX 见 [验证指南](../docs/validation/README.md)。
+`go2.policy.package.v2` 由独立 [deployment_export/](../deployment_export/README.md) 生成。
+
+交付版本应使用全新目录；哈希、来源配置及数值验证状态一起保留。
+本仓库不上传安装或启动远端服务，交付文件存在不代表 native、仿真或实机验收已通过。
+产物默认被 Git 忽略，本 README 保留。

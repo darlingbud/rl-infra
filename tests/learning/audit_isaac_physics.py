@@ -18,7 +18,7 @@ def main():
         raise FileExistsError(args.output)
     from rl_infra.config.runtime import compose_experiment
     from rl_infra.learning.preflight import preflight
-    from rl_infra.artifacts.robot_asset import contained
+    from rl_infra.environment.robot.robot_asset import contained
     root = Path(__file__).resolve().parents[2]
     experiment = compose_experiment(root,['motion.bundle=assets/motions/kaihe0915',
         'train.num_envs=1','randomization.enabled=false','rsi.start_mode=first',

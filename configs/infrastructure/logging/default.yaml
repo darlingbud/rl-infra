@@ -1,10 +1,19 @@
-# 日志输出彼此独立，不影响检查点、奖励、RSI 或课程统计。
+# 日志输出彼此独立，不影响检查点、奖励、RSI 或训练统计。
+# 本档位是共用件：只放三个输出的开关与"记录全部组"的默认值；
+# 按任务选择记录哪些指标见任务件 logging/mimic.yaml（mimic）与 logging/amp.yaml（AMP）。
+# 组 = 指标键的第一段前缀（Disc / Tracking / Sampling / Loss…），组清单见
+# rl_infra/learning/metric_groups.py 的 GROUPS；'all' 表示不过滤。
 tensorboard:
   enabled: true
+  groups: [all]
 jsonl:
   enabled: true
+  groups: [all]
 console:
   enabled: true
+  groups: [all]
+  # 控制台精选键由任务件给出：跟踪/终止项是两个任务的交集，判别器项只有 amp 有。
+  metrics: []
 # 所有输出关闭时，纯诊断指标应在计算入口跳过，不能只丢弃已算好的结果。
 # PPO 同样跳过 explained variance、日志 KL/clip fraction、裁剪后梯度范数及日志标量回传。
 # 自适应学习率 KL、观测归一化、损失、梯度裁剪、NaN/Inf 检查属于训练必需计算，保留。

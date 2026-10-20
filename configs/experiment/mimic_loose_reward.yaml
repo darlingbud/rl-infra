@@ -8,14 +8,14 @@ defaults:
   - /environment/robot@robot: go2_default
   - /environment/sim@sim: isaaclab_default
   - /environment/motion@motion: default
-  - /environment/task@task: mimic
+  - /environment/task@task: motion_tracking
   - /learning/observation@observation: mimic
-  - /learning/action@action: residual_direct
+  - /learning/action@action: reference_residual
   - /learning/reward@reward: mimic
-  - /learning/algorithm@algorithm: ppo
+  - /learning/algorithm@algorithm: mimic_ppo
   - /learning/network@network: mimic
   - /learning/train@train: default
-  - /learning/rsi@rsi: default
+  - /learning/initialization@initialization: reference_adaptive
   - /learning/wrench@assistive_wrench: default
   - /learning/dr/randomization@randomization: default
   - /validation/evaluation@evaluation: default

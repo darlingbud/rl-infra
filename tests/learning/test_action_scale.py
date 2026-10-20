@@ -3,9 +3,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-from rl_infra.policy.action_scale import resolve_scale
-from rl_infra.policy.actions import action_target as numpy_target
-from rl_infra.policy.tensor import action_target as torch_target
+from rl_infra.learning.action.scale import resolve_scale
+from rl_infra.learning.action.numpy import action_target as numpy_target
+from rl_infra.learning.action.tensor import action_target as torch_target
 from rl_infra.config.runtime import compose_experiment
 
 

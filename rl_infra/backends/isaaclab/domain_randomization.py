@@ -1,8 +1,8 @@
 """Unified reset-time physics DR, additive impulses and actor-only Gaussian noise."""
 import math
 import torch
-from rl_infra.tasks.random_sampling import sample
-from rl_infra.tasks.foot_force import FootForcePulses
+from rl_infra.learning.dr.sampling import sample
+from rl_infra.learning.dr.foot_force import FootForcePulses
 
 NOISE_ORDER = ('torso_ang_vel_b','torso_gravity_b','joint_pos','joint_vel')
 
@@ -28,6 +28,14 @@ class DomainRandomization:
         # No pulse state machine is allocated when the feature is disabled.
         self.pulses = (FootForcePulses(self.config.foot_force,env.num_envs,env.device,env.step_dt)
                        if self.config.enabled and self.config.foot_force.enabled else None)
+        torque_config = getattr(self.config, 'base_torque', None)
+        from rl_infra.learning.dr.base_torque import BaseTorquePulses
+        self.torque_pulses = (BaseTorquePulses(torque_config, env.num_envs, env.device, env.step_dt)
+                              if self.config.enabled and torque_config is not None
+                              and torque_config.enabled else None)
+        if self.torque_pulses is not None:
+            self.wrench_forces = torch.zeros(env.num_envs, 5, 3, device=env.device)
+            self.wrench_torques = torch.zeros_like(self.wrench_forces)
         # Bounded material palette: 64 sampled materials at full strength.
         self.palette = torch.stack([sample(self.config.dynamics[key],1.,(64,),'cpu')
                                     for key in ('static_friction','dynamic_friction','restitution')],dim=-1) if self.config.enabled else None
@@ -115,6 +123,9 @@ class DomainRandomization:
         self.push_wait[ids] = sample(c.external_disturbance.interval_s,1.,(n,),env.device)
         if self.pulses:
             self.pulses.reset(ids)
+        if self.torque_pulses is not None:
+            self.torque_pulses.reset(ids)
+        if self.pulses or self.torque_pulses is not None:
             self._write_force()
 
     def step(self):
@@ -123,6 +134,9 @@ class DomainRandomization:
             return
         if self.pulses:
             self.pulses.step(self.strength)
+        if self.torque_pulses is not None:
+            self.torque_pulses.step(self.strength)
+        if self.pulses or self.torque_pulses is not None:
             self._write_force()
         self.push_wait -= self.env.step_dt
         ids = (self.push_wait <= 0).nonzero().flatten()
@@ -139,6 +153,17 @@ class DomainRandomization:
     def _write_force(self):
         if getattr(self.env,'assistance',None) is not None:
             return  # Assistance writes the base and foot buffers together.
+        torque_pulses = getattr(self, 'torque_pulses', None)
+        if torque_pulses is not None:
+            self.wrench_forces.zero_()
+            self.wrench_torques.zero_()
+            if self.pulses is not None:
+                self.wrench_forces[:, 1:] = self.pulses.force
+            self.wrench_torques[:, 0] = torque_pulses.torque
+            self.robot.set_external_force_and_torque(
+                forces=self.wrench_forces, torques=self.wrench_torques,
+                body_ids=[self.base_id] + self.foot_ids, is_global=True)
+            return
         force = self.pulses.force
         self.robot.set_external_force_and_torque(
             forces=force,torques=self.force_torque,body_ids=self.foot_ids,is_global=True)

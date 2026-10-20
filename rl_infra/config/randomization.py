@@ -30,6 +30,12 @@ def validate_randomization(c, actor_terms):
     if not math.isfinite(foot.duration_s) or foot.duration_s <= 0:
         raise ValueError('Foot force duration must be positive')
     noise = c.observation_noise
+    torque = getattr(c, 'base_torque', None)
+    if torque is not None:
+        pair(torque.magnitude_nm, 'base torque magnitude', minimum=0)
+        pair(torque.interval_s, 'base torque interval', positive=True)
+        if not math.isfinite(torque.duration_s) or torque.duration_s <= 0:
+            raise ValueError('Base torque duration must be positive')
     if noise.distribution != 'gaussian' or not noise.actor_only:
         raise ValueError('Observation noise must be actor-only Gaussian')
     if set(noise.std) != {'torso_ang_vel_b','torso_gravity_b','joint_pos','joint_vel'}:

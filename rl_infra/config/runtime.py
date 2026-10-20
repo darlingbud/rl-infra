@@ -58,17 +58,23 @@ def locate_project(root=None) -> Path:
 def validate(c: DictConfig) -> None:
     """Validate only the current contract, before importing simulation backends."""
     from rl_infra.config.rsi import validate_rsi
-    from rl_infra.policy.observation_spec import validate_observation
+    from rl_infra.learning.observation.spec import validate_observation
     from rl_infra.config.reward import validate_config as validate_reward
     from rl_infra.config.randomization import validate_randomization
     from rl_infra.config.collection import validate_collection
 
-    check(c.schema_version == '1.0', 'schema_version', 'unsupported version')
-    # AMP 开关与任务名必须一致：启用 AMP 意味着判别奖励取代任务奖励，任务面用 amp 档位。
-    check(not c.amp.enabled or c.task.name == 'amp', 'amp.enabled',
-          'AMP requires task.name=amp (see configs/environment/task/amp.yaml)')
-    check(c.task.name != 'amp' or c.amp.enabled, 'task.name',
-          'task.name=amp requires amp.enabled=true')
+    check(c.schema_version in ('1.0','2.0'), 'schema_version', 'unsupported version')
+    is_amp = c.algorithm.name == 'amp_ppo'
+    check((c.algorithm.runner == 'amp_on_policy') == is_amp, 'algorithm.runner',
+          'amp_ppo requires amp_on_policy; other algorithms require on_policy')
+    check(not is_amp or c.task.provider == 'commanded_yaw_turn', 'task.provider',
+          'amp_yaw_turn requires the commanded_yaw_turn task provider')
+    check(not is_amp or c.action.kind == 'default_pose_residual', 'action.kind',
+          'amp_yaw_turn must not use a reference trajectory as its action baseline')
+    check(not is_amp or c.amp.task_reward_weight > 0, 'amp.task_reward_weight',
+          'a commanded AMP task requires nonzero task reward weight')
+    check(not is_amp or not c.amp.global_obs, 'amp.global_obs',
+          'yaw-turn AMP discriminator observations must be heading-local')
     check(bool(c.name.strip()) and '/' not in c.name and '\\\\' not in c.name,
           'name', 'expected experiment name, not path')
 
@@ -91,9 +97,9 @@ def validate(c: DictConfig) -> None:
                  'algorithm.value_loss_coef','algorithm.desired_kl','network.init_noise_std','network.min_noise_std',
                  'network.max_noise_std','evaluation.duration_s','deployment.control_dt'):
         positive(path)
-    from rl_infra.policy.action_scale import resolve_scale
-    from rl_infra.policy.action_std import resolve_noise_std_mode
-    from rl_infra.policy.gains import resolve_gain
+    from rl_infra.learning.action.scale import resolve_scale
+    from rl_infra.learning.network.noise import resolve_noise_std_mode
+    from rl_infra.environment.robot.gains import resolve_gain
     for name in ('stiffness','damping','effort_limit','armature'):
         if name in ('effort_limit','armature') and c.robot[name] is None:
             continue
@@ -106,20 +112,29 @@ def validate(c: DictConfig) -> None:
     except ValueError as exc:
         check(False, 'action.scale', str(exc))
     for path,allowed in {
-        'task.name':('joint_tracking','amp'), 'robot.name':('go2',), 'motion.required_profile':('training',),
+        'task.name':('motion_tracking','yaw_turn'), 'task.provider':('reference_tracking','commanded_yaw_turn'),
+        'robot.name':('go2',), 'motion.required_profile':('training',),
         'motion.loop_mode':('repeat','manifest'), 'task.foot_error_frame':('base',), 'task.foot_metric_frame':('base',),
-        'action.kind':('reference_residual',), 'action.squash':('tanh','none'),
+        'action.kind':('reference_residual','default_pose_residual'), 'action.squash':('tanh','none'),
         'network.kind':('actor_critic_mlp',), 'network.activation':('elu','relu','tanh'),
-        'algorithm.name':('ppo',), 'algorithm.schedule':('adaptive','fixed'), 'sim.backend':('isaaclab',),
+        'algorithm.name':('mimic_ppo','amp_ppo'), 'algorithm.runner':('on_policy','amp_on_policy'),
+        'algorithm.schedule':('adaptive','fixed'), 'sim.backend':('isaaclab',),
         'train.iteration_mode':('total','additional'), 'train.resume_mode':('none','full','weights_only','finetune'),
         'evaluation.backend':('isaaclab','mujoco'), 'deployment.backend':('unitree',),
         'deployment.mode':('readonly','shadow','execute'), 'robot.actuator_kind':('unitree_go2','ideal_pd'),
+        'initialization.kind':('reference_state','motion_state'),
         'sim.material_combine_mode':('average','min','max','multiply'),
     }.items():
         check(OmegaConf.select(c,path) in allowed,path,'unsupported value')
+    check((c.initialization.kind == 'motion_state') == is_amp, 'initialization.kind',
+          'amp_ppo requires motion_state; mimic_ppo requires reference_state')
+    check(type(c.initialization.normalize_world_xy) is bool
+          and type(c.initialization.normalize_world_yaw) is bool,
+          'initialization.normalize_world', 'expected booleans')
     check(not c.robot.models.isaaclab.fix_base and c.robot.models.isaaclab.merge_fixed_joints,
           'robot.models.isaaclab','requires floating base and fixed-joint merging; URDF dont_collapse preserves feet')
-    check(list(c.robot.keybody_names) == list(c.task.foot_names) == list(c.reward.zest.keybody_names),
+    reward_keybodies = list(c.reward.zest.keybody_names) if c.reward.zest is not None else list(c.task.foot_names)
+    check(list(c.robot.keybody_names) == list(c.task.foot_names) == reward_keybodies,
           'task.foot_names','robot, reward, termination and critic must share keybody ordering')
     check(len(c.robot.keybody_names)==4 and len(set(c.robot.keybody_names))==4,
           'robot.keybody_names','Go2 requires four unique feet')
@@ -144,7 +159,7 @@ def validate(c: DictConfig) -> None:
     for name in ('actor_hidden_dims','critic_hidden_dims'):
         values=c.network[name]
         check(bool(values) and all(type(v) is int and v>0 for v in values),'network.'+name,'positive integer widths required')
-    from rl_infra.policy.initialization import resolve_hidden_bias, resolve_output_init
+    from rl_infra.learning.network.initialization import resolve_hidden_bias, resolve_output_init
     for path, spec in (('network.init.actor_output', c.network.init.actor_output),
                        ('network.init.critic_output', c.network.init.critic_output),
                        ('amp.discriminator_output', c.amp.discriminator_output)):
@@ -169,6 +184,12 @@ def validate(c: DictConfig) -> None:
     for path in ('amp.batch_size','amp.reward_scale','amp.normalizer.clip','amp.normalizer.min_std',
                  'amp.optimizer.learning_rate'):
         positive(path)
+    check(isinstance(c.amp.duration_time,(int,float)) and not isinstance(c.amp.duration_time,bool)
+          and math.isfinite(c.amp.duration_time) and c.amp.duration_time >= 0,
+          'amp.duration_time','expected nonnegative finite number')
+    if c.amp.num_obs_steps == 1:
+        check(c.amp.duration_time == 0, 'amp.duration_time',
+              'must be zero when amp.num_obs_steps is one')
     for path in ('amp.logit_reg','amp.grad_penalty','amp.reward_weight','amp.task_reward_weight',
                  'amp.optimizer.momentum','amp.optimizer.weight_decay'):
         value = OmegaConf.select(c,path)
@@ -203,7 +224,7 @@ def validate(c: DictConfig) -> None:
               'chaining continues onto the next clip at the clip end; end the episode on failure or the episode clock')
         # 接续会给每条 env 一个自己的参考坐标系（位姿对齐），判别器输入的世界系因此不再统一，
         # 专家数据却仍在原始坐标系 —— 先不支持同时开启，避免判别器靠"帧偏移"分辨策略/专家。
-        check(not c.amp.enabled,'motion.chain',
+        check(c.algorithm.name != 'amp_ppo','motion.chain',
               'chained references are per-environment frames; disable amp or use motion.chain=none')
     if c.motion.extend_mode != 'none':
         check(c.motion.loop_stationary_s==0,'motion.loop_stationary_s','generation owns the cycle layout; append no stationary hold')
@@ -220,6 +241,17 @@ def validate(c: DictConfig) -> None:
             check(not c.task.terminate_at_motion_end,'task.terminate_at_motion_end','generated cycles are closed; end the episode on the episode clock')
     dt=c.sim.dt*c.sim.decimation
     check(math.isclose(dt,c.deployment.control_dt,rel_tol=1e-9),'deployment.control_dt','must equal control dt')
+    # 日志按"组"选择记录哪些指标；组 = 指标键的第一段前缀（Disc / Tracking / Sampling…），
+    # 'all' 表示不过滤。组名写错会导致整组指标消失，所以在这里拦下。
+    from rl_infra.infrastructure.logging import groups as metric_groups
+    known_groups = set(metric_groups.GROUPS) | {metric_groups.ALL}
+    for output in ('tensorboard','jsonl','console'):
+        groups = list(c.logging[output].groups)
+        check(bool(groups) and all(isinstance(name,str) and name in known_groups for name in groups),
+              'logging.'+output+'.groups','expected nonempty group names from metric_groups.GROUPS or all')
+    for key in c.logging.console.metrics:
+        check(isinstance(key,str) and key.strip()!='' and metric_groups.group_of(key) in known_groups,
+              'logging.console.metrics','unknown metric group in '+str(key))
     check((c.train.checkpoint is None)==(c.train.resume_mode=='none'),'train.checkpoint','required only when resuming')
     finetune_flags = ('finetune_reset_critic','finetune_keep_iteration','finetune_load_optimizer',
                       'finetune_override_learning_rate')
@@ -233,7 +265,7 @@ def validate(c: DictConfig) -> None:
     samples=c.train.num_envs*c.train.steps_per_env
     check(samples>=c.algorithm.num_mini_batches and samples%c.algorithm.num_mini_batches==0,
           'algorithm.num_mini_batches','must evenly partition rollout samples')
-    for path,validator,value in [('rsi',validate_rsi,c.rsi),('observation',validate_observation,c.observation),
+    for path,validator,value in [('initialization',validate_rsi,c.initialization),('observation',validate_observation,c.observation),
                                  ('reward',validate_reward,c.reward)]:
         try:
             validator(value)
@@ -251,7 +283,7 @@ def validate(c: DictConfig) -> None:
     validate_collection(c)
     from rl_infra.config.wrench import validate_wrench
     try:
-        validate_wrench(c.assistive_wrench,c.rsi)
+        validate_wrench(c.assistive_wrench,c.initialization)
     except ValueError as exc:
         raise ConfigurationError(str(exc)) from exc
 
@@ -293,13 +325,13 @@ class ComposedExperiment:
         if checkpoint is not None and not Path(checkpoint).is_file():
             issues.append(f'train.checkpoint: missing {checkpoint}')
         if not issues:
-            from rl_infra.artifacts.robot_asset import check_motion_asset
-            from rl_infra.motions.validation import inspect_motion
-            from rl_infra.motions.requirements import check_training_rate
-            from rl_infra.artifacts.robot_asset import resolve_asset
-            from rl_infra.motions.requirements import check_reward_reference
-            from rl_infra.artifacts.kinematics import reference_fk_report
-            from rl_infra.artifacts.robot_asset import contained
+            from rl_infra.environment.robot.robot_asset import check_motion_asset
+            from rl_infra.environment.motion.validation import inspect_motion
+            from rl_infra.environment.motion.requirements import check_training_rate
+            from rl_infra.environment.robot.robot_asset import resolve_asset
+            from rl_infra.environment.motion.requirements import check_reward_reference
+            from rl_infra.environment.robot.kinematics import reference_fk_report
+            from rl_infra.environment.robot.robot_asset import contained
             asset = resolve_asset(Path(paths['robot.asset_manifest']))
             for clip in clips:
                 try:
@@ -307,7 +339,8 @@ class ComposedExperiment:
                     check_training_rate(motion)
                     check(motion.manifest['profile'] == 'training', 'motion.required_profile', 'training package required')
                     check_motion_asset(motion, Path(paths['robot.asset_manifest']))
-                    check_reward_reference(self.config.reward, motion, asset)
+                    if self.config.task.provider == 'reference_tracking':
+                        check_reward_reference(self.config.reward, motion, asset)
                     reference_fk_report(motion, contained(Path(paths['robot.asset_manifest']).parent,asset['entrypoint']),
                                         self.config.robot.reference_position_tolerance_m,
                                         self.config.robot.reference_orientation_tolerance_rad)

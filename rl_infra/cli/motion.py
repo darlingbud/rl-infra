@@ -3,7 +3,7 @@
 import argparse
 import json
 
-from rl_infra.motions.validation import MotionValidationError, inspect_motion
+from rl_infra.environment.motion.validation import MotionValidationError, inspect_motion
 
 
 def main(argv=None) -> int:
@@ -16,7 +16,7 @@ def main(argv=None) -> int:
         report = inspection.report()
         if args.asset:
             from pathlib import Path
-            from rl_infra.artifacts.robot_asset import check_motion_asset
+            from rl_infra.environment.robot.robot_asset import check_motion_asset
             report = check_motion_asset(inspection, Path(args.asset))
     except MotionValidationError as exc:
         print(json.dumps({"status": "failed", "training_ready": False, "error": str(exc)}, ensure_ascii=False))

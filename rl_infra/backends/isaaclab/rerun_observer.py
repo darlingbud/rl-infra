@@ -24,7 +24,7 @@ class RerunTrainingObserver:
         self.link_names = list(env.robot.body_names)
         # Compute the complete reference skeleton once from the exact adapted
         # training URDF. Runtime logging then only indexes cached positions.
-        from rl_infra.artifacts.kinematics import forward
+        from rl_infra.environment.robot.kinematics import forward
         arrays = env.motion.arrays
         base_index = arrays['body_names'].tolist().index(env.asset['base_body_name'])
         poses = forward(env.cfg.robot_cfg.spawn.asset_path,env.asset['base_body_name'],

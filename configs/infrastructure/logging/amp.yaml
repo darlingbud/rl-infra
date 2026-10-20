@@ -1,0 +1,22 @@
+# @package logging
+# AMP 任务件：在 mimic 的跟踪/终止项之外，把判别器指标（Disc 组）放到控制台。
+# 判别器指标是 AMP 独有的一组（Disc/loss、agent/demo 的 acc 与 logit 均值），
+# 由 rl_infra/learning/amp/ppo.py 以 Disc/* 键名并入日志。
+defaults:
+  - default
+  - _self_
+console:
+  metrics:
+    - Tracking/foot_position_rms_m
+    - Tracking/joint_position_rms_rad
+    - Termination/failure_episode_fraction
+    - Reset/joint_noise_amplitude_rad
+    - Disc/loss
+    - Disc/agent_acc
+    - Disc/demo_acc
+    - Disc/agent_logit
+# 想让 TensorBoard / JSONL 也只留相关组时按组收窄（缺省 all = 全量，行为不变）：
+# tensorboard:
+#   groups: [Disc, Tracking, Termination, Episode, Loss, PPO, Sampling]
+# jsonl:
+#   groups: [Disc, Tracking, Termination, Episode, Loss, PPO, Sampling]

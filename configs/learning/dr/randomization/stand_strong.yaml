@@ -1,0 +1,34 @@
+# @package randomization
+defaults:
+  - default
+  - _self_
+
+# 强扰动站立档：立即满强度采样，无课程升温。
+dynamics:
+  static_friction: [0.4, 1.2]
+  dynamic_friction: [0.3, 1.0]
+  restitution: [0.0, 0.3]
+  mass_scale: [0.8, 1.2]
+base_com_offset:
+  # 目前实现仅支持前后质心偏移。
+  x: [-0.15, 0.15]
+actuator:
+  stiffness_scale: [0.8, 1.2]
+  damping_scale: [0.8, 1.2]
+# 速度冲击继承 default：0.5 m/s，间隔 U(0, 10) s，不随其他强扰动加大。
+foot_force:
+  magnitude_n: [0.0, 40.0]
+  duration_s: 0.2
+  interval_s: [2.0, 5.0]
+base_torque:
+  enabled: true
+  # 世界系随机三维方向，数值是力矩向量模长（N·m），不是各轴幅值。
+  magnitude_nm: [0.0, 8.0]
+  duration_s: 0.2
+  interval_s: [2.0, 5.0]
+observation_noise:
+  std:
+    torso_ang_vel_b: 0.20
+    torso_gravity_b: 0.03
+    joint_pos: 0.01
+    joint_vel: 0.50

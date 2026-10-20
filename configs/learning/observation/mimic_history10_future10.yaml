@@ -30,6 +30,8 @@ critic_terms:
   - reference_base_ang_vel_b
   - reference_gravity_b
   - reference_joint_pos
+  # 与默认 mimic 一致：真实/参考相对旋转 6D 是 Critic-only 仿真特权量。
+  - reference_rotation_error_6d
   - base_lin_vel
   - base_height
   - base_contact_force_b
@@ -89,6 +91,6 @@ future_reference_terms:
 # 每个预览帧的向量都用该帧自己的参考基座旋转变换，不使用当前实际基座。
 
 # Go2 维度：Actor = 11*42 + 22 + 10*22 = 704。
-# Critic = 704 + 51 + (n_link + 3*n_collision_shape + 46)
-#        = 801 + n_link + 3*n_collision_shape。
+# Critic = 704 + 51 + 6 + (n_link + 3*n_collision_shape + 46)
+#        = 807 + n_link + 3*n_collision_shape。
 # 辅助 wrench 仍不启用；noise 仍由 DR 配置控制。

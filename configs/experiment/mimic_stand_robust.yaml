@@ -1,0 +1,23 @@
+# @package _global_
+# 10 秒原地站立 Mimic，增强动力学随机化、外力、力矩和速度冲击。
+defaults:
+  - mimic
+  - override /environment/robot@robot: go2_stand
+  - override /learning/dr/randomization@randomization: stand_strong
+  - _self_
+
+name: mimic_stand_robust
+motion:
+  bundle: assets/motions/go2_stand_10s
+  loop_mode: manifest
+task:
+  episode_length_s: 10.0
+  # 为受扰后的恢复留出位置/姿态空间；仍奖励回到固定站立参考。
+  base_position_error_m: 0.25
+  base_orientation_abort_rad: 1.0
+  foot_position_error_m: 0.15
+assistive_wrench:
+  enabled: false
+train:
+  num_envs: 4096
+  iterations: 7000

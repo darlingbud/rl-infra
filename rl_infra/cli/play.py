@@ -42,7 +42,7 @@ def main(argv=None):
         nonlocal stop_requested
         stop_requested = True
     try:
-        from rl_infra.policy.playback import prepare_playback
+        from rl_infra.validation.evaluation.isaaclab import prepare_playback
         experiment,motion,asset,model,manifest = prepare_playback(
             args.model,args.project_root,args.num_envs,args.device,args.motion,args.start_mode, bool(args.record_csv))
         c,paths = experiment.config,experiment.paths()
@@ -53,7 +53,7 @@ def main(argv=None):
                 c.collection.output_dir = str(args.record_csv.resolve())
         if args.preflight:
             print(json.dumps({'status':'playback_preflight_passed','model':str(model),
-                              'num_envs':c.train.num_envs,'start_mode':c.rsi.start_mode,
+                              'num_envs':c.train.num_envs,'start_mode':c.initialization.start_mode,
                               'reset_noise':False,'simulation_verified':False},indent=2))
             return 0
         import torch
@@ -77,8 +77,8 @@ def main(argv=None):
         env = JointReferenceEnv(env_cfg,c,motion,asset)
         if args.record_csv:
             from omegaconf import OmegaConf
-            from rl_infra.collection.recorder import Recorder, sha256
-            from rl_infra.collection.isaaclab import IsaacCollector
+            from rl_infra.validation.collection.recorder import Recorder, sha256
+            from rl_infra.validation.collection.isaaclab import IsaacCollector
             recorder = Recorder(args.record_csv, dict(
                 backend='isaaclab', model_sha256=sha256(model), normalization_sha256=None,
                 benchmark_discard=args.benchmark_discard,
@@ -134,7 +134,7 @@ def main(argv=None):
                   'num_envs':env.num_envs,'steps':steps,'simulation_seconds':steps*env.step_dt,
                   'failure_terminations':failures,'time_limit_or_motion_end':timeouts,
                   'mean_env_reward_sum':float(total_reward),'reset_noise':False,
-                  'start_mode':c.rsi.start_mode,'directory':str(directory)}
+                  'start_mode':c.initialization.start_mode,'directory':str(directory)}
         result['tracking_metrics'] = {key:value for key,value in env.metrics.drain().items()
                                      if key.startswith(('Tracking/','FootAmplitude/'))}
         (directory/'play_result.json').write_text(json.dumps(result,indent=2)+'\n')

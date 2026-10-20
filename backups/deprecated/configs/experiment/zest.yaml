@@ -1,9 +1,0 @@
-# @package _global_
-# 与 mimic 共用机器人、观测、网络和训练设置，仅显式切换方案组件。
-# 奖励统一继承 default（ZEST 12 项 + 2 项足端接触惩罚）。
-defaults:
-  - mimic
-  - override /environment/task@task: zest
-  - override /learning/dr/randomization@randomization: zest
-  - _self_
-name: zest

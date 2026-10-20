@@ -1,7 +1,7 @@
 # ZEST Table S3 观测设计：本体 + 参考输入 Actor，Critic 另加特权信息。
 # 当前训练观测契约；噪声由 DR 控制，辅助 wrench 为可选特权项。
 # 不逐项缩放/裁剪；normalization=running 是网络侧经验归一化，不是逐项手工缩放。
-# Go2: nj=na=12，nkb=4（四足）；Actor=64，Critic 基础观测=115 维。
+# Go2: nj=na=12，nkb=4（四足）；Actor=64；Critic 比原布局增加 6 维相对旋转特权量。
 # DR 新增 n_link + 3*n_collision_shape + 46 维，需加载实际模型后确定总维度。
 # 辅助 wrench 的 7 维默认不启用；取消注释后才额外增加。
 # term 名称及顺序是后续实现契约，禁止用旧名称的不同物理量静默替代。
@@ -31,6 +31,9 @@ critic_terms:
   - reference_base_ang_vel_b
   - reference_gravity_b
   - reference_joint_pos
+  # 真实基座到参考基座的 SO(3) 相对旋转 6D：[R_error*x_axis, R_error*z_axis]。
+  # 含仿真真值 yaw，只给 Critic；Actor 不得使用，以保持真机可部署性。
+  - reference_rotation_error_6d
   # 当前特权信息：3 + 1 + 3 + 3*nkb + 3*nkb + 3*nkb + 7 + 1。
   - base_lin_vel
   - base_height

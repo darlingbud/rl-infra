@@ -1,9 +1,69 @@
 """Current NumPy Actor contract; deploy requires neither Torch nor Isaac."""
 import numpy as np
-from rl_infra.artifacts.kinematics import quaternion_matrix
+from rl_infra.environment.robot.kinematics import quaternion_matrix
 
 REFERENCE = ('reference_base_height','reference_base_lin_vel_b','reference_base_ang_vel_b',
              'reference_gravity_b','reference_joint_pos')
+
+
+def yaw_from_quaternion(quat):
+    """World yaw from a normalized wxyz quaternion."""
+    w,x,y,z = np.asarray(quat,float)
+    return float(np.arctan2(2.*(w*z+x*y),1.-2.*(y*y+z*z)))
+
+
+class CommandedYawObservation:
+    """Deployment actor contract for the AMP commanded-yaw task.
+
+    The command is relative to the heading measured at RL hand-off. Unlike
+    :class:`ActorObservation`, this contract has no trajectory clock: its action
+    baseline is the fixed default joint pose used to create the training robot.
+    """
+    def __init__(self, config, default_joint_pos, *, turn_rate_limit):
+        self.c = config
+        self.default = np.asarray(default_joint_pos,float).copy()
+        self.turn_rate_limit = float(turn_rate_limit)
+        self.target_yaw = 0.
+        self.command_deg = 0.
+        # Compatibility with the SDK runner's reference-oriented diagnostics.
+        self.sample_dt = 1.
+        self.cached = self.cached_step = None
+
+    def set_command(self, measured_quat, yaw_delta_deg):
+        self.command_deg = float(yaw_delta_deg)
+        self.target_yaw = yaw_from_quaternion(measured_quat)+np.deg2rad(self.command_deg)
+        self.cached = self.cached_step = None
+
+    def reset(self, **_):
+        self.cached = self.cached_step = None
+
+    def target_reference(self, _step):
+        return self.default
+
+    def times(self, _step, offsets):
+        return np.zeros(len(offsets),float)
+
+    def command(self, _step):
+        # Only consumed by the optional velocity-estimator dashboard.
+        return 0., self.target_yaw
+
+    def build(self, *, step, base_quat, omega_body, q, dq, raw, **_):
+        if self.cached_step == step:
+            return self.cached
+        heading=yaw_from_quaternion(base_quat)
+        error=np.arctan2(np.sin(self.target_yaw-heading),np.cos(self.target_yaw-heading))
+        state = dict(torso_ang_vel_b=np.asarray(omega_body),
+                     torso_gravity_b=quaternion_matrix(base_quat).T@np.array([0.,0.,-1.]),
+                     joint_pos=np.asarray(q),joint_vel=np.asarray(dq),last_action=np.asarray(raw),
+                     command_yaw_error_sin=np.array([np.sin(error)]),
+                     command_yaw_error_cos=np.array([np.cos(error)]),
+                     command_turn_rate_limit=np.array([self.turn_rate_limit]))
+        pieces=[np.asarray(state[name]).reshape(-1) for name in self.c.actor_terms]
+        result=np.concatenate(pieces).astype(np.float32)[None]
+        if not np.isfinite(result).all():
+            raise ValueError('Non-finite commanded-yaw observation')
+        self.cached_step,self.cached=step,result
+        return result
 
 
 def sample(array, times, dt, quaternion=False, discrete=False):
@@ -45,7 +105,46 @@ class ActorObservation:
     def reset(self, *, start_phase_s=None):
         if start_phase_s is not None:
             self.start = float(start_phase_s)
+        # Real deployment aligns the whole reference to the measured heading before reset().
+        # Rebuild here so the cache always reflects that alignment. At the common
+        # control_dt == motion_dt case, reference observations land exactly on recorded
+        # frames and avoid per-step SLERP, matrix construction and temporary arrays.
+        quat = np.asarray(self.r['body_quat_w'][:,self.base])
+        inverse = np.swapaxes(quaternion_matrix(quat),-1,-2)
+        gravity = np.zeros((len(quat),3),dtype=np.float64)
+        gravity[:,2] = -1.
+        self.reference_frames = {
+            'reference_base_height':np.asarray(self.r['body_pos_w'][:,self.base,2:3]),
+            'reference_base_lin_vel_b':np.einsum(
+                'nij,nj->ni',inverse,np.asarray(self.r['body_lin_vel_w'][:,self.base])),
+            'reference_base_ang_vel_b':np.einsum(
+                'nij,nj->ni',inverse,np.asarray(self.r['body_ang_vel_w'][:,self.base])),
+            'reference_gravity_b':np.einsum('nij,nj->ni',inverse,gravity),
+            'reference_joint_pos':np.asarray(self.r['joint_pos']),
+        }
         self.buffer,self.cached,self.cached_step = None,None,None
+
+    def reference_fields(self, times):
+        """Sample reference observations, using direct frame gathers when exact."""
+        phase = np.asarray(times,dtype=np.float64)/self.sample_dt
+        nearest = np.rint(phase)
+        if np.all(np.abs(phase-nearest) <= 1.e-7):
+            indices = nearest.astype(np.int64)%len(self.r['joint_pos'])
+            return {name:value[indices] for name,value in self.reference_frames.items()}
+        r = self.r
+        position = sample(r['body_pos_w'][:,self.base],times,self.sample_dt)
+        quat = sample(r['body_quat_w'][:,self.base],times,self.sample_dt,quaternion=True)
+        inverse = np.swapaxes(quaternion_matrix(quat),-1,-2)
+        local = lambda value: np.einsum('nij,nj->ni',inverse,value)
+        return {
+            'reference_base_height':position[:,2:3],
+            'reference_base_lin_vel_b':local(sample(
+                r['body_lin_vel_w'][:,self.base],times,self.sample_dt)),
+            'reference_base_ang_vel_b':local(sample(
+                r['body_ang_vel_w'][:,self.base],times,self.sample_dt)),
+            'reference_gravity_b':local(np.tile([0.,0.,-1.],(len(times),1))),
+            'reference_joint_pos':sample(r['joint_pos'],times,self.sample_dt),
+        }
 
     def times(self, step, offsets):
         """Reference times for one control step.
@@ -72,17 +171,7 @@ class ActorObservation:
             return self.cached
         c,r = self.c,self.r
         times = self.times(step,[c.reference_time_offset_steps]+list(c.future_reference_offsets))
-        position = sample(r['body_pos_w'][:,self.base],times,self.sample_dt)
-        quat = sample(r['body_quat_w'][:,self.base],times,self.sample_dt,quaternion=True)
-        inverse = np.stack([quaternion_matrix(value).T for value in quat])
-        local = lambda value: np.einsum('nij,nj->ni',inverse,value)
-        fields = {
-            'reference_base_height':position[:,2:3],
-            'reference_base_lin_vel_b':local(sample(r['body_lin_vel_w'][:,self.base],times,self.sample_dt)),
-            'reference_base_ang_vel_b':local(sample(r['body_ang_vel_w'][:,self.base],times,self.sample_dt)),
-            'reference_gravity_b':local(np.tile([0.,0.,-1.],(len(times),1))),
-            'reference_joint_pos':sample(r['joint_pos'],times,self.sample_dt),
-        }
+        fields = self.reference_fields(times)
         state = {name:value[0] for name,value in fields.items()}
         state.update(torso_ang_vel_b=omega_body,
                      torso_gravity_b=quaternion_matrix(base_quat).T@np.array([0.,0.,-1.]),

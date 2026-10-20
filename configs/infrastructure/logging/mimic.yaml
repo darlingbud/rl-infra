@@ -1,0 +1,13 @@
+# @package logging
+# mimic 任务件：控制台逐轮打印哪些指标（跟踪 + 终止/重置）。
+# 继承 default 的三个输出开关与"记录全部组"；只有控制台精选键按任务分家。
+# 判别器指标（Disc 组）只属于 AMP，见 logging/amp.yaml。
+defaults:
+  - default
+  - _self_
+console:
+  metrics:
+    - Tracking/foot_position_rms_m
+    - Tracking/joint_position_rms_rad
+    - Termination/failure_episode_fraction
+    - Reset/joint_noise_amplitude_rad

@@ -1,0 +1,25 @@
+# 网页工作台：一个页面挂多个功能模块（本地读，不进实验组合、不影响训练）。
+#
+#   ./scripts/webapp.sh serve              # http://127.0.0.1:8360/
+#   ./scripts/webapp.sh serve --page motions
+#   ./scripts/webapp.sh pages              # 看有哪些模块、哪些放行
+#
+# 加新功能：在 rl_infra/infrastructure/workbench/modules/ 加一个文件 → 登记到 modules.BUILTIN → 在下面 pages 里放行。
+host: 127.0.0.1
+port: 8360
+open_browser: true
+# 打开哪个模块（slug）；留空则用 pages 的第一个
+default_page: training
+# 放行并排序的模块：training=训练看板，tensorboard=原生训练曲线，motions=轨迹浏览器
+pages: [training, tensorboard, motions]
+# 各模块的可选参数（只在需要覆盖默认值时写）
+options:
+  training:
+    # 训练看板自己的配置（多服务器分页/分栏），默认 configs/infrastructure/dashboard.yaml
+    dashboard_config: null
+  tensorboard:
+    # 打开页面时若本地隧道尚未就绪，自动启动/复用远端 TensorBoard。
+    auto_start: false
+  motions:
+    # 轨迹预览渲染解释器（需带 MuJoCo）；默认取 SIM2REAL_PYTHON，再退回 ~/miniconda3/envs/m2kdr
+    player: null

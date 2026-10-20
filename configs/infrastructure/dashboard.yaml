@@ -1,0 +1,26 @@
+# 本地训练看板配置：只在**本机**读，不参与实验组合，也不影响训练。
+#
+# 服务器清单的唯一来源仍然是 configs/infrastructure/servers.yaml（这里只写它的别名或 id），
+# 所以加机器/改账号只改那一个文件。
+#
+# 用法：
+#   ./scripts/webapp.sh serve            # 起本地网页（默认自动打开浏览器）
+#
+# 页面按 views 分页（tab），每页按 panes 分栏；栏内每个指标一张小图。
+refresh_seconds: 10
+# 每栏最多画多少个点（0 = 全部）。长训练的 jsonl 会累积到上万行。
+window: 600
+# 老 run 的 resolved_config 没有控制台键清单时的兜底上限（避免一页上百张图）。
+max_keys: 24
+# 增量拉取的 jsonl 缓存在这里：重启后曲线还在，断网也能查看缓存。
+cache_dir: outputs/workbench/training
+# 默认显示哪些指标组：auto = 用该 run 的 resolved_config.yaml 里 logging.console.metrics
+#（也就是日志档位里的控制台精选键，AMP 档位自动带 Disc/*）。也可以写具体组名。
+groups: [auto]
+
+views:
+  - title: 训练总览
+    mode: panes          # panes = 每栏各画自己的小图；overlay = 同一指标多机叠加对比
+    panes:
+      - {server: 2, run: latest, label: server2}
+      - {server: 3, run: latest, label: server3}

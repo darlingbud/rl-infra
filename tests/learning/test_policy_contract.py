@@ -33,7 +33,7 @@ def test_critic_tracking_layout_follows_reward_configuration():
     assert changed['observations']['critic']['dimension'] == original['observations']['critic']['dimension']-2
     assert changed['observations']['actor'] == original['observations']['actor']
     assert changed['semantics']['tracking_rewards']['names'] == [
-        'base_orientation','base_angular_velocity','base_linear_velocity','keybody_position']
+        'base_orientation','keybody_position']
     with pytest.raises(ValueError):
         validate_interface(c,original,names)
 
@@ -41,7 +41,8 @@ def test_critic_tracking_layout_follows_reward_configuration():
 def test_resolved_interface_dimensions_and_endpoint_semantics():
     c,names,topology = setup_contract()
     metadata = interface(c,names,topology)
-    assert metadata['observations']['critic']['dimension'] == 240
+    # Current contract includes the 6D relative rotation and four active tracking rewards.
+    assert metadata['observations']['critic']['dimension'] == 244
     assert metadata['reference']['action_target_offset_steps'] == 1
     assert metadata['reference']['reward_target_offset_steps'] == 1
     validate_interface(c,metadata,names)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 读取服务器清单 configs/infrastructure/servers.yaml 的 shell 入口。
 #
-# 与 Python 侧 (rl_infra.infra.servers) 共用同一个解析器，别名规则只有一套。
+# 与 Python 侧 (rl_infra.infrastructure.servers) 共用同一个解析器，别名规则只有一套。
 # 用法：
 #   ./scripts/servers.sh --ids                    全部 id
 #   ./scripts/servers.sh --usage                  用法串 1|2|3

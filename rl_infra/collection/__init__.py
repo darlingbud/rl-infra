@@ -1,1 +1,1 @@
-"""Versioned, backend-independent diagnostic recording."""
+"""Legacy command entrypoints only; no runtime implementation."""

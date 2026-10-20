@@ -1,11 +1,11 @@
 # 训练服务器清单 —— 所有需要 SSH 的工具的唯一数据源。
 #
 # 消费方：rl_infra/cli/download.py、scripts/tensorboard.sh、scripts/latest_run.sh、
-#         tools/diagnostics/rerun_compare.py、tools/server_management/dance30/*.sh
+#         rl_infra/infrastructure/workbench/ 的训练看板和 TensorBoard 模块。
 # 加一台机器、换端口或改账号时**只改这个文件**，不要在脚本里再写死主机名或路径。
 #
 # 读取方式：
-#   Python : from rl_infra.infra.servers import load_servers, resolve_server
+#   Python : from rl_infra.infrastructure.servers import load_servers, resolve_server
 #   Shell  : bash scripts/servers.sh --get 3 ssh    /  --shell 3  /  --ids  /  --usage
 #
 # 字段：
@@ -14,7 +14,7 @@
 #   remote_root       远端仓库根目录
 #   remote_python     远端运行 rl_infra CLI 的解释器（download 的远端探测、tensorboard 都用它）
 #   tensorboard_port  本机转发端口；每条服务器固定一个，便于同时看多台
-#   rerun_http/ws     本机 rerun viewer 的转发端口（ssh -L 用；端口本身可任意选，只要不冲突）
+#   rerun_http/ws     历史 Rerun 转发端口预留；当前工作台不使用，不代表已启动相应服务。
 #
 # 别名校验：id / 0<id> / server<id> / sever<id>（历史拼写，保留兼容）都解析到同一台。
 defaults:
@@ -23,11 +23,6 @@ defaults:
   remote_python: /home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python
 
 servers:
-  1:
-    ssh: server1
-    tensorboard_port: 16001
-    rerun_http: 30090
-    rerun_ws: 30877
   2:
     ssh: server2
     tensorboard_port: 16002

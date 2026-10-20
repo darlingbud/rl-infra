@@ -5,8 +5,8 @@ import json
 from pathlib import Path
 import sys
 
-from rl_infra.motions.prepare_npz import prepare_npz
-from rl_infra.motions.validation import MotionValidationError
+from rl_infra.environment.motion.prepare_npz import prepare_npz
+from rl_infra.environment.motion.validation import MotionValidationError
 
 
 def main(argv=None):

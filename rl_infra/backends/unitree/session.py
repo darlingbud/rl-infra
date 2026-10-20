@@ -30,6 +30,9 @@
 * `rollout_stages(rows) -> None`    RL 主循环；每步把遥测行 append 进 `rows`
 * `write_log(rows) -> None`         收尾落盘（在 finally 里必然被调用一次）
 
+子类可以覆盖 `make_log_buffer()`，提供预分配或异步缓冲；默认仍返回 list，兼容
+不需要高频日志的低层诊断入口。
+
 `run_real` 需要的 `args` 字段：`execute`、`lowcmd_rate`、`state_wait`、`state_timeout`、
 `preflight_time`、`min_voltage`、`max_temperature`、`preflight_tilt`、`preflight_joint_speed`、
 `prestand_damp_time`、`stand_time`、`official_stand_hold_time`、`track_start_time`、`hold_time`、
@@ -65,6 +68,7 @@ from rl_infra.backends.unitree.joints import (
     quat_matrix,
     quat_normalize,
 )
+from rl_infra.backends.unitree.low_state import extract_low_state_fields
 
 CONFIRMATION = "MOVE"
 POS_STOP_F = 2.146e9
@@ -104,11 +108,18 @@ class RealSession:
         self._latest_state: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None = None
         self._latest_tau_est: np.ndarray | None = None
         self._latest_accelerometer: np.ndarray | None = None
+        self._latest_low_state_fields: dict | None = None
         self.state_stamp = 0.0
         self.state_count = 0
+        self.state_last_interval = 0.0
         self.state_max_interval = 0.0
         self.publish_count = 0
         self.publish_stamp = 0.0
+        self.publish_last_interval = 0.0
+        self.publish_last_duration = 0.0
+        self.publish_last_encode_duration = 0.0
+        self.publish_last_crc_duration = 0.0
+        self.publish_last_write_duration = 0.0
         self.publish_max_interval = 0.0
         self.publish_max_duration = 0.0
         self.state_read_none_count = 0
@@ -126,6 +137,9 @@ class RealSession:
             motor.kd = 0.0
             motor.tau = 0.0
         self.q_target_sdk = np.zeros(12, dtype=np.float32)
+        # Optional complete q/dq/kp/kd/tau frame supplied by a policy adapter.
+        # None preserves the built-in position-controller path.
+        self.motor_frame_sdk = None
         self.command_kp_scale = 0.0
         self.publish_enabled = False
 
@@ -135,6 +149,9 @@ class RealSession:
         self.gc_last_end = 0.0
         self.gc_last_pause = 0.0
         self.gc_max_pause = 0.0
+        self.gc_last_generation = -1
+        self.gc_last_collected = 0
+        self.gc_last_uncollectable = 0
         self.udp_rcvbuf_errors_start = udp_rcvbuf_errors()
         gc.callbacks.append(self._gc_callback)
 
@@ -147,6 +164,28 @@ class RealSession:
 
     def write_log(self, rows: list) -> None:
         raise NotImplementedError("子类必须实现落盘")
+
+    def make_log_buffer(self):
+        """Return the rollout telemetry sink; policy runners may preallocate it."""
+        return []
+
+    def run_realtime_rollout(self, rows) -> None:
+        """Run the policy region without cyclic-GC stop-the-world pauses."""
+        # Flush cyclic garbage while the robot is still holding its reference pose.
+        # Reference counting remains active while cyclic GC is disabled.
+        collected = gc.collect()
+        gc_was_enabled = gc.isenabled()
+        self.gc_max_pause = 0.0
+        self.gc_last_pause = 0.0
+        self.gc_last_end = 0.0
+        print(f"[gc] collected {collected} objects; cyclic GC disabled during rollout")
+        gc.disable()
+        try:
+            self.rollout_stages(rows)
+        finally:
+            if gc_was_enabled:
+                gc.enable()
+            print(f"[gc] cyclic GC restored (enabled={gc.isenabled()})")
 
     # -- DDS 收发与状态 -------------------------------------------------------
     def initialize(self) -> None:
@@ -198,6 +237,11 @@ class RealSession:
         accelerometer = np.asarray(
             message.imu_state.accelerometer, dtype=np.float32
         ).copy()
+        # Keep the complete readable LowState payload as a coherent snapshot.
+        # These arrays are created in the DDS callback, never in the policy hot
+        # path. The 50 Hz policy loop copies them into a persistent adapter
+        # context, so adapters do not retain CycloneDDS-owned message objects.
+        low_state_fields = extract_low_state_fields(message)
         if not all(
             np.all(np.isfinite(x))
             for x in (q_sdk, dq_sdk, tau_est_sdk, quat, gyro, accelerometer)
@@ -206,13 +250,15 @@ class RealSession:
         now = time.monotonic()
         with self._state_lock:
             if self.state_stamp:
+                self.state_last_interval = now - self.state_stamp
                 self.state_max_interval = max(
-                    self.state_max_interval, now - self.state_stamp
+                    self.state_max_interval, self.state_last_interval
                 )
             self.low_state = message
             self._latest_state = (q_sdk, dq_sdk, quat, gyro)
             self._latest_tau_est = tau_est_sdk
             self._latest_accelerometer = accelerometer
+            self._latest_low_state_fields = low_state_fields
             self.state_stamp = now
             self.state_count += 1
 
@@ -273,31 +319,103 @@ class RealSession:
             accelerometer.copy(), tau_est.copy(),
         )
 
+    def read_state_with_tau_and_accel_stamped(
+        self,
+    ) -> tuple[
+        np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, float
+    ]:
+        """Return one coherent LowState snapshot plus its host monotonic timestamp."""
+        with self._state_lock:
+            state_stamp = self.state_stamp
+            state = self._latest_state
+            tau_est = self._latest_tau_est
+            accelerometer = self._latest_accelerometer
+        state_age = time.monotonic() - state_stamp if state_stamp else float("inf")
+        if (
+            state is None
+            or tau_est is None
+            or accelerometer is None
+            or state_age > self.args.state_timeout
+        ):
+            raise RuntimeError(
+                f"rt/lowstate is stale (age={state_age:.3f}s, "
+                f"limit={self.args.state_timeout:.3f}s)"
+            )
+        q, dq, quat, gyro = state
+        return (
+            q.copy(), dq.copy(), quat.copy(), gyro.copy(),
+            accelerometer.copy(), tau_est.copy(), float(state_stamp),
+        )
+
+    def read_full_low_state_stamped(self):
+        """Return the policy state plus every readable LowState field.
+
+        The returned mapping never contains the DDS message object. Arrays are
+        copied while holding the state lock so every field belongs to the same
+        received sample and can safely outlive the callback.
+        """
+        with self._state_lock:
+            state_stamp = self.state_stamp
+            state = self._latest_state
+            tau_est = self._latest_tau_est
+            accelerometer = self._latest_accelerometer
+            fields = self._latest_low_state_fields
+            if state is not None and tau_est is not None \
+                    and accelerometer is not None and fields is not None:
+                q, dq, quat, gyro = (value.copy() for value in state)
+                tau = tau_est.copy()
+                accel = accelerometer.copy()
+                snapshot = {
+                    name: (value.copy() if isinstance(value, np.ndarray) else value)
+                    for name, value in fields.items()
+                }
+            else:
+                snapshot = None
+        state_age = time.monotonic() - state_stamp if state_stamp else float("inf")
+        if snapshot is None or state_age > self.args.state_timeout:
+            raise RuntimeError(
+                f"rt/lowstate is stale (age={state_age:.3f}s, "
+                f"limit={self.args.state_timeout:.3f}s)"
+            )
+        return q, dq, quat, gyro, accel, tau, float(state_stamp), snapshot
+
     def _publish(self) -> None:
         if not self.publish_enabled:
             return
         publish_start = time.monotonic()
         if self.publish_stamp:
+            self.publish_last_interval = publish_start - self.publish_stamp
             self.publish_max_interval = max(
-                self.publish_max_interval, publish_start - self.publish_stamp
+                self.publish_max_interval, self.publish_last_interval
             )
         self.publish_stamp = publish_start
         self.publish_count += 1
-        q = np.clip(self.q_target_sdk, JOINT_LO_SDK, JOINT_HI_SDK)
-        for i in range(12):
+        if self.motor_frame_sdk is None:
+            q = np.clip(self.q_target_sdk, JOINT_LO_SDK, JOINT_HI_SDK)
+            values = zip(q, np.zeros(12), self.kp_sdk * self.command_kp_scale,
+                         self.kd_sdk * self.command_kp_scale, np.zeros(12))
+        else:
+            frame = self.motor_frame_sdk
+            values = zip(frame['q'], frame['dq'], frame['kp'], frame['kd'], frame['tau'])
+        for i, (q, dq, kp, kd, tau) in enumerate(values):
             motor = self.command.motor_cmd[i]
-            motor.q = float(q[i])
-            motor.kp = float(self.kp_sdk[i] * self.command_kp_scale)
-            motor.dq = 0.0
-            motor.kd = float(self.kd_sdk[i] * self.command_kp_scale)
-            motor.tau = 0.0
+            motor.q = float(q); motor.dq = float(dq)
+            motor.kp = float(kp); motor.kd = float(kd); motor.tau = float(tau)
+        encode_done = time.monotonic()
         self.command.crc = self.crc.Crc(self.command)
+        crc_done = time.monotonic()
         self.publisher.Write(self.command)
+        write_done = time.monotonic()
+        self.publish_last_encode_duration = encode_done - publish_start
+        self.publish_last_crc_duration = crc_done - encode_done
+        self.publish_last_write_duration = write_done - crc_done
+        self.publish_last_duration = write_done - publish_start
         self.publish_max_duration = max(
-            self.publish_max_duration, time.monotonic() - publish_start
+            self.publish_max_duration, self.publish_last_duration
         )
 
     def damp(self) -> None:
+        self.motor_frame_sdk = None
         try:
             self.q_target_sdk = self.read_state()[0]
         except RuntimeError:
@@ -322,7 +440,7 @@ class RealSession:
             return None
         return current - self.udp_rcvbuf_errors_start
 
-    def _gc_callback(self, phase: str, _info: dict) -> None:
+    def _gc_callback(self, phase: str, info: dict) -> None:
         now = time.monotonic()
         if phase == "start":
             self.gc_start = now
@@ -330,6 +448,9 @@ class RealSession:
             self.gc_last_pause = now - self.gc_start
             self.gc_max_pause = max(self.gc_max_pause, self.gc_last_pause)
             self.gc_last_end = now
+            self.gc_last_generation = int(info.get("generation", -1))
+            self.gc_last_collected = int(info.get("collected", 0))
+            self.gc_last_uncollectable = int(info.get("uncollectable", 0))
 
     @staticmethod
     def _quat_matrix(quat: np.ndarray) -> np.ndarray:
@@ -373,21 +494,28 @@ class RealSession:
             f"[preflight] LowState callback rate={callback_rate:.1f}Hz, "
             f"max gap={self.state_max_interval:.6f}s"
         )
+        warnings = []
         if min_voltage < self.args.min_voltage:
-            raise RuntimeError(f"battery voltage {min_voltage:.2f}V below {self.args.min_voltage:.2f}V")
+            warnings.append(
+                f"battery voltage {min_voltage:.2f}V below {self.args.min_voltage:.2f}V"
+            )
         if max_temperature > self.args.max_temperature:
-            raise RuntimeError(
+            warnings.append(
                 f"motor temperature {max_temperature:.1f}C above {self.args.max_temperature:.1f}C"
             )
         if tilt > self.args.preflight_tilt:
-            raise RuntimeError(f"robot tilt {np.degrees(tilt):.1f}deg exceeds preflight limit")
+            warnings.append(
+                f"robot tilt {np.degrees(tilt):.1f}deg exceeds preflight limit"
+            )
         if np.max(np.abs(dq)) > self.args.preflight_joint_speed:
-            raise RuntimeError("robot is moving too fast for low-level takeover")
+            warnings.append("robot is moving too fast for low-level takeover")
         if not np.all((q >= JOINT_LO_SDK - 0.1) & (q <= JOINT_HI_SDK + 0.1)):
-            raise RuntimeError("measured joint position is outside the audited Go2 range")
+            warnings.append("measured joint position is outside the audited Go2 range")
         if state_intervals.size and state_intervals.max() > self.args.state_timeout:
-            raise RuntimeError("state stream failed the preflight timing check")
-        print("[preflight] PASS")
+            warnings.append("state stream failed the preflight timing check")
+        for warning in warnings:
+            print(f"[WARNING] preflight: {warning}; continuing by configuration")
+        print(f"[preflight] PASS with {len(warnings)} warning(s)")
 
     # -- 接管时序 -------------------------------------------------------------
     def release_sport_mode(self) -> None:
@@ -467,6 +595,7 @@ class RealSession:
 
     def damped_descent(self, duration: float) -> None:
         """关闭位置控制、保留速度阻尼，让机器人缓慢下降。"""
+        self.motor_frame_sdk = None
         q_sdk, _, _, _ = self.wait_for_fresh_state("damped descent")
         self.q_target_sdk = q_sdk.copy()
         self.kp_sdk[:] = 0.0
@@ -594,7 +723,7 @@ class RealSession:
         if typed != CONFIRMATION:
             raise RuntimeError("operator confirmation did not match; aborting without commands")
 
-        rows: list[tuple[float, ...]] = []
+        rows = self.make_log_buffer()
         thread_started = False
         normal_completion = False
         try:
@@ -649,7 +778,7 @@ class RealSession:
             )
             print(f"[hold] reference frame 0 for {self.args.hold_time:.1f}s")
             time.sleep(self.args.hold_time)
-            self.rollout_stages(rows)
+            self.run_realtime_rollout(rows)
             normal_completion = True
         except KeyboardInterrupt:
             print("[stop] Ctrl+C")

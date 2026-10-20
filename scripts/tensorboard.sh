@@ -12,7 +12,8 @@ fi
 eval "$info"
 
 # Optional second argument limits TensorBoard to a single run instead of all of runs/.
-# A bare name maps to runs/default/<name>; a name containing '/' is relative to runs/.
+# A bare name maps to runs/*/<name>（实验档由 config.name 决定，改名后不再是 runs/default；
+# 远端 shell 会展开这个 glob）; a name containing '/' is relative to runs/.
 run_name="${2:-}"
 if [ -n "$run_name" ]; then
     case "$run_name" in
@@ -20,7 +21,7 @@ if [ -n "$run_name" ]; then
     esac
     case "$run_name" in
         */*) logdir="${logdir}/${run_name}" ;;
-        *)   logdir="${logdir}/default/${run_name}" ;;
+        *)   logdir="${logdir}/*/${run_name}" ;;
     esac
 fi
 

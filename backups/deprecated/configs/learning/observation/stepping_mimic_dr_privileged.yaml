@@ -1,6 +1,0 @@
-# Archived old observation contract.
-defaults:
-  - stepping_mimic_future5_history10
-  - _self_
-# Current-only DR information; Actor and both history lists inherited unchanged.
-critic_terms: [motion_command, future_motion_command, motion_anchor_position, motion_anchor_orientation, base_lin_vel, base_ang_vel, projected_gravity, joint_pos_rel, joint_vel_rel, last_action, nominal_joint_target, dr_mass, dr_com, dr_material, dr_kp, dr_kd, dr_strength, dr_encoder_offset, dr_target_bias, dr_delay, dr_tau, dr_push_remaining, dr_filtered_target, dr_previous_target, dr_noise_amplitude, dr_push_bounds]

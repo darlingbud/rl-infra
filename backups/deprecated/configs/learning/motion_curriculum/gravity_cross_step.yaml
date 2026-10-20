@@ -1,9 +1,0 @@
-gravity:
-# Archived: superseded by the unified DR default; not a selectable training profile.
-  enabled: true
-  levels: [0.6, 0.7, 0.8, 0.9, 1.0]
-  window_iterations: 100
-  foot_rms_max_m: 0.05
-  worst_foot_error_max_m: 0.12
-  failure_fraction_max: 0.20
-  action_saturation_fraction_max: 0.15

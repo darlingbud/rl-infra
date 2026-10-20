@@ -22,10 +22,9 @@ soft_joint_limit_factor: 0.9
 # 0.765~0.996），原值 0.0 明显偏低。thigh 均值约 0.13。
 # hip 在四腿间散度大（0.15~0.6），0.25 是中位估计，不确定度约 ±50%。
 #
-# 作用范围：**只被 MuJoCo 侧消费**（cli/sim2sim.py 的 apply_passive_dynamics ->
-# dof_frictionloss）。IsaacLab 训练的 IdealPDActuatorCfg.friction 是**无量纲**的静
-# 摩擦系数（与传递空间力相乘得到最大静摩擦），与本字段不同纲，不能直接填，
-# 因此训练侧目前仍为 0 —— 想让训练见到关节摩擦，需先标定"N·m 对应多少系数"。
+# 作用范围：**只被 MuJoCo 侧消费**（validation/evaluation/mujoco.py 的
+# apply_passive_dynamics -> dof_frictionloss）。IsaacLab 使用下方独立的
+# joint_friction_coeff；该无量纲系数与本字段不同纲，不能直接互填。
 joint_friction: {hip_joint: 0.25, thigh_joint: 0.15, calf_joint: 0.90}
 # 黏性摩擦**力矩**，单位 N·m·s/rad，同样只被 MuJoCo 侧消费（-> dof_damping）。
 # 实机辨识精度弱（thigh 会拟出负值），只能当"0.3~1.6 rad/s 带内 ≤0.05"的上界用；
@@ -33,7 +32,7 @@ joint_friction: {hip_joint: 0.25, thigh_joint: 0.15, calf_joint: 0.90}
 viscous_friction: 0.0
 # PhysX/IsaacLab 侧的关节摩擦**系数**（无量纲，被 IdealPDActuatorCfg.friction 消费）。
 # PhysX 模型：可用摩擦冲量 = mu * |关节传递力矩| * dt（Coulomb），所以与上面的 N·m 不同纲。
-# 初值由 scripts/physx_mu_from_motion.py 从参考动作反算（mu = tau_c / RMS|tau|）：
+# 初值来自历史参考动作标定（mu = tau_c / RMS|tau|；原标定脚本已移出当前代码树）：
 #   hip 0.151 / thigh 0.053 / calf 0.208，对应 RMS|tau| 约 1.84 / 3.05 / 6.53 N·m。
 # ⚠ 这是**初值**，未在训练用的求解器下复核：PhysX 的 TGS 摩擦明显弱于 PGS，
 #   且 mu 乘的传递力随动作变化，等效库仑力矩不是常数。若训练异常先降到 0.05（PhysX 默认）。
@@ -45,7 +44,8 @@ reference_orientation_tolerance_rad: 0.02
 models:
   mujoco:
     asset_manifest: assets/robots/go2/mujoco_grounded/asset_manifest.json
-    # MuJoCo 积分步长，≈2× 训练物理dt：地面solref时间常数0.02s下，2ms给接触求解约10个采样点，
+    # MuJoCo 积分步长为默认训练物理 dt 的一半（频率为两倍）：
+    # 地面 solref 时间常数 0.02s 下，2ms 给接触求解约 10 个采样点，
     # 4ms（=训练sim.dt）只有5个，接触冲量欠采样会让脚底打滑乃至失稳。
     # 这里不再引用 ${sim.dt}；运行端另有 MUJOCO_MAX_PHYSICS_TIMESTEP 上限兜底。
     timestep: 0.002

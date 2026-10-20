@@ -1,0 +1,14 @@
+# @package logging
+defaults:
+  - default
+  - _self_
+console:
+  metrics:
+    - Task/yaw_error_deg
+    - Task/anchor_drift_m
+    - Task/success_fraction
+    - Termination/failure_episode_fraction
+    - Disc/loss
+    - Disc/agent_acc
+    - Disc/demo_acc
+    - Disc/agent_logit

@@ -9,6 +9,9 @@
 /outputs/*
 !/outputs/README.md
 /backups/training_logs/
+/backups/test_archive/
+/backups/scope_archive/
+/backups/documentation/
 .pytest_cache/
 .ruff_cache/
 .DS_Store
@@ -27,3 +30,23 @@ dist/
 # MuJoCo / fetch 运行日志
 MUJOCO_LOG.TXT
 log_archive/
+
+# Machine-local reports and scratch files; keep source tools and model assets visible.
+/output/
+/log/
+/tmp/
+/.codex_tmp/
+/:memory:.ses
+/rl-infra.zip
+
+# Standalone package sources stay tracked; validation runs and deliveries do not.
+/standalone/dance-*/
+/standalone/panda-walk-*/
+/standalone/m1zdr-panda-*/
+/standalone/*-real-*.csv
+/standalone/*-plotjuggler.csv
+/standalone/plotjuggler/
+/standalone/releases/
+/standalone/deploy.zip
+/standalone/go2_policy_cpp_demo/build-*/
+/standalone/go2-policy-runtime-next/:memory:.ses

@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import tempfile
 
-from rl_infra.infra.servers import aliases, load_servers, resolve_server
+from rl_infra.infrastructure.servers import aliases, load_servers, resolve_server
 
 
 # 服务器信息（ssh 别名、账号、远端路径、可接受写法）的唯一来源是

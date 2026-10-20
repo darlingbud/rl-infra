@@ -1,0 +1,6 @@
+defaults:
+  - base_locomotion
+  - _self_
+
+name: motion_tracking
+provider: reference_tracking

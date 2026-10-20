@@ -5,16 +5,18 @@ import time
 
 import numpy as np
 
-from rl_infra.artifacts.robot_asset import sha256
+from rl_infra.environment.robot.robot_asset import sha256
 from rl_infra.backends.mujoco.model import inspect_model, load_model
-from rl_infra.motions.playback import ReferenceSampler
-from rl_infra.motions.validation import inspect_motion, require
+from rl_infra.environment.motion.loop import apply_cycle_delta
+from rl_infra.environment.motion.playback import ReferenceSampler
+from rl_infra.environment.motion.validation import inspect_motion, require
 
 
 class ReferencePlayer:
-    def __init__(self, motion_path, asset_path, timestep, stationary_s=0.0, motion_config=None):
+    def __init__(self, motion_path, asset_path, timestep, stationary_s=0.0, motion_config=None,
+                 cycle_transform=False):
         import mujoco
-        from rl_infra.motions import generate as trajectory
+        from rl_infra.environment.motion import generate as trajectory
         self.motion = inspect_motion(motion_path)
         generation = trajectory.from_config(motion_config) if motion_config is not None else None
         if generation is not None:
@@ -25,7 +27,8 @@ class ReferencePlayer:
         require(m['robot_interface_id'] == asset['robot_interface_id'] and m['base_body_name'] == asset['base_body_name'],
                 'playback.interface', 'robot/base mismatch')
         self.model, self.data, self.mapping = load_model(asset_path, timestep)
-        self.sampler = ReferenceSampler(self.motion, self.mapping['joint_names'],stationary_s)
+        self.sampler = ReferenceSampler(self.motion, self.mapping['joint_names'],stationary_s,
+                                        cycle_transform=cycle_transform)
         limits = self.model.jnt_range[self.mapping['joint_ids']]
         require(np.all(self.sampler.joints >= limits[:,0]-1e-7) and np.all(self.sampler.joints <= limits[:,1]+1e-7),
                 'playback.joint_limits', 'reference exceeds display model joint limits; no clipping performed')
@@ -40,7 +43,7 @@ class ReferencePlayer:
 
     def compare_reference(self):
         """Measure display-model FK differences; never replace stored reference arrays."""
-        from rl_infra.artifacts.kinematics import quaternion_matrix
+        from rl_infra.environment.robot.kinematics import quaternion_matrix
         report = {'source_asset_manifest_sha256': self.motion.manifest['asset']['manifest_sha256'],
                   'display_asset_manifest_sha256': self.display_asset_hash,
                   'identity_matches': self.motion.manifest['asset']['manifest_sha256'] == self.display_asset_hash,
@@ -76,9 +79,12 @@ class ReferencePlayer:
                                                for name in maximum_p})
         return report
 
-    def apply(self, seconds):
+    def apply(self, seconds, cycles=0):
         import mujoco
         position, quaternion, joints = self.sampler.sample(seconds)
+        if self.sampler.cycle is not None and cycles:
+            # 第 `cycles` 圈的累计位姿增量（每圈"接回上一圈终点"的刚体变换）。
+            position, quaternion = apply_cycle_delta(position, quaternion, self.sampler.cycle, cycles)
         start = self.base_qpos
         self.data.qpos[start:start+3] = position
         self.data.qpos[start+3:start+7] = quaternion
@@ -126,7 +132,7 @@ class ReferencePlayer:
             process = subprocess.Popen(command,stdin=subprocess.PIPE)
             try:
                 for _ in range(frames):
-                    self.apply(clock.position)
+                    self.apply(clock.position, clock.cycles)
                     renderer.update_scene(self.data,camera=camera)
                     frame = Image.fromarray(renderer.render())
                     draw = ImageDraw.Draw(frame)
@@ -171,7 +177,7 @@ class ReferencePlayer:
                     elif key == glfw.KEY_R:
                         clock.restart()
                 with viewer.lock():
-                    self.apply(clock.position)
+                    self.apply(clock.position, clock.cycles)
                 state = 'PAUSED' if clock.paused else ('HOLD' if clock.holding else 'PLAY')
                 viewer.set_texts([(mujoco.mjtFontScale.mjFONTSCALE_150,
                                    mujoco.mjtGridPos.mjGRID_TOPLEFT,

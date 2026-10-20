@@ -1,0 +1,7 @@
+kind: reference_state
+start_mode: adaptive
+bin_length: 5
+initial_failure: 0.0
+alpha: 0.005
+base_temperature: 1.0
+uniform_floor_weight: 0.15

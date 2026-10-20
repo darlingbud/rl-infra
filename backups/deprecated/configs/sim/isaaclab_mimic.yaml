@@ -1,9 +1,0 @@
-defaults:
-  - isaaclab
-  - _self_
-dt: 0.004
-decimation: 5
-solver_position_iterations: 8
-solver_velocity_iterations: 4
-material_combine_mode: multiply
-gpu_max_rigid_patch_count: 327680

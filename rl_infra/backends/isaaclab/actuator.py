@@ -1,12 +1,12 @@
-"""Go2HV actuator migrated from UnitreeActuator's clipping path.
+"""Explicit PD actuator with an optional Go2 torque-speed clipping envelope.
 
-Command delay is handled exactly once by the environment DR command buffer.
-Legacy Go2HV Fs/Fd are zero; joint friction is the separate PhysX parameter.
+Neither this actuator nor the current environment DR implements command delay
+or a motor response time constant. Joint friction is a separate PhysX parameter.
 """
 import torch
 from isaaclab.actuators import IdealPDActuator, IdealPDActuatorCfg
 from isaaclab.utils import configclass
-from rl_infra.tasks.actuator import torque_limit
+from rl_infra.environment.robot.actuator import torque_limit
 
 
 class Go2Actuator(IdealPDActuator):

@@ -5,9 +5,9 @@ import math
 from pathlib import Path
 
 from omegaconf import OmegaConf
-from rl_infra.artifacts.robot_asset import resolve_asset, check_motion_asset, sha256, contained
-from rl_infra.motions.validation import inspect_motion, require
-from rl_infra.policy.tensor import interface
+from rl_infra.environment.robot.robot_asset import resolve_asset, check_motion_asset, sha256, contained
+from rl_infra.environment.motion.validation import inspect_motion, require
+from rl_infra.learning.action.tensor import interface
 
 
 def check_resume_files(config, checkpoint_path):
@@ -42,22 +42,22 @@ def preflight(experiment):
     check_resume_files(c, paths['train.checkpoint'])
     clips = paths.get('motion.clips') or []
     require(bool(clips),'motion.bundle','select an explicit trajectory asset directory')
-    from rl_infra.motions.requirements import check_training_rate
-    from rl_infra.motions.requirements import check_reward_reference
+    from rl_infra.environment.motion.requirements import check_training_rate
+    from rl_infra.environment.motion.requirements import check_reward_reference
     # 先逐条过 50 Hz 门槛（不依赖模型/物理），再建库做跨轨迹一致性校验。
     inspections = [(Path(clip).name, inspect_motion(clip)) for clip in clips]
     for _, inspection in inspections:
         check_training_rate(inspection)
     # 多条轨迹：库负责"每条各自解析循环 + 校验共用同一套关节/刚体/fps"，并按轨迹给出
     # 身份与哈希。单条轨迹时库的下游接口与旧的单个 motion 一致（arrays/manifest/hashes）。
-    from rl_infra.motions.library import MotionLibrary
+    from rl_infra.environment.motion.library import MotionLibrary
     motion = MotionLibrary.from_motions(inspections, c.motion)
-    from rl_infra.motions.generate import from_config as generation_config
-    from rl_infra.motions.generate import generate as generate_trajectory
+    from rl_infra.environment.motion.generate import from_config as generation_config
+    from rl_infra.environment.motion.generate import generate as generate_trajectory
     generation = generation_config(c.motion)
-    from rl_infra.motions.loop import runtime_reference_arrays
-    from rl_infra.artifacts.kinematics import reference_fk_report
-    from rl_infra.artifacts.robot_asset import contained
+    from rl_infra.environment.motion.loop import runtime_reference_arrays
+    from rl_infra.environment.robot.kinematics import reference_fk_report
+    from rl_infra.environment.robot.robot_asset import contained
     asset_path = Path(paths['robot.asset_manifest'])
     asset = resolve_asset(asset_path)
     fk_reports, loops = {}, {}
@@ -71,7 +71,8 @@ def preflight(experiment):
         require(m['profile'] == 'training','motion.required_profile','training package required')
         require(m['robot_interface_id'] == c.robot.interface_id,'robot.interface_id','motion interface mismatch')
         require(m['environment']['kind'] == 'flat', 'environment', 'minimal backend supports flat ground only')
-        check_reward_reference(c.reward, checked, asset)
+        if c.task.provider == 'reference_tracking':
+            check_reward_reference(c.reward, checked, asset)
         # Exercise the backend's own slice so a loop the runner cannot consume fails here
         # rather than after the simulator has been loaded.
         require(len(runtime_reference_arrays(checked,loop)['timestamps']) == loop['end_frame_exclusive'],
@@ -99,9 +100,9 @@ def preflight(experiment):
 
 def contract_digest(c, policy):
     sections = ['task','robot','action','observation','reward','network','algorithm','sim','motion',
-                'randomization','rsi','assistive_wrench']
-    if c.amp.enabled:
-        # AMP 影响奖励语义（判别奖励取代任务奖励），只在启用时纳入契约：
+                'randomization','initialization','assistive_wrench']
+    if c.algorithm.name == 'amp_ppo':
+        # AMP 影响奖励语义（任务奖励与判别奖励混合），只在选择该算法时纳入契约：
         # mimic 的契约因此保持逐位不变。
         sections.append('amp')
     contract = {'policy': policy, 'configuration': {k: OmegaConf.to_container(c[k], resolve=True)
@@ -121,6 +122,5 @@ def contract_digest(c, policy):
     # 网络初始化只决定新建策略的 t=0 权重；恢复（full / weights_only / finetune）会用检查点
     # 覆盖权重，因此不参与契约——否则新增这些配置项会让已有检查点失去 full 恢复能力。
     contract['configuration']['network'].pop('init')
-    # TODO(AMP)：AMP 落地后需要把 'amp'（判别器）加入上面这组 sections，它影响训练语义。
     digest = hashlib.sha256(json.dumps(contract, sort_keys=True, allow_nan=False).encode()).hexdigest()
     return digest

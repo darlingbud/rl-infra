@@ -2,8 +2,8 @@
 # ZEST Table S5 的五项域随机化 + Table S3 观测噪声，以及本项目扩展。
 # 不继承历史 DR 配置。
 # 来源：https://arxiv.org/html/2602.00401v1#S0.T5
-# 配置设计阶段：schema、事件实现及实验引用待适配，不能直接用于训练。
-# 后续实现必须仅启用此处列出的项目，不能从旧 schema 默认值隐式补入其他扰动。
+# 由 config/randomization.py 校验，backends/isaaclab/domain_randomization.py 执行。
+# 这是基础档；实验可覆盖范围或启用额外扰动，以合并后的 resolved_config.yaml 为准。
 enabled: true
 
 dynamics:
@@ -34,7 +34,7 @@ external_disturbance:
   # 对基座施加瞬时速度扰动，不是持续力，也不是足端外力。
   kind: base_impulsive_push
   interval_s: [0.0, 10.0]
-  # 已确认实现：水平角度 U(0,2*pi)，速度增量的模长为 vxy × 课程强度。
+  # 水平角度 U(0,2*pi)，启用 DR 时速度增量的模长为 vxy，无课程升温。
   # 叠加到原有速度，不覆盖速度；不是 x/y 各 U(-vxy,vxy)。
   direction: uniform_angle
   operation: add_velocity
@@ -62,4 +62,4 @@ observation_noise:
   # last_action、参考项和整个 Critic 不加噪声；不能再叠加旧 DR 噪声。
 
 # 不包含：电机强度、编码器/目标角偏置、动作延迟、重力变化、初始化扰动。
-# 此处不引入旧 C1–C4 课程；课程策略另行配置。
+# 不启用旧 C1–C4 课程；当前 DR 总开关控制关闭或满强度运行。

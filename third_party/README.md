@@ -1,5 +1,8 @@
-# 算法依赖
+# 训练算法依赖
 
-已独立引入 `rsl_rl/`：自维护 `rsl_rl_ad_v1`，版本 `3.0.1+ad.v1`。
-源码从本仓库 `third_party/rsl_rl/` 的工作区副本复制，保留许可证和原始算法，不依赖父项目路径。新增训练入口验证实际加载路径和版本；PPO算法行为本次未修改。
-后续算法修改在此fork维护，并运行训练接口与算法回归测试。
+`rsl_rl/` 是本项目维护的 RSL-RL fork，加载器检查 `rsl_rl_ad_v1`、版本 `3.0.1+ad.v1`
+和实际导入路径，避免误用环境中的其他同名包。
+原始许可证及依赖内部说明保留，不随项目文档归档删除。
+
+项目集成在 `rl_infra/learning/algorithm/rsl.py`，AMP 接线在 `rl_infra/learning/amp/ppo.py`。
+不要通过修改导入路径绕过版本检查。训练与依赖环境边界见 [基础设施指南](../docs/infrastructure/README.md)。

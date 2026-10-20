@@ -1,7 +1,7 @@
 """Current policy metadata only; historical observation layouts are rejected."""
-from rl_infra.policy.observation_spec import layout, widths, validate_observation, REFERENCE
+from rl_infra.learning.observation.spec import layout, widths, validate_observation, REFERENCE
 from rl_infra.config.reward import tracking_names
-from rl_infra.policy.action_scale import resolve_scale
+from rl_infra.learning.action.scale import resolve_scale
 
 
 def interface(config, joint_names, topology=None):
@@ -18,6 +18,8 @@ def interface(config, joint_names, topology=None):
                    topology['shape_count'] if topology else 0,len(config.observation.future_reference_offsets),
                    len(tracking_names(config.reward)))
     obs = config.observation
+    action_baseline = ('endpoint_reference' if config.action.kind == 'reference_residual'
+                       else 'default_joint_pose')
     return {
         'schema_version':'2.0', 'joint_names':list(joint_names),
         'keybody_names':list(config.robot.keybody_names), 'physical_topology':topology,
@@ -34,8 +36,11 @@ def interface(config, joint_names, topology=None):
         'control_dt':config.sim.dt*config.sim.decimation,
         'action':{'kind':config.action.kind,'scale':resolve_scale(config.action.scale,joint_names),'squash':config.action.squash,
                   'clip':config.action.clip,'clip_target_to_limits':config.action.clip_target_to_limits,
+                  'baseline':action_baseline,
                   'order':(['squash','clip_if_set'] if config.action.squash == 'tanh' else
-                           (['clip_if_set'] if config.action.clip is not None else []))+['scale','add_endpoint_reference']+
+                           (['clip_if_set'] if config.action.clip is not None else []))+[
+                               'scale','add_'+action_baseline
+                           ]+
                     (['soft_joint_limits'] if config.action.clip_target_to_limits else [])},
         'normalization':obs.normalization,
         'semantics':{'joint_pos':'absolute rad','joint_vel':'rad/s',
@@ -47,7 +52,9 @@ def interface(config, joint_names, topology=None):
                                          'values':'unweighted exponential kernels, no dt'},
                      'task_phase':'current clip phase normalized by clip period',
                      'materials':'each PhysX shape: static friction, dynamic friction, restitution',
-                     'actor_noise':'DR Gaussian noise before history insertion; Critic clean'},
+                     'actor_noise':'DR Gaussian noise before history insertion; Critic clean',
+                     'reference_rotation_error_6d':
+                         'Critic-only privileged [R(q_actual^-1*q_reference)x, R(q_actual^-1*q_reference)z]'},
     }
 
 

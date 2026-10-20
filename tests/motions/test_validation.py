@@ -13,7 +13,7 @@ import unittest
 import numpy as np
 
 from rl_infra.cli.motion import main
-from rl_infra.motions.validation import MotionValidationError, inspect_motion, validate_arrays
+from rl_infra.environment.motion.validation import MotionValidationError, inspect_motion, validate_arrays
 
 
 def fixture(training=False):

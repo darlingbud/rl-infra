@@ -1,8 +1,0 @@
-# @package _global_
-# Velocity-consistent periodic revision; retain the current cross-step training stack.
-defaults:
-  - keyframe_kuabu
-  - _self_
-name: kuabu_freebase_dynamics
-motion:
-  bundle: assets/motions/kuabu_freebase_dynamics_velocity_v1

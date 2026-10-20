@@ -9,12 +9,49 @@ import shutil
 from omegaconf import OmegaConf
 import torch
 
-from rl_infra.learning.rsl import load_rsl, runner_config
-from rl_infra.policy.tensor import validate_interface
+from rl_infra.learning.algorithm.rsl import load_rsl, runner_config
+from rl_infra.learning.action.tensor import validate_interface
 
 
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def load_export_contract(config_path, interface_path):
+    """Load a run snapshot, migrating only known non-numerical contract renames.
+
+    Runs created immediately before the task/algorithm split used ``ppo``,
+    ``joint_tracking`` and an inactive ``amp.enabled`` field.  Those names do
+    not change the actor or normalization tensors.  Interface additions below
+    are descriptive fields only; every pre-existing field is still checked by
+    ``validate_interface`` and may not be silently rewritten.
+    """
+    from rl_infra.config.schema import Experiment
+    raw = OmegaConf.load(config_path)
+    migrations = []
+    if OmegaConf.select(raw, 'amp.enabled') is not None:
+        del raw.amp.enabled
+        migrations.append('remove_inactive_amp.enabled')
+    if OmegaConf.select(raw, 'algorithm.name') == 'ppo':
+        raw.algorithm.name = 'mimic_ppo'
+        migrations.append('algorithm.ppo_to_mimic_ppo')
+    if OmegaConf.select(raw, 'task.name') == 'joint_tracking':
+        raw.task.name = 'motion_tracking'
+        migrations.append('task.joint_tracking_to_motion_tracking')
+    config = OmegaConf.merge(OmegaConf.structured(Experiment), raw)
+    metadata = json.loads(Path(interface_path).read_text())
+
+    # Fill only fields introduced as explicit documentation after schema 2.0.
+    # Their expected values are derived from the snapshot itself.
+    from rl_infra.policy.contract import interface
+    expected = interface(config, metadata['joint_names'], metadata.get('physical_topology'))
+    for section, name in (('action', 'baseline'),
+                          ('semantics', 'reference_rotation_error_6d')):
+        if name not in metadata.get(section, {}):
+            metadata.setdefault(section, {})[name] = expected[section][name]
+            migrations.append(f'policy_interface.{section}.{name}')
+    validate_interface(config, metadata, metadata['joint_names'])
+    return config, metadata, migrations
 
 
 def build_policy(config, metadata, project_root):
@@ -36,10 +73,8 @@ def export_checkpoint(checkpoint, output, project_root):
     if output.exists():
         raise FileExistsError(f'Export directory already exists: {output}')
     config_path, interface_path = checkpoint.parent/'resolved_config.yaml', checkpoint.parent/'policy_interface.json'
-    from rl_infra.config.schema import Experiment
     # Schema defaults only (e.g. zero future frames), never current experiment YAML.
-    config = OmegaConf.merge(OmegaConf.structured(Experiment), OmegaConf.load(config_path))
-    metadata = json.loads(interface_path.read_text())
+    config, metadata, migrations = load_export_contract(config_path, interface_path)
     checkpoint_hash = sha256(checkpoint)
     # Only tensor/basic Python data are needed; do not unpickle arbitrary classes.
     data = torch.load(checkpoint, map_location='cpu', weights_only=True)
@@ -75,8 +110,10 @@ def export_checkpoint(checkpoint, output, project_root):
     shutil.copy2(checkpoint, output/checkpoint.name)
     if sha256(output/checkpoint.name) != checkpoint_hash:
         raise ValueError('Checkpoint changed during export copy; export is incomplete')
-    shutil.copy2(config_path, output/config_path.name)
-    shutil.copy2(interface_path, output/interface_path.name)
+    # Export a self-consistent current contract while keeping source hashes in
+    # the manifest.  The downloaded run snapshot itself remains untouched.
+    OmegaConf.save(config, output/config_path.name)
+    (output/interface_path.name).write_text(json.dumps(metadata,indent=2)+'\n')
     manifest = {'schema_version':'1.0', 'format':'torchscript', 'purpose':'offline_validation',
                 'checkpoint':checkpoint.name, 'checkpoint_sha256':checkpoint_hash,
                 'completed_iterations':info['completed_iterations'], 'contract_sha256':info['contract_sha256'],
@@ -84,7 +121,10 @@ def export_checkpoint(checkpoint, output, project_root):
                          'normalization':'included; do not normalize again', 'history':'assembled externally per policy_interface.json'},
                 'output':{'name':'raw_action_mean', 'shape':['batch',len(metadata['joint_names'])],
                           'stochastic':False, 'action_postprocessing':'external; see policy_interface.json'},
-                'parity_max_abs_error':max_error, 'files':{}}
+                'parity_max_abs_error':max_error, 'files':{},
+                'contract_migrations':migrations,
+                'source_resolved_config_sha256':sha256(config_path),
+                'source_policy_interface_sha256':sha256(interface_path)}
     manifest['files'] = {p.name:sha256(p) for p in output.iterdir() if p.is_file()}
     (output/'export_manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     return manifest

@@ -2,7 +2,7 @@
 import copy
 import xml.etree.ElementTree as ET
 import numpy as np
-from rl_infra.artifacts.kinematics import origin, quaternion_matrix
+from rl_infra.environment.robot.kinematics import origin, quaternion_matrix
 
 
 def inertial_values(link):
@@ -38,7 +38,7 @@ def convert(urdf_path, template_path):
     xml.append(copy.deepcopy(template.find('default')))
     world=ET.SubElement(xml,'worldbody')
     fmt=lambda a:' '.join(format(float(x),'.17g') for x in np.asarray(a).reshape(-1))
-    from rl_infra.artifacts.kinematics import matrix_quaternion
+    from rl_infra.environment.robot.kinematics import matrix_quaternion
     def body(name,parent,joint=None):
         b=ET.SubElement(parent,'body',name=name)
         if joint is None: ET.SubElement(b,'freejoint')

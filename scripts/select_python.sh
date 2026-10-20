@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 选一个能 import yaml 的解释器供其它脚本使用（source 之后可用 $selected_python）。
 #
-# 需要它的原因：rl_infra.infra.servers 要读 configs/infrastructure/servers.yaml，
+# 需要它的原因：rl_infra.infrastructure.servers 要读 configs/infrastructure/servers.yaml，
 # 而 PATH 上的 python3 常常是没装 PyYAML 的 conda base。顺序：
 #   SIM2REAL_SERVERS_PYTHON -> SIM2REAL_PYTHON -> /usr/bin/python3 -> python3
 #

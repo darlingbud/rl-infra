@@ -15,6 +15,25 @@ def tracking_names(config):
 
 def validate_config(config):
     """Validate the single supported reward contract before launching physics."""
+    if config.kind == 'yaw_turn':
+        if config.scale_by_dt or config.zest is not None:
+            raise ValueError('Yaw-turn reward is per control step and must not contain ZEST settings')
+        required = {'yaw_rate_tracking','yaw_accuracy','anchor_position','planar_velocity','upright',
+                    'action_rate','joint_torque','foot_slip'}
+        if set(config.terms) != required:
+            raise ValueError('Yaw-turn reward terms differ: '+str(sorted(set(config.terms)^required)))
+        positive = {'yaw_rate_tracking','yaw_accuracy','anchor_position','planar_velocity','upright'}
+        parameter = {'yaw_rate_tracking':'sigma_rad_s','yaw_accuracy':'sigma_rad',
+                     'anchor_position':'sigma_m','planar_velocity':'sigma_m_s'}
+        for name,term in config.terms.items():
+            if not math.isfinite(term.weight) or (name in positive and term.weight < 0) or (name not in positive and term.weight > 0):
+                raise ValueError('Yaw-turn positive rewards must be nonnegative and penalties nonpositive')
+            expected = {parameter[name]} if name in parameter else set()
+            if set(term.parameters) != expected:
+                raise ValueError('Unexpected yaw-turn parameters for '+name)
+            if expected and (not math.isfinite(next(iter(term.parameters.values()))) or next(iter(term.parameters.values())) <= 0):
+                raise ValueError('Yaw-turn reward scales must be positive')
+        return
     if config.kind != 'zest' or not config.scale_by_dt:
         raise ValueError('Expected ZEST reward with control-dt scaling')
     if config.zest.keybody_frame != 'base':

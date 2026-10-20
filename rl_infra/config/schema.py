@@ -7,6 +7,10 @@ from omegaconf import MISSING
 
 @dataclass
 class Task:
+    provider: str = 'reference_tracking'
+    command: Dict[str, Any] = field(default_factory=dict)
+    success: Dict[str, Any] = field(default_factory=dict)
+    anchor_distance_m: Optional[float] = None
     foot_error_frame: str = 'base'
     foot_metric_frame: str = 'base'
     terminate_at_motion_end: bool = False
@@ -88,6 +92,20 @@ class RSI:
     alpha: float = 0.005
     base_temperature: float = 1.0
     uniform_floor_weight: float = 0.15
+
+
+@dataclass
+class Initialization:
+    """Episode-state source; reference curricula and AMP motion-state resets share this interface."""
+    kind: str = 'reference_state'
+    start_mode: str = 'adaptive'
+    bin_length: int = 5
+    initial_failure: float = 0.0
+    alpha: float = 0.005
+    base_temperature: float = 1.0
+    uniform_floor_weight: float = 0.15
+    normalize_world_xy: bool = False
+    normalize_world_yaw: bool = False
 
 
 @dataclass
@@ -214,6 +232,14 @@ class ObservationNoise:
 
 
 @dataclass
+class BaseTorqueRandomization:
+    enabled: bool = False
+    magnitude_nm: List[float] = field(default_factory=lambda: [0.0, 0.0])
+    duration_s: float = 0.2
+    interval_s: List[float] = field(default_factory=lambda: [2.0, 5.0])
+
+
+@dataclass
 class Randomization:
     enabled: bool = MISSING
     dynamics: DRDynamics = field(default_factory=DRDynamics)
@@ -221,6 +247,7 @@ class Randomization:
     actuator: DRActuator = field(default_factory=DRActuator)
     external_disturbance: BaseImpulse = field(default_factory=BaseImpulse)
     foot_force: FootForceRandomization = field(default_factory=FootForceRandomization)
+    base_torque: BaseTorqueRandomization = field(default_factory=BaseTorqueRandomization)
     observation_noise: ObservationNoise = field(default_factory=ObservationNoise)
 
 
@@ -263,19 +290,18 @@ class AmpOptimizer:
 
 @dataclass
 class Amp:
-    """AMP 判别器配置，默认值取自 MimicKit 的 go2 AMP 配置。
+    """AMP learned-reward model selected by ``algorithm.name=amp_ppo``.
 
-    判别器实现见 `rl_infra/amp/`，训练接线见 `rl_infra/learning/amp_ppo.py`：
-    `enabled=true` 时每轮 rollout 用判别奖励替换任务奖励，并在 PPO 更新后训练判别器。
-    只有 `experiment=amp`（`amp.enabled` + `task.name=amp` 同时成立）才会启用；
-    mimic 不组合本段，`enabled` 保持 schema 默认 false。
+    There is deliberately no enabled flag: selecting the AMP trainer is the
+    single source of truth. Task semantics remain independent of this model.
     """
-    enabled: bool = False
     # 网络：fc_2layers_1024units（layer_sizes = [1024, 512]），激活默认 ReLU。
     hidden_dims: List[int] = field(default_factory=lambda: [1024, 512])
     activation: str = 'relu'
-    # 判别输入：过去 num_obs_steps 帧（含当前帧），间隔一个控制步。
+    # 判别输入：过去 num_obs_steps 帧（含当前帧）。根据 duration_time 和控制周期
+    # 自动选择最小整数跳帧间隔，确保历史覆盖时间不少于 duration_time。
     num_obs_steps: int = 10
+    duration_time: float = 0.3
     global_obs: bool = True
     root_height_obs: bool = True
     dof_vel_obs: bool = True
@@ -314,6 +340,7 @@ class Network:
 @dataclass
 class Algorithm:
     name: str = MISSING
+    runner: str = 'on_policy'
     learning_rate: float = MISSING
     gamma: float = MISSING
     lam: float = MISSING
@@ -404,13 +431,22 @@ class Collection:
 @dataclass
 class LogOutput:
     enabled: bool = True
+    # 记录哪些指标组；组 = 指标键的第一段前缀（Disc / Tracking / Sampling…），'all' 表示不过滤。
+    # 任务件档位（configs/infrastructure/logging/mimic.yaml、amp.yaml）在这里按任务分家。
+    groups: List[str] = field(default_factory=lambda: ['all'])
+
+
+@dataclass
+class ConsoleOutput(LogOutput):
+    # 控制台逐项打印的精选键（按给定顺序）；留空则只打印 PPO 一行。
+    metrics: List[str] = field(default_factory=list)
 
 
 @dataclass
 class Logging:
     tensorboard: LogOutput = field(default_factory=LogOutput)
     jsonl: LogOutput = field(default_factory=LogOutput)
-    console: LogOutput = field(default_factory=LogOutput)
+    console: ConsoleOutput = field(default_factory=ConsoleOutput)
 
 
 @dataclass
@@ -422,6 +458,7 @@ class Experiment:
     robot: Robot = field(default_factory=Robot)
     motion: Motion = field(default_factory=Motion)
     rsi: RSI = field(default_factory=RSI)
+    initialization: Initialization = field(default_factory=Initialization)
     assistive_wrench: AssistiveWrench = field(default_factory=AssistiveWrench)
     observation: Observation = field(default_factory=Observation)
     action: Action = field(default_factory=Action)

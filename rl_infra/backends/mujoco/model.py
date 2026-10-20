@@ -4,8 +4,8 @@ import math
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-from rl_infra.artifacts.robot_asset import contained, sha256
-from rl_infra.motions.validation import require
+from rl_infra.environment.robot.robot_asset import contained, sha256
+from rl_infra.environment.motion.validation import require
 
 
 GHOST_PREFIX = 'ghost_'
@@ -129,7 +129,7 @@ def load_model(path, timestep, reference_ghost=False):
             + (' plus a non-colliding reference ghost' if reference_ghost else ''))
     require(all(model.jnt_type[i] == mujoco.mjtJoint.mjJNT_HINGE for i in ids), 'mujoco.joints', 'expected hinge joints')
     if manifest['robot_interface_id'] == 'go2-12dof-v1':
-        from rl_infra.artifacts.kinematics import check_go2_joint, quaternion_matrix
+        from rl_infra.environment.robot.kinematics import check_go2_joint, quaternion_matrix
         for name, joint_id in zip(names, ids):
             require(np.allclose(model.jnt_pos[joint_id],0,atol=1e-7,rtol=0)
                     and abs(model.qpos0[model.jnt_qposadr[joint_id]]) < 1e-7,

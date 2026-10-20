@@ -4,7 +4,19 @@ import json
 import sys
 
 from rl_infra.config.runtime import compose_experiment, project_path
-from rl_infra.motions.playback import PlaybackClock
+from rl_infra.environment.motion.playback import PlaybackClock
+
+
+def _loop_transform(player, args):
+    """如实记录"显示用的每圈增量"：预览允许比训练多一层显示偏差，但输出里要写清楚。"""
+    import math
+    cycle = player.sampler.cycle
+    if cycle is None:
+        return {'requested': args.loop_transform, 'applied': False}
+    return {'requested': args.loop_transform, 'applied': True,
+            'yaw_deg': math.degrees(float(cycle['yaw_rad'])),
+            'translation_w': cycle['translation_w'],
+            'joint_residual_rad': cycle['joint_residual_rad']}
 
 
 def main(argv=None):
@@ -16,6 +28,9 @@ def main(argv=None):
     parser.add_argument('--paused', action='store_true')
     parser.add_argument('--video', help='Render reference to an MP4 file without opening a window')
     parser.add_argument('--cycles', type=int, default=3, help='Number of cycles for video export')
+    parser.add_argument('--loop-transform', choices=('none', 'derive'), default='none',
+                        help='derive: wrap each repeat by the measured base pose delta, so a '
+                             'turning/travelling clip repeats continuously instead of snapping back')
     parser.add_argument('--headless-check', action='store_true', help='Check all frames and interpolation without a window')
     parser.add_argument('overrides', nargs='*')
     args = parser.parse_intermixed_args(argv)
@@ -28,12 +43,15 @@ def main(argv=None):
         from rl_infra.backends.mujoco.playback import ReferencePlayer
         player = ReferencePlayer(motion, asset, experiment.config.robot.models.mujoco.timestep,
                                  experiment.config.motion.loop_stationary_s,
-                                 experiment.config.motion)
+                                 experiment.config.motion,
+                                 cycle_transform=args.loop_transform == 'derive')
         clock = PlaybackClock(player.sampler.duration, args.speed, args.hold, args.paused)
         if args.video:
             if args.paused:
                 raise ValueError('--paused cannot be combined with --video')
-            print(json.dumps(player.video(args.video, clock, args.cycles)))
+            result = player.video(args.video, clock, args.cycles)
+            print(json.dumps({**result, 'loop_transform': _loop_transform(player, args)},
+                             ensure_ascii=False))
         elif args.headless_check:
             print(json.dumps(player.check()))
         else:

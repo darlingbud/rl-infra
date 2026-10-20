@@ -1,5 +1,0 @@
-defaults:
-  - actor_critic_mlp
-  - _self_
-actor_hidden_dims: [512, 256, 128]
-critic_hidden_dims: [512, 256, 128]

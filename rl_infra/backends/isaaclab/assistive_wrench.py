@@ -1,9 +1,9 @@
 """Training-only base assistance; one shared write with foot disturbance forces."""
 import torch
 from omegaconf import OmegaConf
-from rl_infra.curricula.wrench import assistance_scale, nominal_wrench, reference_acceleration, torque_at_com
-from rl_infra.mdp.zest import rotate
-from rl_infra.policy.observations import sample_uniform_reference
+from rl_infra.learning.dr.wrench_curriculum import assistance_scale, nominal_wrench, reference_acceleration, torque_at_com
+from rl_infra.environment.robot.quaternion import rotate
+from rl_infra.learning.observation.assembler import sample_uniform_reference
 
 
 class AssistiveWrench:
@@ -67,6 +67,9 @@ class AssistiveWrench:
     def write(self):
         self.forces[:,0] = self.force
         self.torques[:,0] = self.com_torque
+        torque_pulses = getattr(self.env.dr, 'torque_pulses', None)
+        if torque_pulses is not None:
+            self.torques[:,0] += torque_pulses.torque
         if self.env.dr.pulses is not None:
             self.forces[:,1:] = self.env.dr.pulses.force
         # One call: a zero-valued subset must not disable another active wrench.

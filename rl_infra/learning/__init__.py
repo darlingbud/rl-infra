@@ -1,1 +1,1 @@
-"""网络扩展、runner 接入与训练诊断；待迁移实现。"""
+"""Learning algorithms, observations, actions, rewards and training diagnostics."""

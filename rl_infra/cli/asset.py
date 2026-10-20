@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from rl_infra.artifacts.robot_asset import resolve_asset, snapshot_go2
+from rl_infra.environment.robot.robot_asset import resolve_asset, snapshot_go2
 
 
 def main(argv=None):
