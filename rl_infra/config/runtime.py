@@ -382,14 +382,18 @@ def compose_experiment(root=None, overrides=None) -> ComposedExperiment:
     try:
         with initialize_config_dir(version_base='1.3', config_dir=str(root / 'configs')):
             raw = compose(config_name='config', overrides=overrides)
-        config = OmegaConf.merge(OmegaConf.structured(Experiment), raw)
+        schema, validator, composed_type = Experiment, validate, ComposedExperiment
+        if raw.get('runtime') == 'ohmyamp':
+            from rl_infra.config.multi_turn import MultiTurnExperiment, MultiTurnComposedExperiment, validate as validate_multi_turn
+            schema, validator, composed_type = MultiTurnExperiment, validate_multi_turn, MultiTurnComposedExperiment
+        config = OmegaConf.merge(OmegaConf.structured(schema), raw)
         OmegaConf.to_container(config, resolve=True, throw_on_missing=True)
         OmegaConf.resolve(config)
-        validate(config)
+        validator(config)
         OmegaConf.set_readonly(config, True)
         hashes = {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
                   for path in sorted((root / 'configs').rglob('*.yaml'))}
-        result = ComposedExperiment(config, root, overrides, hashes)
+        result = composed_type(config, root, overrides, hashes)
         result.paths()
         return result
     except ConfigurationError:

@@ -1,0 +1,50 @@
+episode_length_s: 12.0
+command:
+  asset_name: robot
+  angle_range_deg:
+  - -360.0
+  - 360.0
+  rate_range_deg_s:
+  - 10.0
+  - 90.0
+  min_angle_deg: 10.0
+  turn_time_budget_s: 9.0
+  reach_tolerance: 0.06981317007977318
+  reach_rate_tolerance: 0.2
+  settle_steps: 5
+  success_hold_steps: 50
+  hold_joint_vel_tol: 1.5
+  success_still_frac: 0.9
+  curriculum: true
+  curriculum_start_frac: 0.5
+  curriculum_resets: 600000
+  resampling_time_range:
+  - 1000000000.0
+  - 1000000000.0
+  debug_vis: false
+actions:
+  joint_pos:
+    asset_name: robot
+    joint_names:
+    - .*
+    scale: 0.25
+    use_default_offset: true
+terminations:
+  time_out:
+    func: time_out
+    time_out: true
+  base_contact:
+    func: illegal_contact
+    params:
+      sensor_cfg:
+        entity: contact_forces
+        body_names: base
+      threshold: 1.0
+  bad_orientation:
+    func: bad_orientation
+    params:
+      limit_angle: 0.8
+  task_success:
+    func: turn_success
+    params:
+      command_name: turn
