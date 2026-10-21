@@ -32,6 +32,9 @@ python -m rl_infra.cli.train experiment=mimic \
 
 # AMP 原地转向：任务指令与专家动作风格分离
 python -m rl_infra.cli.train experiment=amp_yaw_turn
+
+# 随机大角度转身，完成后静止（迁移自 OhMyAMP_MultiTurn）
+python -m rl_infra.cli.train experiment=amp_multi_turn
 ```
 
 训练命令会实际启动 GPU 任务，预检通过不代表训练收敛或模型可安全部署。

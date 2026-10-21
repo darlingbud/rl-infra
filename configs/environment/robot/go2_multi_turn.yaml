@@ -1,0 +1,39 @@
+asset_manifest: assets/robots/go2/isaaclab/asset_manifest.json
+soft_joint_pos_limit_factor: 0.9
+spawn:
+  fix_base: false
+  activate_contact_sensors: true
+  replace_cylinders_with_capsules: true
+rigid:
+  disable_gravity: false
+  retain_accelerations: false
+  linear_damping: 0.0
+  angular_damping: 0.0
+  max_linear_velocity: 1000.0
+  max_angular_velocity: 1000.0
+  max_depenetration_velocity: 1.0
+articulation:
+  enabled_self_collisions: true
+  solver_position_iteration_count: 8
+  solver_velocity_iteration_count: 4
+initial_state:
+  pos:
+  - 0.0
+  - 0.0
+  - 0.3442
+  joint_pos:
+    .*_hip_joint: 0.0
+    .*_thigh_joint: 0.78
+    .*_calf_joint: -1.43
+  joint_vel:
+    .*: 0.0
+actuator:
+  joint_names_expr:
+  - .*
+  stiffness: 25.0
+  damping: 0.5
+  friction: 0.01
+  X1: 13.5
+  X2: 30.0
+  Y1: 20.2
+  Y2: 23.4
