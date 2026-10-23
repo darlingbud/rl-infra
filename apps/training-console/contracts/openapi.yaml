@@ -3,7 +3,7 @@ info:
   title: Training Console Gateway and Epoch Preview
   version: 0.3.0
   description: Authenticated gateway, frozen CPU motion preparation, leased GPU execution,
-    training logs, complete watched epochs, native MuJoCo video and action artifacts.
+    training logs, complete watched episodes, native MuJoCo video and action artifacts.
     Final delivery requires action-side acknowledgement.
 servers:
 - url: http://127.0.0.1:8370
@@ -932,7 +932,7 @@ paths:
   /api/worker/v1/clip:
     post:
       operationId: workerClip
-      description: Complete epoch_preview.v1 source=training clip, N+1 states; current
+      description: Complete episode (clip_kind=episode) or legacy rollout; epoch is ending iteration. N+1 states; current
         execution ownership required
       security:
       - bearerAuth: []

@@ -1,43 +1,262 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:rl-infra:epoch-preview:v1",
-  "title": "Complete single-environment epoch rollout",
-  "description": "N control steps require N+1 frames. Cross-field, timestamp, asset and episode-boundary checks are enforced by the server.",
+  "title": "Complete episode or legacy rollout preview",
+  "description": "New training clips use clip_kind=episode: one RSI initialization through its actual pre-reset terminal frame, spanning iterations. epoch remains the ending training iteration for ordering. rollout_steps remains the number of control transitions, not PPO rollout length. Legacy clips without clip_kind remain readable.",
   "type": "object",
-  "required": ["schema_version", "job_id", "attempt_id", "clip_id", "epoch", "source", "env_id", "robot_asset_id", "robot_asset_sha256", "coordinate_system", "link_names", "sample_dt_s", "rollout_steps", "duration_s", "frames", "reset_frame_indices"],
+  "required": [
+    "schema_version",
+    "job_id",
+    "attempt_id",
+    "clip_id",
+    "epoch",
+    "source",
+    "env_id",
+    "robot_asset_id",
+    "robot_asset_sha256",
+    "coordinate_system",
+    "link_names",
+    "sample_dt_s",
+    "rollout_steps",
+    "duration_s",
+    "frames",
+    "reset_frame_indices"
+  ],
   "properties": {
-    "schema_version": {"const": "epoch_preview.v1"},
-    "job_id": {"type": "string", "format": "uuid"},
-    "attempt_id": {"type": "string", "format": "uuid"},
-    "clip_id": {"type": "string", "format": "uuid"},
-    "epoch": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
-    "source": {"enum": ["simulation", "recording", "training"]},
-    "env_id": {"type": "integer", "minimum": 0, "maximum": 2147483647},
-    "robot_asset_id": {"type": "string", "minLength": 1},
-    "robot_asset_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-    "coordinate_system": {"const": "right_handed_z_up"},
-    "link_names": {"type": "array", "minItems": 1, "maxItems": 128, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-    "sample_dt_s": {"type": "number", "exclusiveMinimum": 0},
-    "rollout_steps": {"type": "integer", "minimum": 1, "maximum": 2999},
-    "duration_s": {"type": "number", "exclusiveMinimum": 0, "maximum": 60},
-    "frames": {"$ref": "#/$defs/frames"},
-    "reference_frames": {"$ref": "#/$defs/frames"},
-    "reset_frame_indices": {"type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}}
-  },
-  "$defs": {
-    "vec3": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
-    "quat": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number"}},
-    "frames": {
-      "type": "array", "minItems": 2, "maxItems": 3000,
+    "schema_version": {
+      "const": "epoch_preview.v1"
+    },
+    "job_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "attempt_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "clip_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "epoch": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854775807
+    },
+    "source": {
+      "enum": [
+        "simulation",
+        "recording",
+        "training"
+      ]
+    },
+    "env_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "robot_asset_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "robot_asset_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "coordinate_system": {
+      "const": "right_handed_z_up"
+    },
+    "link_names": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "uniqueItems": true,
       "items": {
-        "type": "object", "required": ["t_s", "episode_id", "positions", "quaternions"],
-        "properties": {
-          "t_s": {"type": "number", "minimum": 0},
-          "episode_id": {"type": "string", "minLength": 1, "maxLength": 128},
-          "positions": {"type": "array", "minItems": 1, "maxItems": 128, "items": {"$ref": "#/$defs/vec3"}},
-          "quaternions": {"type": "array", "minItems": 1, "maxItems": 128, "items": {"$ref": "#/$defs/quat"}}
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "sample_dt_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "rollout_steps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2999
+    },
+    "duration_s": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 60
+    },
+    "frames": {
+      "$ref": "#/$defs/frames"
+    },
+    "reference_frames": {
+      "$ref": "#/$defs/frames"
+    },
+    "reset_frame_indices": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "clip_kind": {
+      "enum": [
+        "rollout",
+        "episode"
+      ]
+    },
+    "episode": {
+      "type": "object",
+      "required": [
+        "episode_id",
+        "sequence",
+        "complete",
+        "start_iteration",
+        "end_iteration",
+        "rsi_start_frame",
+        "reference_end_frame",
+        "end_reason",
+        "termination_reasons",
+        "terminated",
+        "truncated"
+      ],
+      "properties": {
+        "episode_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "complete": {
+          "const": true
+        },
+        "start_iteration": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_iteration": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rsi_start_frame": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reference_end_frame": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_reason": {
+          "enum": [
+            "failure",
+            "motion_end",
+            "timeout"
+          ]
+        },
+        "termination_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "terminated": {
+          "type": "boolean"
+        },
+        "truncated": {
+          "type": "boolean"
         }
       }
     }
-  }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "quat": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "number"
+      }
+    },
+    "frames": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3000,
+      "items": {
+        "type": "object",
+        "required": [
+          "t_s",
+          "episode_id",
+          "positions",
+          "quaternions"
+        ],
+        "properties": {
+          "t_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "episode_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "positions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 128,
+            "items": {
+              "$ref": "#/$defs/vec3"
+            }
+          },
+          "quaternions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 128,
+            "items": {
+              "$ref": "#/$defs/quat"
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "clip_kind"
+        ],
+        "properties": {
+          "clip_kind": {
+            "const": "episode"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "episode"
+        ],
+        "properties": {
+          "reset_frame_indices": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  ]
 }

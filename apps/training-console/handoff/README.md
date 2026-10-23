@@ -197,3 +197,7 @@ python3 apps/training-console/handoff/build.py --out outputs/training-console/mi
 ```
 
 对方直接使用 CLI 只需 Python 3.10+ 标准库，无需上述测试和转换依赖。解压交接包后可在包根目录运行 `sha256sum -c SHA256SUMS` 核对所有交接文件。
+
+## 9. 训练动画语义更新（2026-10-23）
+
+新版动画采集单位为完整 episode，从真实 RSI 初始化到失败、轨迹结束或超时，跨 rollout 连续采集。旧任务仍使用旧版短 rollout，不自动重启。片段协议保留 epoch_preview.v1，新增 clip_kind=episode 和 episode 元数据；epoch 是结束训练迭代，rollout_steps 是实际 episode 步数。当前新版已通过边界自动化测试，GPU 实测和吞吐验收待完成。任务提交与交付接口不变。

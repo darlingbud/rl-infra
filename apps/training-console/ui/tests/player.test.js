@@ -47,3 +47,27 @@ test('rendering malformed reset and zero quaternion is rejected',()=>{
   const c=clip(0,'a',24,12);c.reset_frame_indices=[];assert.throws(()=>validateClip(c,asset),/重置/);
   const d=clip();d.frames[0].quaternions[0]=[0,0,0,0];assert.throws(()=>validateClip(d,asset),/四元数/);
 });
+
+function episodeClip(epoch=3, sequence=1, steps=150) {
+  const c=clip(epoch,'a',steps);c.clip_kind='episode';
+  c.episode={episode_id:'first',sequence,complete:true,start_iteration:0,end_iteration:epoch,
+    rsi_start_frame:12,reference_end_frame:12+steps,end_reason:'failure',
+    termination_reasons:['fallen'],terminated:true,truncated:false};
+  return c;
+}
+test('full episode spans iterations, loops and switches only after its actual end',()=>{
+  const p=new EpochPlayer();p.setAttempt('a');
+  assert.equal(validateClip(episodeClip(),asset).duration_s,3);
+  p.accept(episodeClip());p.advance(1);p.accept(episodeClip(8,2,200));
+  p.advance(1.9);assert.equal(p.current.episode.sequence,1);
+  p.advance(.2);assert.equal(p.current.episode.sequence,2);assert.equal(p.time,0);
+  p.advance(8.1);assert.equal(p.current.episode.sequence,2);assert.ok(Math.abs(p.time-.1)<1e-8);
+});
+test('episode clips reject reset-spliced frames, partial metadata and nonterminal flags',()=>{
+  for (const mutate of [
+    c=>{c.episode.complete=false;},
+    c=>{c.frames[2].episode_id='next';c.reset_frame_indices=[2,3];},
+    c=>{c.episode.terminated=false;},
+    c=>{c.episode.end_iteration=100;},
+  ]) {const c=episodeClip();mutate(c);assert.throws(()=>validateClip(c,asset));}
+});

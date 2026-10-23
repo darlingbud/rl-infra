@@ -6,7 +6,7 @@
 
 当前实现：
 
-- 本地完整 epoch 缓存与网页动画：N 步保存 N+1 帧；旧片段持续循环，新片段在周期边界切换。
+- 真实训练按完整 episode 回传：从 RSI 初始化到 reset 前终止，跨 rollout 连续采集；N 步保存 N+1 帧，旧片段循环，新片段在周期边界切换。旧 rollout 和本地模拟协议兼容保留。
 - 固定网关模式、管理员会话和独立集成凭据。
 - 动态 worker 注册、心跳、重启身份隔离、排空、停用和退役。
 - 服务器列表与正式 API 任务统计，不扫描 SSH 进程或历史 run，模拟动画不计入任务。
@@ -90,9 +90,11 @@ POST /api/integrations/v1/actions/{action_id}/training-preview 接收轨迹 revi
 
 配置预览成功后，使用 Idempotency-Key 调用 POST .../actions/{action_id}/training-jobs，正文仅为 preview_id。同一动作和轨迹版本最多一个活动 job，重复请求返回原任务。job_id 计数，不按 attempt、进程或 run 重复计数。未分配任务计入全局队列，各服务器仅计当前 attempt 所属任务；退役历史单列，来源之间隔离。
 
-接口、请求和节点协议详见 [OpenAPI](contracts/openapi.yaml)，完整设计见[主 Spec](../../docs/infrastructure/mimic-training-pipeline-spec.md)。启用执行器后正式任务返回真实动画 preview_url；观看租约有效时采样一个环境的完整 rollout，数据经 worker 租约认证回传。模拟动画仍只在本地模式使用。
+接口、请求和节点协议详见 [OpenAPI](contracts/openapi.yaml)，完整设计见[主 Spec](../../docs/infrastructure/mimic-training-pipeline-spec.md)。启用执行器后正式任务返回真实动画 preview_url；观看租约有效时等待下一次 RSI，采样一个环境从初始化到终止的完整 episode，跨 rollout 不截断，数据经 worker 租约认证回传。模拟动画仍只在本地模式使用。
 
-## 动画测试
+新版 episode 采集已通过自动化边界测试，真实 GPU episode 回传和吞吐仍待验收；旧任务不会自动加载新观察器，不会自动重启。详见[动画 Spec](../../docs/infrastructure/mimic-epoch-preview-spec.md)。
+
+## 动画测试（旧 rollout 协议兼容）
 
 使用简化 Go2 GLB，仅用于协议与播放器验证，不代表动力学或策略效果。渲染器只支持应用提供的受控 GLB 结构。
 
