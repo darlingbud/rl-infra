@@ -11,6 +11,9 @@
 | [验证](validation/README.md) | 检查点导出、Isaac Lab / MuJoCo 验证、实机与记录 |
 | [基础设施](infrastructure/README.md) | Python 环境、服务器、日志口径、TensorBoard |
 | [网页工作台](infrastructure/workbench.md) | 本地训练看板、TensorBoard 嵌入和轨迹库 |
+| [轨迹接入训练 Spec](infrastructure/mimic-training-pipeline-spec.md) | 一键下发 Mimic、日志、MuJoCo 视频和动作包交付设计 |
+| [训练服务接入契约](infrastructure/mimic-training-integration-v1.md) | 双方分工、v1 API、产物回传及联调交付要求 |
+| [训练动画 Spec](infrastructure/mimic-epoch-preview-spec.md) | 按 epoch 回传姿态片段、自有网页循环播放及本地测试要求 |
 | [部署包导出](../deployment_export/README.md) | 独立导出工具、协议支持范围和交付格式 |
 | [测试](../tests/README.md) | 核心回归、离线控制测试、验收边界 |
 

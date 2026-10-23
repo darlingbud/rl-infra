@@ -1,0 +1,8 @@
+config/*.local.json
+worker-identity.json
+worker-identity.tmp
+*.sqlite3*
+node_modules/
+.venv/
+*.egg-info/
+__pycache__/

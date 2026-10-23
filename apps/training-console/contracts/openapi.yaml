@@ -1,0 +1,638 @@
+openapi: 3.1.0
+info:
+  title: Training Console Gateway and Epoch Preview
+  version: 0.2.0
+  description: Authenticated gateway registry, CPU trajectory preparation and durable
+    API job queue. Worker execution is disabled. Local mode separately offers synthetic/recorded
+    epoch previews.
+servers:
+- url: http://127.0.0.1:8370
+- url: http://172.21.32.10:8370
+  description: Configured deployment target, not automatically deployed
+paths:
+  /api/local/session:
+    get:
+      operationId: localSession
+      responses:
+        '200':
+          description: Persisted local job_id, attempt_id and registered asset description
+      security: []
+  /api/local/demo:
+    post:
+      operationId: publishSyntheticEpoch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_attempt_id
+              - epoch
+              properties:
+                expected_attempt_id:
+                  type: string
+                  format: uuid
+                epoch:
+                  type: integer
+                  minimum: 0
+                steps:
+                  type: integer
+                  minimum: 1
+                  maximum: 2999
+                  default: 24
+                reset_at:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+      responses:
+        '201':
+          description: Synthetic complete clip published
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Invalid'
+      security: []
+  /api/local/restart:
+    post:
+      operationId: restartLocalAttempt
+      requestBody:
+        $ref: '#/components/requestBodies/ExpectedAttempt'
+      responses:
+        '200':
+          description: New attempt and empty latest pointer; old clips retained
+        '409':
+          $ref: '#/components/responses/Conflict'
+      security: []
+  /api/local/finish:
+    post:
+      operationId: closeLocalStream
+      requestBody:
+        $ref: '#/components/requestBodies/ExpectedAttempt'
+      responses:
+        '200':
+          description: Closed stream snapshot; further new publication rejected
+        '409':
+          $ref: '#/components/responses/Conflict'
+      security: []
+  /api/integrations/v1/preview-assets/{asset_id}:
+    parameters:
+    - name: asset_id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: previewAsset
+      responses:
+        '200':
+          description: GLB URL
+          SHA256: null
+          coordinate conventions and link mapping: null
+        '304':
+          description: Unchanged asset description
+        '404':
+          description: Unknown asset
+  /api/integrations/v1/preview-assets/{asset_id}/model.glb:
+    parameters:
+    - name: asset_id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: previewModel
+      responses:
+        '200':
+          description: Registered simplified GLB model
+          content:
+            model/gltf-binary:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Unchanged model
+  /api/integrations/v1/training-jobs/{job_id}/preview/latest:
+    parameters:
+    - $ref: '#/components/parameters/Job'
+    get:
+      operationId: latestEpoch
+      parameters:
+      - name: If-None-Match
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Full snapshot; ETag changes on publication, attempt change
+            and closure
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - job_id
+                - attempt_id
+                - training_epoch
+                - stream_revision
+                - stream_status
+                - status
+                - latest
+                properties:
+                  job_id:
+                    type: string
+                    format: uuid
+                  attempt_id:
+                    type: string
+                    format: uuid
+                  training_epoch:
+                    type:
+                    - integer
+                    - 'null'
+                  stream_revision:
+                    type: integer
+                  stream_status:
+                    enum:
+                    - open
+                    - closed
+                  status:
+                    enum:
+                    - running
+                    - succeeded
+                  latest:
+                    oneOf:
+                    - $ref: '#/components/schemas/Descriptor'
+                    - type: 'null'
+        '304':
+          description: Snapshot unchanged; viewing subscription still needs renewal
+  /api/integrations/v1/training-jobs/{job_id}/attempts/{attempt_id}/preview/clips/{clip_key}:
+    parameters:
+    - $ref: '#/components/parameters/Job'
+    - $ref: '#/components/parameters/Attempt'
+    - name: clip_key
+      in: path
+      required: true
+      description: PUT uses the decimal epoch number; GET uses the returned clip UUID.
+      schema:
+        type: string
+    put:
+      operationId: publishCompleteEpoch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./epoch-clip.schema.json
+      responses:
+        '201':
+          description: Complete document atomically published; returns Descriptor
+            and duplicate=false
+        '200':
+          description: Exact original-byte retry; returns Descriptor and duplicate=true
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          description: JSON body exceeds 32 MiB
+        '422':
+          $ref: '#/components/responses/Invalid'
+    get:
+      operationId: readCompleteEpoch
+      responses:
+        '200':
+          description: Exact saved UTF-8 JSON bytes; ETag is the SHA256
+          content:
+            application/json:
+              schema:
+                $ref: ./epoch-clip.schema.json
+        '304':
+          description: Clip unchanged
+        '404':
+          description: Unknown clip
+  /api/integrations/v1/training-jobs/{job_id}/preview/subscriptions:
+    parameters:
+    - $ref: '#/components/parameters/Job'
+    post:
+      operationId: createSubscription
+      requestBody:
+        $ref: '#/components/requestBodies/Empty'
+      responses:
+        '201':
+          description: subscription_id and expires_at; TTL 30 seconds
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/integrations/v1/training-jobs/{job_id}/preview/subscriptions/{subscription_id}/renew:
+    parameters:
+    - $ref: '#/components/parameters/Job'
+    - name: subscription_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: renewSubscription
+      requestBody:
+        $ref: '#/components/requestBodies/Empty'
+      responses:
+        '200':
+          description: Renewal extends expiry 30 seconds
+        '404':
+          description: Subscription expired; create a new one
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/session:
+    get:
+      operationId: consoleSession
+      description: Mode and authentication state
+      responses:
+        '200':
+          description: Mode and authentication state
+        '401':
+          description: Missing or invalid identity
+        '422':
+          description: Invalid input
+      security: []
+  /api/session/login:
+    post:
+      operationId: loginConsole
+      description: Admin token login issues an HttpOnly SameSite cookie
+      responses:
+        '200':
+          description: Admin token login issues an HttpOnly SameSite cookie
+        '401':
+          description: Missing or invalid identity
+        '422':
+          description: Invalid input
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - token
+              properties:
+                token:
+                  type: string
+                  writeOnly: true
+      security: []
+  /api/integrations/v1/servers:
+    get:
+      operationId: registeredNodes
+      description: Dynamic registry with source-scoped API-job counts; no SSH discovery
+      responses:
+        '200':
+          description: Dynamic registry with source-scoped API-job counts; no SSH
+            discovery
+        '401':
+          description: Missing or invalid identity
+        '422':
+          description: Invalid input
+      parameters:
+      - name: include_retired
+        in: query
+        schema:
+          type: boolean
+          default: false
+  /api/integrations/v1/servers/{server_id}/scheduling:
+    parameters:
+    - name: server_id
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: setNodeScheduling
+      description: Admin-only node lifecycle setting
+      responses:
+        '200':
+          description: Admin-only node lifecycle setting
+        '401':
+          description: Missing or invalid identity
+        '422':
+          description: Invalid input
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - scheduling_status
+              properties:
+                scheduling_status:
+                  enum:
+                  - enabled
+                  - draining
+                  - disabled
+                  - retired
+  /api/integrations/v1/training-jobs:
+    get:
+      operationId: listApiJobs
+      description: Only formally submitted jobs; local animation sessions are excluded
+      responses:
+        '200':
+          description: Only formally submitted jobs; local animation sessions are
+            excluded
+        '401':
+          description: Missing or invalid identity
+        '422':
+          description: Invalid input
+      parameters:
+      - name: server_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: stage
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: string
+  /api/integrations/v1/training-jobs/{job_id}:
+    parameters:
+    - name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: readApiJob
+      description: Frozen configuration and queued job state; executor_enabled=false,
+        preview_url=null
+      responses:
+        '200':
+          description: Frozen configuration and queued job state; executor_enabled=false,
+            preview_url=null
+        '401':
+          description: Missing or invalid identity
+        '422':
+          description: Invalid input
+  /api/integrations/v1/actions/{action_id}/training-preview:
+    parameters:
+    - name: action_id
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: freezeTrainingPreview
+      description: Download from allowlisted host, convert if needed, validate 50
+        Hz one-shot bundle and freeze configuration
+      responses:
+        '201':
+          description: Download from allowlisted host, convert if needed, validate
+            50 Hz one-shot bundle and freeze configuration
+        '401':
+          description: Missing or invalid identity
+        '422':
+          description: Invalid input
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - trajectory_revision
+              - template_id
+              - trajectory
+              properties:
+                display_name:
+                  type: string
+                trajectory_revision:
+                  type: string
+                template_id:
+                  const: mimic_action_delivery_v1
+                trajectory:
+                  type: object
+                  required:
+                  - format
+                  - download_url
+                  - sha256
+                  - size_bytes
+                  properties:
+                    format:
+                      enum:
+                      - rl_infra_motion_bundle_zip_v1
+                      - keyframe_studio_npz_v1
+                    download_url:
+                      type: string
+                      format: uri
+                    sha256:
+                      type: string
+                      pattern: ^[0-9a-f]{64}$
+                    size_bytes:
+                      type: integer
+                      minimum: 1
+                      maximum: 268435456
+  /api/integrations/v1/actions/{action_id}/training-jobs:
+    parameters:
+    - name: action_id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: actionJobHistory
+      description: Source-scoped API job history for an action
+      responses:
+        '200':
+          description: Source-scoped API job history for an action
+        '401':
+          description: Missing or invalid identity
+        '422':
+          description: Invalid input
+    post:
+      operationId: enqueueTrainingJob
+      description: Persist a frozen preview as queued; does not start training in
+        this release
+      responses:
+        '202':
+          description: Persist a frozen preview as queued; does not start training
+            in this release
+        '401':
+          description: Missing or invalid identity
+        '422':
+          description: Invalid input
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - preview_id
+              properties:
+                preview_id: &id001
+                  type: string
+                  format: uuid
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+  /api/worker/v1/register:
+    post:
+      operationId: registerWorker
+      description: First enrollment uses enrollment bearer and persisted client-generated
+        server_id/token; subsequent registration uses per-node bearer. Reusing the
+        same identity is idempotent.
+      responses:
+        '200':
+          description: First enrollment uses enrollment bearer and persisted client-generated
+            server_id/token; subsequent registration uses per-node bearer. Reusing
+            the same identity is idempotent.
+        '401':
+          description: Missing or invalid identity
+        '422':
+          description: Invalid input
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - display_name
+              - boot_id
+              properties:
+                server_id: *id001
+                boot_id: *id001
+                display_name:
+                  type: string
+                  maxLength: 128
+                worker_token:
+                  type: string
+                  minLength: 32
+                  writeOnly: true
+                capabilities:
+                  type: object
+  /api/worker/v1/heartbeat:
+    post:
+      operationId: workerHeartbeat
+      description: Per-node credential and current boot_id required; no training jobs
+        are claimed
+      responses:
+        '200':
+          description: Per-node credential and current boot_id required; no training
+            jobs are claimed
+        '401':
+          description: Missing or invalid identity
+        '422':
+          description: Invalid input
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - server_id
+              - boot_id
+              properties:
+                server_id: *id001
+                boot_id: *id001
+components:
+  parameters:
+    Job:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Attempt:
+      name: attempt_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  requestBodies:
+    Empty:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+    ExpectedAttempt:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - expected_attempt_id
+            properties:
+              expected_attempt_id:
+                type: string
+                format: uuid
+  schemas:
+    Descriptor:
+      type: object
+      required:
+      - clip_id
+      - attempt_id
+      - epoch
+      - sha256
+      - received_at
+      - duration_s
+      - frame_count
+      - download_url
+      properties:
+        clip_id:
+          type: string
+          format: uuid
+        attempt_id:
+          type: string
+          format: uuid
+        epoch:
+          type: integer
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        received_at:
+          type: string
+          format: date-time
+        duration_s:
+          type: number
+        frame_count:
+          type: integer
+        download_url:
+          type: string
+  responses:
+    Conflict:
+      description: CLIP_CONFLICT, STALE_EPOCH, ATTEMPT_CHANGED or STREAM_CLOSED
+    Invalid:
+      description: Invalid JSON, incomplete epoch, wrong asset, source, timestamp,
+        reset or pose
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    browserSession:
+      type: apiKey
+      in: cookie
+      name: console_session
+security:
+- bearerAuth: []
+- browserSession: []

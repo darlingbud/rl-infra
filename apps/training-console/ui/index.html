@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>训练动画实验台 · RL Infra</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-icon">↗</span> RL INFRA <span class="brand-divider">/</span> <span class="brand-sub">TRAINING CONSOLE</span></a>
+    <nav class="app-nav" aria-label="控制台页面"><button id="nav-servers" type="button">服务器与任务</button><button id="nav-preview" type="button">动画测试</button></nav>
+    <span class="local"><i></i> <span id="mode-label">LOCAL PROTOTYPE</span> <span>·</span> v0.2</span>
+  </header>
+  <main>
+    <section id="login-panel" hidden class="login-panel">
+      <p class="eyebrow">TRAINING GATEWAY</p><h1>登录训练控制台</h1>
+      <p class="intro">使用网关管理员凭据登录。凭据仅用于建立 HttpOnly 会话，不保存在浏览器本地存储。</p>
+      <form id="login-form"><label class="field">管理员凭据<input id="login-token" type="password" autocomplete="off" required></label><button class="button primary" type="submit">登录</button></form>
+      <p id="login-error" role="alert"></p>
+    </section>
+    <section id="servers-page" hidden>
+      <div class="heading"><div><p class="eyebrow">GATEWAY / WORKER REGISTRY</p><h1>服务器与接口任务</h1><p class="intro">固定网关统一管理动态训练节点，只统计本服务 API 提交的正式任务。</p></div><button id="refresh-servers" class="button secondary">刷新</button></div>
+      <div class="gateway-card"><div><span class="subtle">固定控制网关</span><h2 id="gateway-name">—</h2><code id="gateway-url">—</code></div><div class="gateway-status"><span class="dot green"></span> API / 节点登记 / 数据中转</div></div>
+      <section class="metrics" aria-label="服务器统计">
+        <div class="metric"><span>已登记训练节点</span><strong id="node-total">—</strong><small id="node-online">等待心跳状态</small></div>
+        <div class="metric"><span>可调度节点</span><strong id="node-schedulable">—</strong><small>需在线、启用且执行器就绪</small></div>
+        <div class="metric"><span>接口任务总数</span><strong id="job-total">—</strong><small>不包含手工训练与动画模拟</small></div>
+        <div class="metric"><span>全局未分配队列</span><strong id="job-queued">—</strong><small>未重复计入每台服务器</small></div>
+      </section>
+      <p class="executor-notice">当前提供节点注册、心跳、轨迹预检转换与持久化排队。真实训练执行器尚未启用，登记在线不代表可以自动启动训练。</p>
+      <section class="registry-panel"><div class="panel-header"><b>动态训练节点</b><label class="checkbox"><input id="include-retired" type="checkbox">显示退役节点</label></div><div class="table-wrap"><table><thead><tr><th>服务器</th><th>连接 / 调度</th><th>任务总数</th><th>排队</th><th>运行</th><th>完成</th><th>失败 / 校验未通过</th><th>调度设置</th></tr></thead><tbody id="server-rows"></tbody></table></div><p id="servers-empty" class="table-empty">尚无登记的训练节点。worker 主动连接网关后将在这里出现。</p></section>
+      <section class="registry-panel"><div class="panel-header"><div><b>正式接口任务</b><span id="jobs-filter" class="subtle">全部服务器</span></div><button id="clear-server-filter" class="text-button">清除筛选</button></div><div class="table-wrap"><table><thead><tr><th>动作 / 轨迹版本</th><th>任务 ID</th><th>服务器</th><th>状态 / 阶段</th><th>创建时间</th></tr></thead><tbody id="job-rows"></tbody></table></div><p id="jobs-empty" class="table-empty">暂无通过正式任务接口提交的任务。</p><button id="load-more-jobs" class="button quiet" hidden>加载更多</button></section>
+      <section id="job-detail" class="registry-panel" hidden><div class="panel-header"><b id="job-detail-title">任务详情</b><button id="close-job-detail" class="text-button">关闭</button></div><div class="job-detail-body"><p id="job-detail-state"></p><p id="job-detail-reason" class="executor-notice"></p><dl id="job-detail-summary"></dl><details><summary>冻结的训练配置</summary><pre id="job-detail-config"></pre></details></div></section>
+      <details class="registry-help"><summary>节点如何加入？</summary><p>在训练机启动独立 worker，设置 gateway-url、节点名称与持久化身份目录。首次使用注册凭据加入，之后使用独立节点凭据续报心跳。停用或排空只影响新任务调度，不会操作服务器上手工启动的训练。</p><p>网关不会扫描远端进程，也不会导入历史 run。节点退役后任务历史保留。</p></details>
+      <p id="registry-error" class="error-banner" hidden role="alert"></p>
+    </section>
+    <div id="preview-page">
+    <div class="heading"><div><p class="eyebrow">EPOCH PREVIEW LAB</p><h1>训练动画实验台<span class="tag">本地测试</span></h1><p class="intro">缓存一个完整 epoch。在浏览器里播放，等待下一次更新。</p></div><div class="connection"><span id="connection-dot" class="dot"></span><span id="connection">正在连接</span></div></div>
+    <section class="metrics" aria-label="片段状态">
+      <div class="metric"><span>当前训练 epoch</span><strong id="training-epoch">—</strong><small>模拟发布进度</small></div>
+      <div class="metric"><span>正在播放 epoch</span><strong id="playing-epoch">—</strong><small id="playing-note">等待完整片段</small></div>
+      <div class="metric"><span>完整缓存</span><strong><span id="frame-count">—</span><em> 帧</em></strong><small id="duration">起始状态 + 全部控制步</small></div>
+      <div class="metric"><span>待切换 epoch</span><strong id="pending-epoch">—</strong><small id="pending-note">在当前周期结束后切换</small></div>
+    </section>
+    <div class="workspace">
+      <section class="viewer-panel">
+        <div class="panel-header"><div><span class="dot green"></span><b>机器人预览</b><span id="source" class="source-tag">等待数据</span></div><span id="received-age" class="subtle">尚未接收</span></div>
+        <div class="viewport">
+          <canvas id="viewport" aria-label="机器人三维动画，拖动旋转视角，滚轮缩放"></canvas>
+          <div class="viewport-top"><span class="view-label">PERSPECTIVE <span>·</span> Z UP</span><span id="reset-badge" hidden>环境重置</span></div>
+          <div id="empty-state" class="empty-state"><span class="empty-icon">◇</span><h2>等待首个完整 epoch</h2><p>从右侧发布模拟片段，或导入录制的 JSON。</p><p class="subtle">当前没有启动任何训练进程。</p></div>
+          <div class="viewport-bottom"><div class="legend"><span><i class="robot-key"></i> 采样机器人</span><span><i class="reference-key"></i> 参考姿态</span></div><span class="view-hint">拖动旋转 · 滚轮缩放</span></div>
+        </div>
+        <div class="playback">
+          <div class="timeline-row"><span id="time-current">0.000 s</span><div class="timeline-wrap"><input id="timeline" type="range" min="0" max="1" step="0.0001" value="0" aria-label="播放时间"><div id="reset-markers"></div></div><span id="time-total">—</span></div>
+          <div class="controls"><div class="control-group"><button id="play" class="icon-button" aria-label="暂停播放">Ⅱ</button><select id="speed" aria-label="播放速度"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><span class="loop-label">↻ 循环 <b id="loops">0</b></span></div><div class="control-group"><label class="checkbox"><input id="reference" type="checkbox" checked>参考姿态</label><button id="latest" class="button quiet">播放最新片段 ↗</button><button id="camera-reset" class="icon-button" aria-label="重置视角">⌖</button></div></div>
+        </div>
+        <div class="viewer-foot"><span>Go2 简化模型 · 姿态协议测试</span><span id="stream-state">等待发布</span></div>
+      </section>
+      <aside class="publisher-panel">
+        <div class="panel-header"><b>模拟发布器</b><span class="source-tag">SIMULATION</span></div>
+        <div class="publisher-content"><p class="panel-description">仅生成测试姿态，不启动 Isaac Lab。所有片段都经过完整缓存接口。</p>
+          <label class="field">发布 epoch<input id="epoch" type="number" min="0" step="1" value="0"></label>
+          <label class="field">完整 rollout 步数<select id="steps"><option value="24">24 步 · 25 帧 · 0.48 s</option><option value="100">100 步 · 101 帧 · 2.00 s</option><option value="250">250 步 · 251 帧 · 5.00 s</option></select></label>
+          <label class="checkbox reset-option"><input id="include-reset" type="checkbox">在片段中间模拟一次环境重置</label>
+          <button id="publish" class="button primary wide">发布完整 epoch <span>↑</span></button>
+          <button id="auto" class="button secondary wide">每 3 秒自动发布</button>
+          <div class="section-line"><span>接口测试</span></div>
+          <div class="test-buttons"><button id="duplicate" class="button quiet" disabled>重复上传</button><button id="stale" class="button quiet" disabled>发送旧 epoch</button></div>
+          <label class="button secondary wide import-button">导入录制 JSON<input id="import" type="file" accept="application/json,.json"></label>
+          <div class="test-buttons"><button id="finish" class="button quiet">结束当前流</button><button id="restart" class="button quiet">新建 attempt</button></div>
+          <div class="notice"><span>↻</span><p>停止发布后，旧片段会一直循环。新片段准备完成后，在当前周期结束时切换。</p></div>
+        </div>
+      </aside>
+    </div>
+    <section class="diagnostics"><div class="panel-header"><div><b>接口与事件</b><span class="subtle">最近 60 条 · 请求 / 缓存 / 切换</span></div><button id="clear-events" class="text-button">清空</button></div><div id="events" class="events" role="log" aria-live="polite"><div class="event-placeholder">连接成功后，这里会显示片段接收与播放事件。</div></div></section>
+    <footer><span id="identity">正在读取本地会话…</span><span>姿态回传 → 完整缓存 → 网页播放</span></footer>
+    <p id="error-banner" class="error-banner" hidden role="alert"></p>
+    </div>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

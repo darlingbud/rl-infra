@@ -1,0 +1,122 @@
+# Training Console
+
+独立应用位于 `apps/training-console/`，不把网页、节点管理和回传依赖放进现有训练核心。
+
+当前实现：
+
+- 本地完整 epoch 缓存与网页动画：N 步保存 N+1 帧；旧片段持续循环，新片段在周期边界切换。
+- 固定网关模式、管理员会话和独立集成凭据。
+- 动态 worker 注册、心跳、重启身份隔离、排空、停用和退役。
+- 服务器列表与正式 API 任务统计，不扫描 SSH 进程或历史 run，模拟动画不计入任务。
+- 轨迹下载、摘要校验、标准 bundle 预检与 Keyframe Studio NPZ 转换，冻结默认配置。
+- 幂等创建正式任务、持久化排队、服务器筛选及任务配置详情。
+
+**训练执行器尚未启用。** 当前 worker 只注册与心跳，不领取任务或启动训练；正式任务只排队，API 返回 executor_enabled=false 和 queue_reason，页面显示明确提示。真实训练姿态采集、GPU 调度执行、自动导出、MuJoCo 录像和动作端产物回传仍属于后续实现，不能将登记在线或队列创建成功当作训练开始。
+
+## 本地动画与服务器页面
+
+运行服务与页面只需要 Python 3.10+，无第三方运行依赖，无需 Isaac Lab、Rerun、Node 或前端构建。仓库根目录运行：
+
+```bash
+bash apps/training-console/run.sh
+```
+
+打开[本地控制台](http://127.0.0.1:8370/)，顶部切换“动画测试”和“服务器与任务”。本地模式仅监听回环地址，无鉴权；不能对外暴露。
+
+```bash
+bash apps/training-console/run.sh --port 8371 --data-dir /tmp/training-console-demo
+```
+
+默认分别使用 outputs/training-console/local/ 和 outputs/training-console/gateway/。旧版原型位于 outputs/training-console/ 的缓存不自动迁移，原文件保留。SQLite 保存原始片段字节及 latest 指针；控制数据库独立保存正式 job、节点和会话。两种模式拒绝共用同一控制数据库，模拟会话不会进入正式任务表。
+
+TRAINING_CONSOLE_PYTHON 可指定服务解释器。脚本会自行定位应用目录，不激活或修改训练环境。运行时保留整个 training-console 目录；独立 wheel 打包 UI 资源尚未支持。
+
+## 固定网关配置
+
+网关部署目标为 172.21.32.10，其余节点可动态增减。代码没有自动部署到该机器；public_url、监听地址和可达性由操作者部署时配置。
+
+复制示例，按环境修改配置；本地配置和身份文件均被忽略，不提交凭据：
+
+```bash
+cp apps/training-console/config/gateway.example.json apps/training-console/config/gateway.local.json
+export TRAINING_CONSOLE_ADMIN_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export TRAINING_CONSOLE_INTEGRATION_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export TRAINING_CONSOLE_ENROLLMENT_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+bash apps/training-console/run.sh --config apps/training-console/config/gateway.local.json
+```
+
+三种凭据必须不同且至少 32 字符，分别供管理员、轨迹服务和首次节点登记使用。应通过部署环境的秘密配置持久管理，不每次重启重新生成；示例仅演示生成方式。节点独立凭据在注册时建立，网关只保存其摘要。
+
+示例 gateway 模式监听 0.0.0.0:8370，只接受 allowed_hosts 中的 Host，请将网关置于受保护内网或 HTTPS 反向代理后。使用反向代理时可将 host 改为 127.0.0.1，public_url 设为真实 HTTPS origin。网关模式启动前强制检查凭据，禁用所有 /api/local/ 动画模拟入口。
+
+浏览器用管理员凭据登录，服务生成 HttpOnly、SameSite=Strict 会话，不把凭据存进 localStorage；public_url 为 HTTPS 时会话带 Secure。轨迹服务使用集成 Bearer 调用 /api/integrations/v1/，不能管理节点调度设置。worker 使用单独的 /api/worker/v1/ 协议。
+
+## 动态节点加入
+
+在每台训练机设置首次注册凭据，然后运行独立 agent。该命令不需要训练框架依赖：
+
+```bash
+PYTHONPATH=apps/training-console/server/src python3 -m training_console worker \
+  --gateway-url http://172.21.32.10:8370 --name server2 \
+  --state-dir /persistent/training-console-worker
+```
+
+首次使用 TRAINING_CONSOLE_ENROLLMENT_TOKEN，可用 --enrollment-token-env 修改变量名。server_id 和节点秘密在发出首次注册前已保存到 worker-identity.json，文件权限 0600；因此首次响应丢失后重试不会重复登记。之后使用独立节点凭据，换 IP、重启仍使用相同 state-dir；不要复制一份身份给两台机器。
+
+每次启动生成新 boot_id，网关拒绝旧实例的心跳。默认每 10 秒心跳，30 秒失联标离线。管理员可排空、停用或退役节点；退役不删除任务历史。active API job 未处理完不能退役。当前 agent 明确报告 executor_enabled=false，可调度数量因此为 0，在线数单独显示，不将“可联网”误报为“能执行训练”。
+
+使用 --once 可完成一次注册与心跳检查后退出。网关中断时 agent 重试心跳，不创建另一个身份。SQLite 文件始终位于网关本机，不与 worker 通过网络文件系统共享。
+
+## 正式轨迹预览与任务队列
+
+需在网关配置中设置以下参数后才能接纳训练输入：
+
+- repository_root：已有 rl-infra checkout 的绝对路径。
+- converter_python：带 NumPy、Hydra/OmegaConf 和现有轨迹处理依赖的 CPU 转换解释器。
+- allowed_asset_hosts：明确允许下载的轨迹主机名/IP；默认空，不接受任意 URL。重定向被拒绝，需提供最终允许地址。
+
+API 进程自身不导入训练库，转换在限时子进程中完成，最多并行两份预览。源文件限制 256 MiB、解压数据限制 512 MiB；拒绝 ZIP 路径穿越、链接、重复文件、object 数组、畸形 NPY shape 和大小伪装。不启动 Isaac Lab 或分配 GPU。
+
+POST /api/integrations/v1/actions/{action_id}/training-preview 接收轨迹 revision、默认模板和下载描述。支持：
+
+- rl_infra_motion_bundle_zip_v1：ZIP 根目录包含 motion_manifest.json 与 motion.npz，要求 50 Hz、training profile、单次轨迹及正确机器人资产。
+- keyframe_studio_npz_v1：NPZ 包含 qpos[T,19]、time 或 fps、dof_names 或 joint_names。格式约定为 XYZ 位置＋wxyz 四元数＋具名 12 关节弧度；重采样为 50 Hz，按训练资产排序并补齐运动学、速度。已有 contacts 保留，缺失时显式标记未知，不静默推断或重新定时。
+
+转换复用 rl_infra.cli.prepare_motion 对应的现有 prepare_npz 能力。原文件、转换后 bundle、原始/结果摘要、转换版本、代码 revision 和配置摘要一起保存。原始轨迹版本不能在相同 revision 下更换内容。这里只验证已声明的源格式，没有证明对方尚未提供的任意导出文件兼容。
+
+配置预览成功后，使用 Idempotency-Key 调用 POST .../actions/{action_id}/training-jobs，正文仅为 preview_id。同一动作和轨迹版本最多一个活动 job，重复请求返回原任务。job_id 计数，不按 attempt、进程或 run 重复计数。未分配任务计入全局队列，各服务器仅计当前 attempt 所属任务；退役历史单列，来源之间隔离。
+
+接口、请求和节点协议详见 [OpenAPI](contracts/openapi.yaml)，完整设计见[主 Spec](../../docs/infrastructure/mimic-training-pipeline-spec.md)。当前正式任务的 preview_url 为 null，尚未启用真实训练动画；模拟动画只在本地模式使用。
+
+## 动画测试
+
+使用简化 Go2 GLB，仅用于协议与播放器验证，不代表动力学或策略效果。渲染器只支持应用提供的受控 GLB 结构。
+
+发布完整 epoch，默认 24 步保存 25 帧、时长 0.48 秒；改为 100 或 250 步时完整时长为 2 或 5 秒。停止发布后无限循环旧片段；暂停播放时仍缓存最新 epoch，恢复后到周期边界再切换。提供自动发布、重复上传、旧内容拒绝、片段重置、关闭流和新 attempt 测试。
+
+导入 fixtures/epoch-24.json 会重绑当前 job/attempt 和输入 epoch，标为 recording，保留 original_source/original_epoch；该 fixture 来自模拟器，不是实际训练录制。环境重置和片段接缝直接跳转，不插值为物理移动。
+
+```bash
+PYTHONPATH=apps/training-console/server/src python3 -m training_console demo \
+  --epoch 10 --steps 24 --count 3 --interval 3 --save /tmp/last-epoch.json
+```
+
+本地上传接口仅接受 simulation 和 recording。模拟发布可在无观看订阅时运行；未来真实采样必须遵循观看租约。动画协议见 [epoch schema](contracts/epoch-clip.schema.json) 和[动画 Spec](../../docs/infrastructure/mimic-epoch-preview-spec.md)。
+
+## 测试
+
+```bash
+PYTHONPATH=apps/training-console/server/src python3 -m unittest discover \
+  -s apps/training-console/server/tests -v
+npm test --prefix apps/training-console/ui
+```
+
+播放器测试需要 Node 18+，页面自身无需 Node。HTTP 测试需允许回环端口。真实 CPU 转换测试默认跳过；通过 TRAINING_CONSOLE_CONVERSION_PYTHON 指向已有转换环境可启用，测试只使用仓库测试轨迹、临时目录和回环下载服务，不训练：
+
+```bash
+TRAINING_CONSOLE_CONVERSION_PYTHON=/path/to/converter/python \
+  PYTHONPATH=apps/training-console/server/src python3 -m unittest discover \
+  -s apps/training-console/server/tests -v
+```
+
+覆盖完整缓存、原始 JSON 摘要、持久化、并发与幂等、attempt 隔离、cookie/Bearer 权限、节点身份与凭据、首次注册响应丢失、心跳失联、退役统计、正式任务去重，以及两种源格式的 CPU 转换。真实训练吞吐下降不超过 5% 仍是待验证目标，本版本没有该实测结果。

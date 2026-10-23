@@ -1,0 +1,16 @@
+{
+  "mode": "gateway",
+  "host": "0.0.0.0",
+  "port": 8370,
+  "public_url": "http://172.21.32.10:8370",
+  "allowed_hosts": ["172.21.32.10", "127.0.0.1", "localhost"],
+  "gateway_name": "常驻网关",
+  "source_id": "trajectory-board",
+  "admin_token_env": "TRAINING_CONSOLE_ADMIN_TOKEN",
+  "integration_token_env": "TRAINING_CONSOLE_INTEGRATION_TOKEN",
+  "enrollment_token_env": "TRAINING_CONSOLE_ENROLLMENT_TOKEN",
+  "heartbeat_timeout_s": 30,
+  "converter_python": "python3",
+  "allowed_asset_hosts": [],
+  "repository_root": null
+}
