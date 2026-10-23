@@ -1,0 +1,52 @@
+{
+  "format": "ohmyamp-raw-state-v1",
+  "fps": 50.0,
+  "raw_dim": 49,
+  "clips": [
+    "go2_step_stand.pkl",
+    "go2_step_const_m60deg_s.pkl",
+    "go2_step_const_p60deg_s.pkl"
+  ],
+  "frames": [
+    299,
+    299,
+    299
+  ],
+  "total_yaw_deg": [
+    -0.7123259210244268,
+    358.77338203096315,
+    -360.4321460829161
+  ],
+  "sha256": "b2514f1aba111faa60bc08d5715aecb48abbf8a4eef8511d37dde1bf5dbdd541",
+  "source_files": {
+    "reference_sim/amp_pkl/go2_step_stand.pkl": "32d20b28f349e1e22236b8253ba5cd5eb8843f8996ae5121e77148d221c254c3",
+    "reference_sim/amp_pkl/go2_step_const_m60deg_s.pkl": "ae828df57f4143cc26116c7c828508265109d4e7ed20bb92212ffedc3f93bb5d",
+    "reference_sim/amp_pkl/go2_step_const_p60deg_s.pkl": "107953d272abad8194162fa9189f1223ee5a52ec34c0da6d0195625eb2a64fcd",
+    "ohmyamp/__init__.py": "287717dd12c320abbb43d7210b77ace88ba0bea5529ef874343324fba6ee87eb",
+    "ohmyamp/assets/__init__.py": "9a6ff05eb9c27a846a25087887aef9721ff6501a2f115e35832f88ada8dbdda1",
+    "ohmyamp/assets/go2.py": "d14e2ca814d2067eb89cb39137e661dd6c2000c194389db42eb3b3fdfc904011",
+    "ohmyamp/constants.py": "cea94ce47b18b1ff404e32e0a5d8a8a0713fdd8499af2f9f705fcd0754cb00e0",
+    "ohmyamp/envs/__init__.py": "83b624db47dd8bca1bec0489e343aabf9e0d860ca76dd22ce06deef55b2d2267",
+    "ohmyamp/envs/amp_turn_env.py": "c376979b09af209c901f26203e3bf5417fdf143e20cd39061292f6e77e5daa27",
+    "ohmyamp/envs/disc_obs.py": "72ccae7e93bdecd3658c38f8594dd32ba9e77cbf442e86e268dc2f7a5133c768",
+    "ohmyamp/learning/__init__.py": "868c6cf94678e3e24f37d762b1179c23446be185e2f58f93da1f3ba2fea33dac",
+    "ohmyamp/learning/amp_cfg.py": "73f86794415b54ba21ea2359ecab35d84979d0c8491aed48f9430075e724d1bb",
+    "ohmyamp/learning/amp_ppo.py": "e653c5d0eafe5a34e1ec835d8c58a7f0334c4b8dfd26163f77251ac00f19f468",
+    "ohmyamp/learning/discriminator.py": "3d13f153e41bc311f929979142e81bf3bb7f6558c053de938c2e8622df70067e",
+    "ohmyamp/learning/normalizer.py": "0a1a81dd12c1043a7453c790fb2ad9ebdcfbf1e73f3e5e161f9654c4bcc1d4f0",
+    "ohmyamp/mdp/__init__.py": "b3a011aca498a299490af1cf1dd1a4d52098935ee565447b4ba94f67026bd5df",
+    "ohmyamp/mdp/commands.py": "d0aa95b118ccb6391287cc760b6efbdb36798288e6c19aba69852ec872a08951",
+    "ohmyamp/mdp/events.py": "510dba46f641ea029cfbecc2f6aa94b8237c22bdd46b084895040c047306caea",
+    "ohmyamp/mdp/observations.py": "35ca1fc45c067acd593963570d56b15580568625b113dbc5bcdc7aaa08853d45",
+    "ohmyamp/mdp/rewards.py": "f4cd1482c7a1e35737cfac7533290abd717784205a8262aa43a8c6ca5822b305",
+    "ohmyamp/mdp/terminations.py": "8fa7b9f739dc947c110aac5911e2be5710aa7dff01e2b0bb5a74830498fd171c",
+    "ohmyamp/motion/__init__.py": "488b478c3b3a50e4774edc8cdaf4fe70c04f52491306ed4eca789390fdc988ce",
+    "ohmyamp/motion/kinematics.py": "c3c7d872a6ca49801d65ed8c5c257b044f17e6de468dc5a627f75ff836f3034d",
+    "ohmyamp/motion/motion_lib.py": "be45568e4328c51bd16a9a0a34565cb214bc2b317f15b94456929ba707c23b10",
+    "ohmyamp/tasks/__init__.py": "bb7635faa69f18ea29af45471c357a515f8c6dd17bd8eead270a136fcf14fd4c",
+    "ohmyamp/tasks/amp_go2_turn.py": "180b4bf8026bb061bf99cd084999858d12ed6c73c9b2cbf598c9e43f9accb59f",
+    "ohmyamp/util/__init__.py": "480ce6410af3f71d84495aa893c8bc6493b23e8e791251bbea2605bef5f11245",
+    "ohmyamp/util/math.py": "a186243baf3c4d46b93fbc6dd1d838b0f433fa06bafaa785303104caaf42c14d"
+  },
+  "urdf_sha256": "7d19fe48e2e689ee1a032ab99f2a4a8b671d87e73de48d3e65811682a5b48b9e"
+}

@@ -17,7 +17,7 @@
 目录存在不代表每个配置组都有可选实现；不要从旧文档推断已经移除的配置名称。
 主入口与只读结构校验见 [config/runtime.py](../../rl_infra/config/runtime.py)。
 
-## 三个实验入口
+## 实验入口
 
 ```bash
 python -m rl_infra.cli.train --preflight experiment=mimic \
@@ -35,6 +35,9 @@ python -m rl_infra.cli.train --preflight experiment=mimic_stand_robust
 | `mimic` | PPO 跟踪指定参考，轨迹必须显式选择 |
 | `mimic_stand_robust` | 10 秒固定站立参考，增强域随机化与扰动 |
 | `amp_yaw_turn` | PPO + AMP 风格奖励，执行 yaw 指令并限制位置漂移 |
+| `amp_multi_turn` | 随机 ±360° 转身与完成后静止，见 [源工程复现说明](amp_multi_turn.md) |
+
+`amp_multi_turn` 使用独立的 ManagerBased/RSL-RL 5 复现路径；下述公共 AMP 实现说明针对 `amp_yaw_turn`。
 
 AMP 不要求策略逐帧跟踪专家中某一条轨迹。环境生成任务奖励和指令，判别器使用专家/策略特征历史
 生成风格奖励，`learning/amp/ppo.py` 在计算回报前混合奖励，并在 PPO 更新后训练判别器。
