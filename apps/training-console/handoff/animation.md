@@ -1,4 +1,4 @@
-# 训练动画接入与 episode 协议（交接包 v1.1）
+# 训练动画接入与 episode 协议（交接包 v1.2）
 
 日期：2026-10-23。训练任务提交、默认配置预览、进度、日志、产物与回执接口没有变更。首期推荐对方直接跳转任务 `preview_url` 到我方动画页面，需要我方管理员网页登录；对方后端集成 Token 不用于浏览器登录。
 
@@ -19,7 +19,7 @@
 设定最终可达地址和真实 job_id，Integration Token 通过秘密管理注入环境：
 
 ```bash
-export TRAINING_BASE_URL='http://172.21.32.10:8370'
+export TRAINING_BASE_URL='https://82.157.24.47'
 export JOB_ID='<真实job_id>'
 ```
 

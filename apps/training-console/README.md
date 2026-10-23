@@ -4,6 +4,8 @@
 
 对方接入请使用 [交接包与调用示例](handoff/README.md) 和 [对外 OpenAPI](handoff/openapi.json)，其中只包含当前已实现的合作方接口。内部 worker / 管理接口仍见 `contracts/openapi.yaml`。
 
+公网接入入口已部署为 `https://82.157.24.47`，通过 IP 可信证书和自动续期的 Caddy 代理转发原内网网关；无需本机 SSH 隧道。配置、验收范围及轨迹源仍不可达的边界见 [公网 HTTPS 运维说明](deploy/public-https.md)。
+
 当前实现：
 
 - 真实训练按完整 episode 回传：从 RSI 初始化到 reset 前终止，跨 rollout 连续采集；N 步保存 N+1 帧，旧片段循环，新片段在周期边界切换。旧 rollout 和本地模拟协议兼容保留。

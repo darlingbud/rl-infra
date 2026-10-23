@@ -2,13 +2,13 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Mimic 训练服务：对方接入接口",
-    "version": "1.1.0",
-    "description": "Partner handoff v1.1, 2026-10-23; REST prefix remains /api/integrations/v1. Training submission/status/logs/artifact delivery unchanged. Animation read/subscription paths already exist. New clip_kind=episode is implemented and automatically tested but NOT deployed/GPU-validated yet; running legacy jobs still return rollout. See animation.md. Keep epoch-clip.schema.json beside this OpenAPI file."
+    "version": "1.2.0",
+    "description": "Partner handoff v1.2, 2026-10-23; REST prefix remains /api/integrations/v1. Training submission/status/logs/artifact delivery unchanged. Animation read/subscription paths already exist. New clip_kind=episode is implemented and automatically tested but NOT deployed/GPU-validated yet; running legacy jobs still return rollout. See animation.md. Keep epoch-clip.schema.json beside this OpenAPI file. Public HTTPS https://82.157.24.47 is deployed with a trusted IP certificate; status/auth/routing verified. Gateway still cannot download the office trajectory source; agree a reachable final file URL. Real artifact public download not validated."
   },
   "servers": [
     {
-      "url": "http://172.21.32.10:8370",
-      "description": "Current private gateway; agree a reachable origin before integration."
+      "url": "https://82.157.24.47",
+      "description": "Deployed public HTTPS gateway with trusted IP certificate; use backend integration Bearer token."
     }
   ],
   "security": [

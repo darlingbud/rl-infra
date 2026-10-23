@@ -6,6 +6,8 @@ info:
     training logs, complete watched episodes, native MuJoCo video and action artifacts.
     Final delivery requires action-side acknowledgement.
 servers:
+- url: https://82.157.24.47
+  description: Deployed public HTTPS gateway; worker/local endpoints are private only
 - url: http://127.0.0.1:8370
 - url: http://172.21.32.10:8370
   description: Current private gateway; deployment reachability must be agreed with the caller
