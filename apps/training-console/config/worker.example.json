@@ -1,0 +1,8 @@
+{
+  "repository_root": "/home/xiaoyang/work/rl-infra",
+  "train_python": "/home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python",
+  "post_python": "/home/xiaoyang/.local/share/rl-infra/training-console/post-env/bin/python",
+  "gpu_index": 0,
+  "require_idle_gpu": true,
+  "minimum_free_memory_mb": 16000
+}

@@ -44,7 +44,7 @@ def create_server(*, port=8370, host='127.0.0.1', directory=None, settings=None)
 
     class Handler(BaseHTTPRequestHandler):
         # HTTP/1.0 closes each request: malformed or rejected bodies cannot poison a reused connection.
-        server_version = 'TrainingConsole/0.2'
+        server_version = 'TrainingConsole/0.3'
 
         def log_message(self, *args):
             pass
@@ -167,7 +167,7 @@ def create_server(*, port=8370, host='127.0.0.1', directory=None, settings=None)
                     except Problem:
                         pass
                 return self.response(200, {'mode': settings.mode, 'authenticated': authenticated,
-                                           'gateway_url': settings.public_url, 'executor_enabled': False})
+                                           'gateway_url': settings.public_url, 'executor_enabled': settings.executor_enabled})
             if path == PREFIX + '/servers':
                 return self.response(200, control.servers(settings.source_id, self.query.get('include_retired') == ['true']))
             if path == PREFIX + '/training-jobs':
@@ -191,8 +191,49 @@ def create_server(*, port=8370, host='127.0.0.1', directory=None, settings=None)
                 return self.cache_response(MODEL, 'model/gltf-binary', ASSET['sha256'])
             match = JOB_ROUTE.fullmatch(path)
             if match:
+                job, rest = match.groups()
+                if rest == '/logs':
+                    control.job(job, settings.source_id, settings.public_url)
+                    return self.response(200, control.execution.read_logs(job, self.number('cursor', 0), self.number('limit', 200)))
+                if rest in ('/artifacts','/delivery-event'):
+                    formal=control.job(job,settings.source_id,settings.public_url)
+                    return self.response(200,{'items':formal['artifacts']} if rest=='/artifacts' else control.delivery.event(job))
+                artifact = re.fullmatch(r'/artifacts/([0-9a-f-]{36})', rest)
+                if artifact:
+                    control.job(job, settings.source_id, settings.public_url)
+                    target, metadata = control.execution.artifact_file(job, artifact[1])
+                    # Chunked uploads are bounded; downloads stream without loading a video in RAM.
+                    start,end=0,metadata['size']-1
+                    partial=self.headers.get('Range')
+                    if partial:
+                        bounds=re.fullmatch(r'bytes=(\d{0,20})-(\d{0,20})',partial)
+                        if bounds and any(bounds.groups()):
+                            left,right=bounds.groups()
+                            if left:start=int(left);end=min(end,int(right)) if right else end
+                            else:start=max(0,metadata['size']-int(right))
+                        else:start=metadata['size']
+                        if start>end or start>=metadata['size']:
+                            return self.response(416,headers={'Content-Range':'bytes */'+str(metadata['size'])})
+                    length=end-start+1
+                    self.send_response(206 if partial else 200)
+                    self.send_header('Content-Type', 'video/mp4' if metadata['name'].endswith('.mp4') else 'application/octet-stream')
+                    self.send_header('Content-Length', str(length))
+                    self.send_header('Accept-Ranges','bytes')
+                    if partial:self.send_header('Content-Range',f'bytes {start}-{end}/{metadata["size"]}')
+                    disposition='inline' if metadata['name'].endswith('.mp4') else 'attachment'
+                    self.send_header('Content-Disposition', disposition+'; filename="' + metadata['name'] + '"')
+                    self.end_headers()
+                    if self.command != 'HEAD':
+                        with target.open('rb') as source:
+                            source.seek(start)
+                            while length:
+                                chunk=source.read(min(length,1024*1024))
+                                if not chunk:break
+                                self.wfile.write(chunk);length-=len(chunk)
+                    return
                 if settings.mode == 'gateway':
-                    raise Problem(404, 'PREVIEW_NOT_ENABLED', 'Real-training preview sampling is not connected yet')
+                    formal=control.job(job,settings.source_id,settings.public_url)
+                    store.ensure_job(job,formal['attempt_id'])
                 job, rest = match.groups()
                 if rest == '/preview/latest':
                     return self.cache_response(encoded(store.latest(job)))
@@ -224,11 +265,35 @@ def create_server(*, port=8370, host='127.0.0.1', directory=None, settings=None)
                     return self.response(200, control.register(body, self.bearer()))
                 if path == '/api/worker/v1/heartbeat':
                     return self.response(200, control.heartbeat(self.bearer(), body))
+                if path == '/api/worker/v1/clip':
+                    control.execution.owned(self.bearer(),body)
+                    clip=body.get('clip',{})
+                    store.ensure_job(body['job_id'],body['attempt_id'])
+                    status,result=store.publish(encoded(clip),body['job_id'],body['attempt_id'],clip.get('epoch'),training=True)
+                    return self.response(status,result)
+                operation = path.removeprefix('/api/worker/v1/')
+                if operation in ('claim', 'input', 'report', 'logs', 'artifact','reconcile'):
+                    result=getattr(control.execution, operation)(self.bearer(), body)
+                    if operation=='report':
+                        store.ensure_job(body['job_id'],body['attempt_id'])
+                        result['watching']=store.subscribers(body['job_id'])>0
+                        if body.get('stage')=='done' or body.get('status') in ('failed','canceled'):
+                            store.finish(body['job_id'],body['attempt_id'])
+                    return self.response(200, result)
                 raise Problem(404, 'NOT_FOUND', 'Unknown worker operation')
             node_state = re.fullmatch(re.escape(PREFIX) + r'/servers/([0-9a-f-]{36})/scheduling', path)
             if node_state and self.command == 'POST':
                 self.admin()
                 return self.response(200, control.set_scheduling(node_state[1], decode(raw).get('scheduling_status')))
+            cancel = re.fullmatch(re.escape(PREFIX) + r'/training-jobs/([0-9a-f-]{36})/cancel', path)
+            if cancel:
+                return self.response(202,control.execution.mutate('cancel',cancel[1],settings.source_id,decode(raw),self.headers.get('Idempotency-Key')))
+            retry = re.fullmatch(re.escape(PREFIX)+r'/training-jobs/([0-9a-f-]{36})/retry',path)
+            if retry:
+                return self.response(202,control.execution.mutate('retry',retry[1],settings.source_id,decode(raw),self.headers.get('Idempotency-Key')))
+            ack=re.fullmatch(re.escape(PREFIX)+r'/training-jobs/([0-9a-f-]{36})/delivery-ack',path)
+            if ack:
+                return self.response(200,control.delivery.ack(ack[1],settings.source_id,decode(raw)))
             preview_route = re.fullmatch(re.escape(PREFIX) + r'/actions/([^/]+)/training-preview', path)
             if preview_route and self.command == 'POST':
                 return self.response(201, intake.prepare(settings.source_id, preview_route[1], decode(raw)))
@@ -238,8 +303,11 @@ def create_server(*, port=8370, host='127.0.0.1', directory=None, settings=None)
                                                            self.headers.get('Idempotency-Key'), settings.public_url))
             match = JOB_ROUTE.fullmatch(path)
             if settings.mode == 'gateway' and match:
-                # Formal preview ownership and training sampling are not enabled in this release.
-                raise Problem(404, 'PREVIEW_NOT_ENABLED', 'Use the local animation test mode until real training sampling is connected')
+                job, rest=match.groups()
+                formal=control.job(job,settings.source_id,settings.public_url)
+                store.ensure_job(job,formal['attempt_id'])
+                if self.command!='POST' or '/preview/subscriptions' not in rest:
+                    raise Problem(403,'WORKER_REQUIRED','Training clips require worker lease ownership')
             if self.command == 'PUT' and match:
                 job, rest = match.groups()
                 route = re.fullmatch(r'/attempts/([0-9a-f-]{36})/preview/clips/(\d+)', rest)
@@ -279,6 +347,8 @@ def create_server(*, port=8370, host='127.0.0.1', directory=None, settings=None)
         daemon_threads = True
 
         def server_close(self):
+            if hasattr(self,'delivery_stop'):self.delivery_stop.set()
+            if getattr(self,'delivery_thread',None):self.delivery_thread.join(timeout=12)
             super().server_close()
             store.close()
             control.close()
@@ -287,6 +357,17 @@ def create_server(*, port=8370, host='127.0.0.1', directory=None, settings=None)
         PreviewServer.address_family = socket.AF_INET6
     try:
         server = PreviewServer((host, port), Handler)
+        import threading
+        server.delivery_stop=threading.Event()
+        def delivery_loop():
+            while not server.delivery_stop.wait(2):
+                try:control.delivery.dispatch()
+                except Exception:
+                    import traceback
+                    traceback.print_exc()
+        if settings.callback_url:
+            server.delivery_thread=threading.Thread(target=delivery_loop,daemon=True)
+            server.delivery_thread.start()
     except Exception:
         store.close()
         control.close()

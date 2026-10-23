@@ -24,6 +24,7 @@ def main():
     worker.add_argument('--state-dir', type=Path, required=True)
     worker.add_argument('--enrollment-token-env', default='TRAINING_CONSOLE_ENROLLMENT_TOKEN')
     worker.add_argument('--once', action='store_true')
+    worker.add_argument('--executor-config', type=Path, help='Trusted local executor deployment settings')
     demo = commands.add_parser('demo', help='Publish synthetic complete epochs over the public clip API')
     demo.add_argument('--url', default='http://127.0.0.1:8370')
     demo.add_argument('--epoch', type=int, default=0)
@@ -35,10 +36,17 @@ def main():
     args = parser.parse_args()
     if args.command == 'worker':
         from .worker import run_agent
+        from .executor import stop_all
+        import signal
+        def stop(signum,frame):raise KeyboardInterrupt
+        signal.signal(signal.SIGTERM,stop)
         try:
-            run_agent(args.gateway_url, args.name, args.state_dir, os.environ.get(args.enrollment_token_env, ''), once=args.once)
+            run_agent(args.gateway_url, args.name, args.state_dir, os.environ.get(args.enrollment_token_env, ''), once=args.once,
+                      executor_config=json.loads(args.executor_config.read_text()) if args.executor_config else None)
         except KeyboardInterrupt:
             pass
+        finally:
+            stop_all()
         return
     if args.command == 'serve':
         settings = Settings.load(args.config) if args.config else None

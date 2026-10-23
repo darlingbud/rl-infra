@@ -7,6 +7,7 @@ const $ = id => document.getElementById(id);
 const player = new EpochPlayer(log);
 const renderer = new RobotRenderer($('viewport'));
 const serversPage=new ServersPage();
+let formalJob=null;
 let appMode='local',previewStarted=false,rafId=null;
 let session, asset, base, snapshot, tag, subscription, autoTimer, downloading=false;
 let candidate=null, selectedRaw=null, pollTimer, renewTimer, generation=0;
@@ -37,7 +38,7 @@ async function poll() {
   pollBusy=true;
   try {
     const {data,etag,notModified}=await request(base+'/preview/latest',{etag:tag});
-    connection(true,'本地服务已连接'); backoff=2000;
+    connection(true,formalJob?'训练网关已连接':'本地服务已连接'); backoff=2000;
     if (!notModified) {
       tag=etag;
       if (snapshot && data.stream_revision<snapshot.stream_revision) return;
@@ -172,13 +173,14 @@ async function init() {
     $('nav-preview').hidden=appMode==='gateway';
     const page=(appMode==='gateway'||location.hash.startsWith('#servers')||location.pathname==='/servers')?'servers':'preview';
     const jobRoute=location.hash.match(/^#training-jobs\/([0-9a-f-]{36})(?:\/preview)?$/);
+    const wantsPreview=location.hash.endsWith('/preview');
     showPage(jobRoute?'servers':page);
-    if(jobRoute)await serversPage.openJob(jobRoute[1]);
+    if(jobRoute){if(wantsPreview){const {data}=await request('/api/integrations/v1/training-jobs/'+jobRoute[1]);await openFormalPreview(data);}else await serversPage.openJob(jobRoute[1]);}
   }catch(error){report(error);}
 }
 async function initPreview() {
   try {
-    const {data}=await request('/api/local/session');session=data;asset=data.asset;
+    if(formalJob){session={job_id:formalJob.job_id,attempt_id:formalJob.attempt_id};asset=(await request('/api/integrations/v1/preview-assets/go2-schematic-v1')).data;}else{const {data}=await request('/api/local/session');session=data;asset=data.asset;}
     base=`/api/integrations/v1/training-jobs/${session.job_id}`;player.setAttempt(session.attempt_id);
     const response=await fetch(asset.model_url);if(!response.ok)throw new Error('机器人模型下载失败');
     const model=await response.arrayBuffer();if(await sha256(model)!==asset.sha256)throw new Error('机器人模型摘要不一致');
@@ -199,7 +201,9 @@ function showPage(page) {
   }
 }
 $('nav-servers').onclick=()=>showPage('servers');
-$('nav-preview').onclick=()=>{if(appMode==='local')showPage('preview');};
+$('nav-preview').onclick=()=>{if(appMode==='local'||formalJob)showPage('preview');};
+async function openFormalPreview(job){formalJob=job;$('nav-preview').textContent='训练动画';generation++;downloadController?.abort();clearTimeout(pollTimer);clearTimeout(renewTimer);tag=snapshot=candidate=subscription=null;previewStarted=false;$('nav-preview').hidden=false;$('local-publisher').hidden=true;document.querySelector('#preview-page .tag').textContent='真实训练';document.querySelector('#empty-state').querySelectorAll('p').forEach(p=>p.textContent='观看期间按完整 epoch 采样，等待首个片段。');document.querySelector('#training-epoch').nextElementSibling.textContent='正在采样的训练 rollout';showPage('preview');history.replaceState(null,'','#training-jobs/'+job.job_id+'/preview');}
+window.addEventListener('open-training-preview',event=>void openFormalPreview(event.detail));
 $('login-form').onsubmit=async event=>{event.preventDefault();try{await request('/api/session/login',{method:'POST',body:{token:$('login-token').value}});$('login-token').value='';await init();}catch(error){$('login-error').textContent=error.message;}};
 void init();
 window.addEventListener('pagehide',()=>{stopAuto();serversPage.stop();clearTimeout(pollTimer);clearTimeout(renewTimer);if(rafId!==null)cancelAnimationFrame(rafId);});

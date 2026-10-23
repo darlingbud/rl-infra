@@ -8,20 +8,22 @@ const element=(tag,text,className)=>{const node=document.createElement(tag);if(t
 
 export class ServersPage {
   constructor() {
+    this.openJobId=null;this.logCursor=0;
     this.filter=null;this.cursor=null;this.timer=null;this.busy=false;this.generation=0;
     $('refresh-servers').onclick=()=>this.refresh();
     $('include-retired').onchange=()=>this.refresh();
     $('clear-server-filter').onclick=()=>{this.filter=null;void this.refresh();};
     $('load-more-jobs').onclick=()=>this.loadJobs(true);
-    $('close-job-detail').onclick=()=>{$('job-detail').hidden=true;history.replaceState(null,'','#servers');};
+    $('close-job-detail').onclick=()=>{$('job-detail').hidden=true;this.openJobId=null;history.replaceState(null,'','#servers');};
   }
-  start() {this.stop();void this.refresh();this.timer=setInterval(()=>this.refresh(),5000);}
-  stop() {clearInterval(this.timer);this.timer=null;}
+  start() {this.stop();this.visible=true;void this.refresh();this.timer=setInterval(()=>this.refresh(),5000);}
+  stop() {clearInterval(this.timer);this.timer=null;this.visible=false;}
   error(error){$('registry-error').textContent=error.message;$('registry-error').hidden=false;}
   async refresh() {
     if(this.busy)return;this.busy=true;$('registry-error').hidden=true;
     try {
       const {data}=await request(PREFIX+'/servers?include_retired='+$('include-retired').checked);
+      $('executor-notice').textContent=data.executor_enabled?'执行器已接通。任务在配置的 GPU 空闲时自动领取，日志与产物统一回传网关。':'执行器尚未启用，任务仅排队。';
       $('gateway-name').textContent=data.gateway.display_name;$('gateway-url').textContent=data.gateway.url;
       $('node-total').textContent=data.registered_server_count;$('node-online').textContent=`${data.online_server_count} 台在线`;
       $('node-schedulable').textContent=data.schedulable_server_count;$('job-total').textContent=data.global_counts.total;
@@ -31,7 +33,7 @@ export class ServersPage {
         const row=element('tr'),name=element('td'),button=element('button',server.display_name,'server-name');
         button.onclick=()=>{this.filter=server.server_id;void this.loadJobs(false);};
         name.append(button,element('small',server.server_id,'node-id'));row.append(name);
-        row.append(element('td',`${health[server.worker_status]} / ${scheduling[server.scheduling_status]}`));
+        row.append(element('td',`${health[server.worker_status]} / ${scheduling[server.scheduling_status]}${server.capabilities.executor_enabled?(server.capabilities.gpu_available?' · GPU 空闲':' · GPU 忙碌'):''}`));
         for(const value of [server.counts.total,server.counts.queued,server.counts.running,server.counts.succeeded,`${server.counts.failed} / ${server.counts.validation_failed}`])row.append(element('td',String(value)));
         const actions=element('td'),select=element('select');select.setAttribute('aria-label',`${server.display_name} 调度状态`);
         for(const [value,label] of Object.entries(scheduling)){const option=element('option',label);option.value=value;select.append(option);}
@@ -39,7 +41,7 @@ export class ServersPage {
         select.onchange=async()=>{select.disabled=true;try{await request(`${PREFIX}/servers/${server.server_id}/scheduling`,{method:'POST',body:{scheduling_status:select.value}});await this.refresh();}catch(error){this.error(error);select.value=server.scheduling_status;}finally{select.disabled=false;}};
         actions.append(select);row.append(actions);$('server-rows').append(row);
       }
-      await this.loadJobs(false);
+      await this.loadJobs(false);if(this.visible&&this.openJobId)await this.openJob(this.openJobId);
     }catch(error){this.error(error);}finally{this.busy=false;}
   }
   async loadJobs(append=false) {
@@ -56,12 +58,26 @@ export class ServersPage {
   }
   async openJob(jobId) {
     try {
+      if(this.openJobId!==jobId){this.openJobId=jobId;this.logCursor=0;this.artifactSignature=null;$('job-logs').textContent='';}
       const {data}=await request(PREFIX+'/training-jobs/'+encodeURIComponent(jobId));
       $('job-detail').hidden=false;$('job-detail-title').textContent=data.action_id+' · '+data.trajectory_revision;
       $('job-detail-state').textContent=`${statuses[data.status]||data.status} / ${data.stage} · JOB ${data.job_id}`;
-      $('job-detail-reason').textContent=data.queue_reason;$('job-detail-summary').replaceChildren();
+      $('job-detail-reason').textContent=data.error?.message||`${data.queue_reason} · 已完成 ${data.progress.completed_iterations}/${data.progress.total_iterations} · 校验 ${data.validation_status} · 交付 ${data.delivery_status}`;$('job-detail-summary').replaceChildren();
       for(const [label,value] of [['训练服务器',data.training_server_id||'尚未分配'],['机器人',data.summary.robot||'go2'],['并行环境',data.summary.num_envs??'—'],['目标迭代',data.summary.iterations??'—'],['配置摘要',data.config_hash||'—']])$('job-detail-summary').append(element('dt',label),element('dd',String(value)));
       $('job-detail-config').textContent=JSON.stringify(data.resolved_config,null,2);
+      $('job-preview').hidden=!data.preview_available;
+      $('job-preview').onclick=()=>window.dispatchEvent(new CustomEvent('open-training-preview',{detail:data}));
+      $('job-cancel').disabled=['succeeded','failed','validation_failed','canceled'].includes(data.status);
+      $('job-cancel').onclick=async()=>{try{await request(PREFIX+'/training-jobs/'+data.job_id+'/cancel',{method:'POST',idempotencyKey:'cancel-'+data.job_id+'-'+data.attempt_id,body:{expected_attempt_id:data.attempt_id}});await this.openJob(data.job_id);}catch(error){this.error(error);}};
+      $('job-retry').hidden=!(data.status==='failed'&&['exporting','validating','packaging','uploading','done'].includes(data.stage));
+      $('job-retry').onclick=async()=>{try{await request(PREFIX+'/training-jobs/'+data.job_id+'/retry',{method:'POST',idempotencyKey:'retry-'+data.job_id+'-'+data.revision,body:{expected_attempt_id:data.attempt_id,stage:data.stage==='done'?'uploading':data.stage}});await this.openJob(data.job_id);}catch(error){this.error(error);}};
+      const artifactSignature=data.artifacts.map(a=>a.artifact_id).join(',');
+      if(this.artifactSignature!==artifactSignature){this.artifactSignature=artifactSignature;$('job-artifacts').replaceChildren();
+      for(const artifact of data.artifacts){const link=element('a',`${artifact.name} (${artifact.size_bytes} bytes)`);link.href=new URL(artifact.download_url,location.origin).pathname;link.download=artifact.name;const row=element('p');row.append(link);$('job-artifacts').append(row);if(artifact.name==='sim2sim.mp4'){const video=element('video');video.controls=true;video.preload='metadata';video.src=link.href;video.className='validation-video';$('job-artifacts').append(video);}}}
+      const logs=await request(PREFIX+'/training-jobs/'+data.job_id+'/logs?cursor='+this.logCursor);
+      for(const line of logs.data.items)$('job-logs').textContent+=`[${line.stage}] ${line.text}\n`;
+      this.logCursor=logs.data.next_cursor;
+      if($('job-logs').textContent.length>200000)$('job-logs').textContent=$('job-logs').textContent.slice(-150000);
       history.replaceState(null,'','#training-jobs/'+data.job_id);
     }catch(error){this.error(error);}
   }
