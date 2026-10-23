@@ -90,7 +90,9 @@ def run_agent(url, name, state_dir, enrollment_token, *, once=False, executor_co
             if 'pipeline' in locals():
                 (pipeline.work/'failure-stage.json').write_text(json.dumps({'stage':pipeline.stage}))
             outcome['result']={'stage':pipeline.stage if 'pipeline' in locals() else 'preflight', 'status':'canceled' if isinstance(exc,Canceled) else 'failed',
-                               'error':{'code':'EXECUTION_FAILED','message':str(exc)[-2000:]}}
+                               'error':{'code':'EXECUTION_FAILED','message':str(exc)[-2000:],
+                                        'stage':pipeline.stage if 'pipeline' in locals() else 'preflight',
+                                        'retryable':'pipeline' in locals() and pipeline.stage in ('exporting','validating','packaging','uploading')}}
     while True:
         try:
             resource={'gpu_available':gpu_available(executor_config) and thread is None} if executor_config else {}

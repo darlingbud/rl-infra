@@ -195,7 +195,9 @@ class Pipeline:
             packages=list(self.work.glob('*.go2pkg.zip'))
             if len(packages)!=1:raise ValueError('Expected exactly one generated action package')
             self.upload(packages[0],'action.go2pkg.zip')
-            self.upload(Path(str(packages[0])+'.sha256'),'action.go2pkg.zip.sha256')
+            sidecar=self.work/'action.go2pkg.zip.sha256'
+            sidecar.write_text(hashlib.sha256(packages[0].read_bytes()).hexdigest()+'  action.go2pkg.zip\n')
+            self.upload(sidecar,'action.go2pkg.zip.sha256')
         config_path=self.work/'resolved_config.json';config_path.write_text(json.dumps(config,ensure_ascii=False,indent=2))
         self.upload(config_path,'resolved_config.json')
         self.upload(run/'policy_interface.json','policy_interface.json')

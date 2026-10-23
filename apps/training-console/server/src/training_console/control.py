@@ -260,6 +260,9 @@ class ControlStore:
             result['config_hash'] = frozen.get('config_hash')
             result['resolved_config'] = frozen.get('resolved_config', {})
             result['summary'] = frozen.get('summary', {})
+            for field in ('code_revision','trajectory_sha256','template_version','template_id','conversion','input_id','robot_asset_sha256'):
+                result[field]=frozen.get(field)
+            result['run_id']=(frozen.get('resolved_config',{}).get('name','mimic')+'/'+row['attempt_id']) if row['server_id'] else None
             result['package_action_id']='action-'+hashlib.sha256((source+'\0'+result['action_id']).encode()).hexdigest()[:32]
             result['progress'] = {'iteration': None, 'completed_iterations': 0,
                                   'total_iterations': frozen.get('summary', {}).get('iterations', 7000)}
