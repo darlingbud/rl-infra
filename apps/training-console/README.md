@@ -2,6 +2,8 @@
 
 独立应用位于 `apps/training-console/`，不把网页、节点管理和回传依赖放进现有训练核心。
 
+对方接入请使用 [交接包与调用示例](handoff/README.md) 和 [对外 OpenAPI](handoff/openapi.json)，其中只包含当前已实现的合作方接口。内部 worker / 管理接口仍见 `contracts/openapi.yaml`。
+
 当前实现：
 
 - 本地完整 epoch 缓存与网页动画：N 步保存 N+1 帧；旧片段持续循环，新片段在周期边界切换。

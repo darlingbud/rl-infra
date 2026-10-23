@@ -1,0 +1,11 @@
+{
+  "display_name": "Go2 接入样例（非训练结果）",
+  "trajectory_revision": "fixture_v1",
+  "template_id": "mimic_action_delivery_v1",
+  "trajectory": {
+    "format": "keyframe_studio_npz_v1",
+    "download_url": "http://10.10.10.64:5175/REPLACE_WITH_FINAL_DOWNLOAD_PATH/keyframe-studio.npz",
+    "sha256": "f3a5dc6107993153436bde97e3a04278099074b5587c24d1488280740985bf1c",
+    "size_bytes": 6552
+  }
+}

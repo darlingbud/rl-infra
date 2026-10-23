@@ -8,7 +8,7 @@ info:
 servers:
 - url: http://127.0.0.1:8370
 - url: http://172.21.32.10:8370
-  description: Configured deployment target, not automatically deployed
+  description: Current private gateway; deployment reachability must be agreed with the caller
 paths:
   /api/local/session:
     get:

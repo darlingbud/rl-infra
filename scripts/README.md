@@ -8,6 +8,7 @@
 | `play.sh` | Isaac Lab 策略播放，使用 `SIM2REAL_PYTHON` |
 | `export.sh` | CPU 导出检查点，使用 `SIM2REAL_PYTHON` |
 | `sim2sim.sh` | ONNX + MuJoCo 闭环，使用 `SIM2REAL_MUJOCO_PYTHON` |
+| `onnxplay.sh` | ONNX → Unitree Python SDK → 本机 Unitree MuJoCo，固定 lo/domain 77 |
 | `onnxreal.sh` | 单次实机验证；`--dry-run` 才是完全离线 |
 | `download.sh` | 从配置的服务器下载训练检查点 |
 | `servers.sh` | 读取服务器清单 |
@@ -18,4 +19,4 @@
 | `select_python.sh` | 服务器辅助脚本使用的解释器选择逻辑 |
 
 参数以脚本和 CLI 的 `--help` 为准。环境与日志见 [基础设施指南](../docs/infrastructure/README.md)，
-模型与验证见 [验证指南](../docs/validation/README.md)。服务、OTA 和旧 SDK 编排脚本不在本项目范围内。
+模型与验证见 [验证指南](../docs/validation/README.md)。onnxplay 只做本机单次验证；服务和 OTA 仍在独立运行时仓库。

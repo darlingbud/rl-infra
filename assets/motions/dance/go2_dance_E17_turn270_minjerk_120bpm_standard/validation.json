@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0",
+  "tool": "sim2real-motion",
+  "tool_version": "0.1.0",
+  "status": "partial",
+  "training_ready": false,
+  "motion_id": "go2_dance_E17_turn270_minjerk_120bpm_standard",
+  "revision": "import-20261020-v1",
+  "profile": "training",
+  "hashes": {
+    "motion.npz": "985f265c3d906ab0fdc43a6762e2d885a57394d6f18287c32da5dea4075d41b2",
+    "motion_manifest.json": "4a965f32fd23a1253d548d95297f28f8fb633529c283f707fd4371b649d57172"
+  },
+  "checks": {
+    "structure": "passed",
+    "time_and_rotation": "passed",
+    "asset_resolution": "passed",
+    "kinematics": "passed",
+    "task_requirements": "not_run",
+    "dynamics_and_tracking": "not_run",
+    "joint_position_limits": "passed",
+    "joint_velocity_limits": "passed",
+    "velocity_consistency": "passed"
+  },
+  "tolerances": {
+    "time_atol_s": 1e-08,
+    "time_rtol": 1e-06,
+    "quaternion_norm_atol": 1e-05
+  },
+  "asset_manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde",
+  "source_asset_manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde",
+  "contact_mapping_matches": true,
+  "fk": {
+    "position_tolerance_m": 1e-05,
+    "orientation_tolerance_rad": 0.001,
+    "bodies": {
+      "base": {
+        "max_position_error_m": 0.0,
+        "max_orientation_error_rad": 4.712160915387242e-08
+      },
+      "FL_foot": {
+        "max_position_error_m": 3.3196723797445214e-08,
+        "max_orientation_error_rad": 0.0004247719040819255
+      },
+      "FR_foot": {
+        "max_position_error_m": 3.3196723397589156e-08,
+        "max_orientation_error_rad": 0.0004247719040819255
+      },
+      "RL_foot": {
+        "max_position_error_m": 3.550236378425093e-08,
+        "max_orientation_error_rad": 0.00042196677983503343
+      },
+      "RR_foot": {
+        "max_position_error_m": 3.429257092288842e-08,
+        "max_orientation_error_rad": 0.0004320726200146978
+      }
+    },
+    "status": "passed"
+  },
+  "velocity_consistency": {
+    "method": "velocities generated once from the final uniformly sampled trajectory",
+    "joint_max_abs_error_rad_s": 0.0,
+    "body_linear_max_abs_error_m_s": 0.0,
+    "body_angular_max_abs_error_rad_s": 0.0
+  }
+}

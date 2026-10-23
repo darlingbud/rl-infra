@@ -1,0 +1,11 @@
+{
+  "display_name": "Go2 接入样例（非训练结果）",
+  "trajectory_revision": "fixture_v1",
+  "template_id": "mimic_action_delivery_v1",
+  "trajectory": {
+    "format": "rl_infra_motion_bundle_zip_v1",
+    "download_url": "http://10.10.10.64:5175/REPLACE_WITH_FINAL_DOWNLOAD_PATH/motion-bundle.zip",
+    "sha256": "b438dc33508c7f0b270bcc18a0a4fa1a547408b45abcf983d2b14bf36f0492cc",
+    "size_bytes": 31614
+  }
+}
