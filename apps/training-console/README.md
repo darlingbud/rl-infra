@@ -11,7 +11,9 @@
 - 轨迹下载、摘要校验、标准 bundle 预检与 Keyframe Studio NPZ 转换，冻结默认配置。
 - 幂等创建正式任务、持久化排队、服务器筛选及任务配置详情。
 
-**训练执行器尚未启用。** 当前 worker 只注册与心跳，不领取任务或启动训练；正式任务只排队，API 返回 executor_enabled=false 和 queue_reason，页面显示明确提示。真实训练姿态采集、GPU 调度执行、自动导出、MuJoCo 录像和动作端产物回传仍属于后续实现，不能将登记在线或队列创建成功当作训练开始。
+执行器可通过网关 `executor_enabled=true` 和 worker 的 `--executor-config` 显式启用。已接通单 GPU 任务领取、冻结输入下载、原生 Mimic 训练、日志/进度、真实 epoch、TorchScript/ONNX 导出、MuJoCo 离屏录像、质量判定及动作包上传。质量失败只发布诊断产物，等待动作服务按交付事件导入并确认；未配置对方 callback_url 时保留 awaiting_import，不宣称附件已关联。
+
+2026-10-23 在 server3 完成 32 环境、2 轮真实 GPU 冒烟：检查点、ONNX、完整 25 帧 epoch、1280×720/30fps 视频、完整视频解码及网关上传均通过。模型质量未通过，未作为成功交付；同一真实 ONNX 的独立打包格式测试通过源模型数值对比和 ZIP 回读。默认 4096 环境/7000 轮及模型质量尚未完成完整验收。
 
 ## 本地动画与服务器页面
 
@@ -33,7 +35,7 @@ TRAINING_CONSOLE_PYTHON 可指定服务解释器。脚本会自行定位应用�
 
 ## 固定网关配置
 
-网关部署目标为 172.21.32.10，其余节点可动态增减。代码没有自动部署到该机器；public_url、监听地址和可达性由操作者部署时配置。
+网关部署目标为 172.21.32.10，其余节点可动态增减。网关已部署于该机器；部署配置和秘密文件位于源码目录之外。public_url、监听地址和可达性由部署配置管理。
 
 复制示例，按环境修改配置；本地配置和身份文件均被忽略，不提交凭据：
 
@@ -47,7 +49,7 @@ bash apps/training-console/run.sh --config apps/training-console/config/gateway.
 
 三种凭据必须不同且至少 32 字符，分别供管理员、轨迹服务和首次节点登记使用。应通过部署环境的秘密配置持久管理，不每次重启重新生成；示例仅演示生成方式。节点独立凭据在注册时建立，网关只保存其摘要。
 
-示例 gateway 模式监听 0.0.0.0:8370，只接受 allowed_hosts 中的 Host，请将网关置于受保护内网或 HTTPS 反向代理后。使用反向代理时可将 host 改为 127.0.0.1，public_url 设为真实 HTTPS origin。网关模式启动前强制检查凭据，禁用所有 /api/local/ 动画模拟入口。
+示例 gateway 模式只监听内网 172.21.32.10:8370，只接受 allowed_hosts 中的 Host，请将网关置于受保护内网或 HTTPS 反向代理后。使用反向代理时可将 host 改为 127.0.0.1，public_url 设为真实 HTTPS origin。网关模式启动前强制检查凭据，禁用所有 /api/local/ 动画模拟入口。
 
 浏览器用管理员凭据登录，服务生成 HttpOnly、SameSite=Strict 会话，不把凭据存进 localStorage；public_url 为 HTTPS 时会话带 Secure。轨迹服务使用集成 Bearer 调用 /api/integrations/v1/，不能管理节点调度设置。worker 使用单独的 /api/worker/v1/ 协议。
 
@@ -63,7 +65,7 @@ PYTHONPATH=apps/training-console/server/src python3 -m training_console worker \
 
 首次使用 TRAINING_CONSOLE_ENROLLMENT_TOKEN，可用 --enrollment-token-env 修改变量名。server_id 和节点秘密在发出首次注册前已保存到 worker-identity.json，文件权限 0600；因此首次响应丢失后重试不会重复登记。之后使用独立节点凭据，换 IP、重启仍使用相同 state-dir；不要复制一份身份给两台机器。
 
-每次启动生成新 boot_id，网关拒绝旧实例的心跳。默认每 10 秒心跳，30 秒失联标离线。管理员可排空、停用或退役节点；退役不删除任务历史。active API job 未处理完不能退役。当前 agent 明确报告 executor_enabled=false，可调度数量因此为 0，在线数单独显示，不将“可联网”误报为“能执行训练”。
+每次启动生成新 boot_id，网关拒绝旧实例的心跳。默认每 10 秒心跳，30 秒失联标离线。管理员可排空、停用或退役节点；退役不删除任务历史。active API job 未处理完不能退役。未提供 executor-config 时 agent 仅登记。执行器启动时检查训练和后处理环境，默认要求 GPU 无其他计算进程且至少空闲 16000 MiB；只用 GPU 资源信息判断是否能领取，不将外部进程加入任务统计。登记在线但 GPU 忙碌的节点不会领取新任务。
 
 使用 --once 可完成一次注册与心跳检查后退出。网关中断时 agent 重试心跳，不创建另一个身份。SQLite 文件始终位于网关本机，不与 worker 通过网络文件系统共享。
 
@@ -86,7 +88,7 @@ POST /api/integrations/v1/actions/{action_id}/training-preview 接收轨迹 revi
 
 配置预览成功后，使用 Idempotency-Key 调用 POST .../actions/{action_id}/training-jobs，正文仅为 preview_id。同一动作和轨迹版本最多一个活动 job，重复请求返回原任务。job_id 计数，不按 attempt、进程或 run 重复计数。未分配任务计入全局队列，各服务器仅计当前 attempt 所属任务；退役历史单列，来源之间隔离。
 
-接口、请求和节点协议详见 [OpenAPI](contracts/openapi.yaml)，完整设计见[主 Spec](../../docs/infrastructure/mimic-training-pipeline-spec.md)。当前正式任务的 preview_url 为 null，尚未启用真实训练动画；模拟动画只在本地模式使用。
+接口、请求和节点协议详见 [OpenAPI](contracts/openapi.yaml)，完整设计见[主 Spec](../../docs/infrastructure/mimic-training-pipeline-spec.md)。启用执行器后正式任务返回真实动画 preview_url；观看租约有效时采样一个环境的完整 rollout，数据经 worker 租约认证回传。模拟动画仍只在本地模式使用。
 
 ## 动画测试
 
@@ -120,3 +122,49 @@ TRAINING_CONSOLE_CONVERSION_PYTHON=/path/to/converter/python \
 ```
 
 覆盖完整缓存、原始 JSON 摘要、持久化、并发与幂等、attempt 隔离、cookie/Bearer 权限、节点身份与凭据、首次注册响应丢失、心跳失联、退役统计、正式任务去重，以及两种源格式的 CPU 转换。真实训练吞吐下降不超过 5% 仍是待验证目标，本版本没有该实测结果。
+
+## 真实执行器与持久运行
+
+网关显式设置 executor_enabled=true。worker 使用独立配置，运行：
+
+```bash
+PYTHONPATH=apps/training-console/server/src python3 -m training_console worker \
+  --gateway-url http://172.21.32.10:8370 --name server3 \
+  --state-dir /home/xiaoyang/.local/share/rl-infra/training-console/worker \
+  --executor-config apps/training-console/config/worker.example.json
+```
+
+由 systemd 用户服务托管，Restart=on-failure、KillMode=control-group，开启用户 linger 后可在退出 SSH 后继续运行。生产配置和 enrollment 环境文件权限设为 0600。同一用户同一 GPU 还使用文件锁，避免重复 agent。API 不接受外部 shell 命令、任意 Hydra 覆盖或解释器路径。
+
+轨迹时长模板：episode_length_s=T/50，覆盖 T 帧；校验时长=(T-1)/50。短动作不保留 10 秒下限，因为动作包导出器要求 episode horizon 与有效参考帧覆盖一致。motion.loop_mode=manifest、清单 none、末尾重置不变。
+
+每个任务有租约、boot_id 和 attempt_id；网关断线时继续本地训练，日志保留在 events.jsonl 并重试上传。失联任务进入 recovering，不自动分配第二份。节点重启后检查旧子进程是否已停止，确认后标记失败以便显式重试。失败的导出/校验/打包/上传可在原节点重试，复用完整检查点、已验证导出和不可变产物；训练阶段失败的重新训练入口尚未提供，需要重新下发。当前不迁移只有原节点本地保存的后处理任务。
+
+GET /training-jobs/{job_id}/logs 支持整数 cursor，页面每 5 秒轮询。取消等待进程组停止后确认 canceled。实时日志 SSE 和指标曲线仍未实现；指标快照可作为产物下载。
+
+真实 GPU 冒烟命令见 server/tests/smoke_gpu.py，必须显式指定 --output 新目录、--root、--train-python、--post-python；它启动隔离临时网关并固定使用 32 环境/2 轮，不修改生产模板和正式任务库。
+
+## 动作端交付
+
+配置 callback_url 和独立 callback_token_env 后，网关以持久化事件回调对方。仅接受 202、匹配 event_id 和 accepted=true 为接收成功，之后等待 delivery-ack。事件不变，失败按 10/30/120/600/1800 秒退避，最多六次投递；接收后 30 分钟未确认标记交付失败。未配置回调时不向任何动作页面写入。
+
+GET .../delivery-event 提供不可变事件，GET .../artifacts 和 .../artifacts/{artifact_id} 使用集成或浏览器鉴权。对方回执必须列出该事件全部产物的 ID、摘要及对方 attachment_id；重复相同回执幂等，旧 attempt 和冲突回执拒绝。详情页展示“训练完成待导入”和最终质量，不把计算结束当成动作附件已关联。
+
+## 环境配置与验收
+
+server2、server3 的训练环境沿用已有 env_isaaclab（Python 3.11、PyTorch 2.7.0+cu128、Isaac Lab 0.47.2），不通过普通 pip 清单重装 Isaac Sim/CUDA。
+
+两台服务器新增完全独立的运行环境：`/home/xiaoyang/.local/share/rl-infra/training-console/runtime-env`，不继承训练环境 site-packages。它统一提供 CPU 轨迹转换、ONNX Runtime、MuJoCo EGL、H.264 编解码和动作包导出。server2 的 converter_python、server3 的 post_python 已切换至该环境；原 post-env 和配置备份保留。
+
+主依赖见 [runtime-requirements.txt](deploy/runtime-requirements.txt)，完整传递依赖和 wheel SHA256 见 [runtime-requirements.lock](deploy/runtime-requirements.lock)。锁文件针对 Python 3.11 / Linux x86_64；离线 wheelhouse 保存在两台机器的 `~/.cache/rl-infra/training-console/runtime-wheels/`，必须与锁文件一起保存。ANTLR 的纯 Python wheel 已在准备阶段构建，不依赖服务器在线拉取构建工具；重新构建 wheel 需要同步更新锁中的 SHA256。
+
+```bash
+python3 apps/training-console/deploy/setup_runtime.py \
+  --base-python /home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python \
+  --prefix /home/xiaoyang/.local/share/rl-infra/training-console/runtime-env \
+  --wheelhouse /home/xiaoyang/.cache/rl-infra/training-console/runtime-wheels
+```
+
+使用 [check_environment.py](deploy/check_environment.py) 指定 --root、--app-root、--train-python、--runtime-python、--output 新目录，可检查训练 CUDA/RSL fork、原生 ONNX 导出、跨环境数值对比、独立环境隔离、EGL 渲染、H.264 编码和解码，以及两种约定轨迹格式的 CPU 处理。它不启动 Isaac Sim 或训练任务，也不验证对方尚未提供的任意 NPZ 文件。
+
+服务器验收记录位于 `~/.local/share/rl-infra/training-console/environment-reports/20261023-complete/environment.json`，目录同时保存依赖 freeze、转换记录、编码测试视频和探针模型。server3 另用此前真实训练导出的策略验证新环境中的完整 MuJoCo 录像，报告位于 `environment-reports/20261023-isolated/native-policy-validation/`。模型质量判定与环境是否可用分开记录。

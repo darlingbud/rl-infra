@@ -73,6 +73,8 @@ class ConversionIntegrationTests(unittest.TestCase):
         self.assertEqual(preview['resolved_config']['motion']['loop_mode'], 'manifest')
         self.assertEqual(preview['summary']['iterations'], 7000)
         self.assertTrue(preview['resolved_config']['task']['terminate_at_motion_end'])
+        self.assertLessEqual(preview['motion_duration_s'],preview['resolved_config']['task']['episode_length_s'])
+        self.assertAlmostEqual(preview['resolved_config']['task']['episode_length_s']-preview['motion_duration_s'],.02)
         self.assertTrue(preview['resolved_config']['motion']['bundle'].startswith('sha256:'))
         job = self.control.create_job('board', 'step-action', {'preview_id': preview['preview_id']}, 'key', 'http://gateway')
         self.assertEqual(job['status'], 'queued')

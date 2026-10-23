@@ -188,3 +188,22 @@ class GatewayHttpTests(unittest.TestCase):
         summary = self.call(prefix + '/servers', token=self.settings.integration_token)[1]
         self.assertEqual(summary['unassigned_counts']['queued'], 1)
         self.rejected(422, prefix + '/training-jobs?limit=999', token=self.settings.integration_token)
+
+    def test_authenticated_video_ranges_and_unsatisfiable_requests(self):
+        import hashlib
+        from pathlib import Path
+        control=self.server.control
+        preview=control.save_preview(self.settings.source_id,'video','v1','a'*64,{})
+        job=control.create_job(self.settings.source_id,'video',{'preview_id':preview['preview_id']},'video',self.url)
+        aid=str(uuid4());raw=b'0123456789'
+        directory=control.execution.directory/'artifacts'/job['job_id'];directory.mkdir(parents=True)
+        (directory/aid).write_bytes(raw)
+        with control.transaction():control.db.execute('INSERT INTO artifacts VALUES (?,?,?,?,?,1)',(aid,job['job_id'],'sim2sim.mp4',hashlib.sha256(raw).hexdigest(),len(raw)))
+        path='/api/integrations/v1/training-jobs/'+job['job_id']+'/artifacts/'+aid
+        self.rejected(401,path)
+        for value,expected in [('bytes=2-5',b'2345'),('bytes=-3',b'789'),('bytes=7-',b'789')]:
+            request=Request(self.url+path,headers={'Range':value,'Authorization':'Bearer '+self.settings.integration_token})
+            with self.opener.open(request,timeout=5) as response:
+                self.assertEqual(response.status,206);self.assertEqual(response.read(),expected)
+                self.assertEqual(response.headers['Accept-Ranges'],'bytes')
+        self.rejected(416,path,token=self.settings.integration_token,headers={'Range':'bytes=99-'})

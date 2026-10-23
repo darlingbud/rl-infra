@@ -77,9 +77,16 @@ class ClipStore:
                     'stream_status': session['state'], 'status': 'running' if session['state'] == 'open' else 'succeeded',
                     'latest': self._descriptor(row) if row else None}
 
-    def publish(self, raw, job_id, attempt_id, epoch):
+    def ensure_job(self, job_id, attempt_id):
+        with self.transaction():
+            self.db.execute('INSERT OR IGNORE INTO sessions VALUES (?, ?, NULL, 1, ?, ?)',
+                            (job_id,attempt_id,'open',now()))
+            if self.session(job_id)['attempt_id'] != attempt_id:
+                raise Problem(409,'ATTEMPT_CHANGED','Preview attempt changed')
+
+    def publish(self, raw, job_id, attempt_id, epoch, *, training=False):
         clip = validate(decode(raw), ASSET, job_id=job_id, attempt_id=attempt_id, epoch=epoch,
-                        allowed_sources=('simulation', 'recording'))
+                        allowed_sources=('training',) if training else ('simulation', 'recording'))
         digest = hashlib.sha256(raw).hexdigest()
         with self.transaction():
             session = self.session(job_id)
@@ -102,6 +109,8 @@ class ClipStore:
                             (clip['clip_id'], job_id, attempt_id, epoch, digest, now(),
                              clip['duration_s'], len(clip['frames']), raw))
             self.db.execute('UPDATE sessions SET epoch=?, revision=revision+1 WHERE job_id=?', (epoch, job_id))
+            if training:
+                self.db.execute('DELETE FROM clips WHERE job_id=? AND epoch<?',(job_id,epoch-1))
             row = self.db.execute(f'SELECT {CLIP_COLUMNS} FROM clips WHERE clip_id=?', (clip['clip_id'],)).fetchone()
             return 201, self._descriptor(row) | {'duplicate': False}
 

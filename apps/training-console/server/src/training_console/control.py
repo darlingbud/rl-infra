@@ -86,12 +86,23 @@ class ControlStore:
             raise ValueError('Local demo and gateway must use different data directories')
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO metadata VALUES ('mode', ?)", (settings.mode,))
+        from .execution import ExecutionStore
+        self.execution = ExecutionStore(self)
+        from .delivery import Delivery
+        self.delivery = Delivery(self)
 
     @contextmanager
     def transaction(self):
         with self.lock:
-            with self.db:
+            outer = not self.db.in_transaction
+            if outer:self.db.execute('BEGIN IMMEDIATE')
+            try:
                 yield
+            except BaseException:
+                if outer:self.db.rollback()
+                raise
+            else:
+                if outer:self.db.commit()
 
     def close(self):
         with self.lock:
@@ -128,10 +139,9 @@ class ControlStore:
         boot = uuid_string(body.get('boot_id'), 'boot_id')
         capabilities = body.get('capabilities', {})
         require(isinstance(capabilities, dict), 'capabilities', 'Expected a capability object')
-        # This release is a registry/heartbeat agent, not a training executor.
-        require(capabilities.get('executor_enabled', False) is False, 'capabilities.executor_enabled',
-                'This release does not enable automatic training execution')
-        capabilities = {**capabilities, 'executor_enabled': False}
+        require(type(capabilities.get('executor_enabled', False)) is bool, 'capabilities.executor_enabled', 'Expected boolean')
+        require(not capabilities.get('executor_enabled') or self.settings.executor_enabled,
+                'capabilities.executor_enabled', 'Gateway executor admission is disabled')
         require(len(json.dumps(capabilities)) <= 8192, 'capabilities', 'Capability report too large')
         server = body.get('server_id')
         if server is not None:
@@ -167,10 +177,15 @@ class ControlStore:
 
     def heartbeat(self, token, body):
         with self.transaction():
+            self.execution.expire()
             node = self.node_auth(token, body)
+            if 'gpu_available' in body:
+                require(type(body['gpu_available']) is bool,'gpu_available','Expected boolean')
+                capabilities=json.loads(node['capabilities']);capabilities['gpu_available']=body['gpu_available']
+                self.db.execute('UPDATE nodes SET capabilities=? WHERE server_id=?',(json.dumps(capabilities),node['server_id']))
             self.db.execute('UPDATE nodes SET heartbeat=? WHERE server_id=?', (time.time(), node['server_id']))
             return {'server_id': node['server_id'], 'scheduling_status': node['scheduling'],
-                    'heartbeat_at': stamp(), 'executor_enabled': False}
+                    'heartbeat_at': stamp(), 'executor_enabled': self.settings.executor_enabled}
 
     def set_scheduling(self, server_id, status):
         require(status in SCHEDULING, 'scheduling_status', 'Unknown scheduling state')
@@ -245,11 +260,20 @@ class ControlStore:
             result['config_hash'] = frozen.get('config_hash')
             result['resolved_config'] = frozen.get('resolved_config', {})
             result['summary'] = frozen.get('summary', {})
+            for field in ('code_revision','trajectory_sha256','template_version','template_id','conversion','input_id','robot_asset_sha256'):
+                result[field]=frozen.get(field)
+            result['run_id']=(frozen.get('resolved_config',{}).get('name','mimic')+'/'+row['attempt_id']) if row['server_id'] else None
+            result['package_action_id']='action-'+hashlib.sha256((source+'\0'+result['action_id']).encode()).hexdigest()[:32]
             result['progress'] = {'iteration': None, 'completed_iterations': 0,
                                   'total_iterations': frozen.get('summary', {}).get('iterations', 7000)}
             result.update(validation_status='pending', delivery_status='pending', heartbeat_at=None, error=None, artifacts=[])
-            result['executor_enabled'] = False
-            result['queue_reason'] = '训练执行器尚未启用；任务仅持久化排队'
+            result['executor_enabled'] = self.settings.executor_enabled
+            result['queue_reason'] = '等待空闲 GPU 节点领取' if self.settings.executor_enabled else '训练执行器尚未启用；任务仅持久化排队'
+            if result['status']!='queued':result['queue_reason']='训练计算完成，等待动作端导入确认' if result['stage']=='done' else ''
+            result.update(self.execution.snapshot(job, public_url))
+            if self.settings.executor_enabled:
+                result['preview_url']=result['detail_url']+'/preview'
+                result['preview_available']=True
             return result
 
     def jobs(self, source, public_url, *, server=None, status=None, stage=None, limit=20, cursor=0, action=None):
@@ -286,7 +310,7 @@ class ControlStore:
                     'registered_server_count': sum(r['scheduling'] != 'retired' for r in rows),
                     'online_server_count': sum(n['worker_status'] == 'online' and n['scheduling_status'] != 'retired' for n in nodes),
                     'schedulable_server_count': sum(n['worker_status'] == 'online' and n['scheduling_status'] == 'enabled' and
-                                                   n['capabilities'].get('executor_enabled') is True for n in nodes),
+                                                   n['capabilities'].get('executor_enabled') is True and n['capabilities'].get('gpu_available',False) for n in nodes),
                     'servers': nodes, 'global_counts': counts(jobs),
                     'unassigned_counts': counts([j for j in jobs if j['server_id'] is None]),
-                    'retired_counts': counts(retired_jobs), 'as_of': stamp(), 'executor_enabled': False}
+                    'retired_counts': counts(retired_jobs), 'as_of': stamp(), 'executor_enabled': self.settings.executor_enabled}

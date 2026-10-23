@@ -1,5 +1,7 @@
-export async function request(path, {method='GET', body, etag, signal} = {}) {
+import {sha256Fallback} from './sha256.js';
+export async function request(path, {method='GET', body, etag, signal, idempotencyKey} = {}) {
   const headers = {};
+  if(idempotencyKey)headers['Idempotency-Key']=idempotencyKey;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (etag) headers['If-None-Match'] = etag;
   const response = await fetch(path, {method, headers, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body), signal, cache:'no-cache'});
@@ -15,6 +17,7 @@ export async function request(path, {method='GET', body, etag, signal} = {}) {
 }
 
 export async function sha256(buffer) {
+  if(!globalThis.crypto?.subtle)return sha256Fallback(buffer);
   const digest = await crypto.subtle.digest('SHA-256', buffer);
   return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, '0')).join('');
 }

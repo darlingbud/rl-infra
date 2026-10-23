@@ -710,3 +710,5 @@ td { padding: 16px 18px; border-bottom: 1px solid var(--border); color: var(--te
   .app-nav button { font-size: 10px; padding: 6px; }
   .gateway-card { align-items: flex-start; flex-direction: column; }
 }
+.training-logs { max-height: 460px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 monospace; background: #0b1419; padding: 16px; }
+.validation-video { display: block; width: 100%; max-width: 960px; background: #080e12; }

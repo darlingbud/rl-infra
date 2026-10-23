@@ -1,0 +1,10 @@
+# CPU motion conversion, ONNX verification, MuJoCo EGL video, and package export.
+# Kept separate from the existing Isaac Lab / CUDA training environment.
+numpy==1.26.0
+hydra-core==1.3.2
+omegaconf==2.3.0
+onnx==1.18.0
+onnxruntime==1.23.2
+mujoco==3.13.0
+imageio-ffmpeg==0.6.0
+Pillow==11.3.0

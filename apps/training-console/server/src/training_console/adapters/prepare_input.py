@@ -36,7 +36,12 @@ def main():
     duration = len(motion.arrays['timestamps']) / 50
     config = compose_experiment(args.root, ['experiment=mimic', 'motion.bundle=' + str(bundle),
                                           'motion.loop_mode=manifest', 'task.terminate_at_motion_end=true',
-                                          'task.episode_length_s=' + str(max(10, duration))]).config
+                                          'task.episode_length_s=' + str(duration)]).config
+    if (config.action.kind != 'reference_residual' or config.action.clip is not None
+            or config.observation.normalization != 'running' or list(config.observation.history_offsets) != [0]
+            or list(config.observation.actor_history_terms) or list(config.observation.future_reference_offsets)
+            or config.motion.chain != 'none'):
+        raise ValueError('Default template is outside the supported stateless action-package contract')
     resolved = OmegaConf.to_container(config, resolve=True)
     bundle_hash = hashlib.sha256((bundle / 'motion_manifest.json').read_bytes() + (bundle / 'motion.npz').read_bytes()).hexdigest()
     # Hash a portable reference, not the gateway's temporary absolute path.
@@ -44,10 +49,10 @@ def main():
     canonical = json.dumps(resolved, sort_keys=True, separators=(',', ':'), allow_nan=False)
     payload = {'template_version': '1', 'template_id': 'mimic_action_delivery_v1',
                'config_hash': hashlib.sha256(canonical.encode()).hexdigest(), 'resolved_config': resolved,
-               'bundle_sha256': bundle_hash,
+               'bundle_sha256': bundle_hash, 'motion_duration_s': (len(motion.arrays['timestamps'])-1)/50,
                'summary': {'robot': 'go2', 'num_envs': config.train.num_envs, 'iterations': config.train.iterations,
                            'seed': config.train.seed, 'playback_mode': 'once', 'validation_backend': 'mujoco_native'},
-               'notices': ['单次轨迹，末尾重置；当前发布版本只排队，训练执行器尚未启用']}
+               'notices': ['单次轨迹，末尾重置；等待在线且 GPU 空闲的执行节点']}
     revision = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=args.root, capture_output=True, text=True, check=True)
     payload['code_revision'] = revision.stdout.strip()
     payload['source_config_hashes'] = experiment.source_hashes

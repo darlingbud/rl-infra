@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: Training Console Gateway and Epoch Preview
-  version: 0.2.0
-  description: Authenticated gateway registry, CPU trajectory preparation and durable
-    API job queue. Worker execution is disabled. Local mode separately offers synthetic/recorded
-    epoch previews.
+  version: 0.3.0
+  description: Authenticated gateway, frozen CPU motion preparation, leased GPU execution,
+    training logs, complete watched epochs, native MuJoCo video and action artifacts.
+    Final delivery requires action-side acknowledgement.
 servers:
 - url: http://127.0.0.1:8370
 - url: http://172.21.32.10:8370
@@ -166,6 +166,9 @@ paths:
                     - type: 'null'
         '304':
           description: Snapshot unchanged; viewing subscription still needs renewal
+      security:
+      - bearerAuth: []
+      - browserSession: []
   /api/integrations/v1/training-jobs/{job_id}/attempts/{attempt_id}/preview/clips/{clip_key}:
     parameters:
     - $ref: '#/components/parameters/Job'
@@ -209,6 +212,9 @@ paths:
           description: Clip unchanged
         '404':
           description: Unknown clip
+      security:
+      - bearerAuth: []
+      - browserSession: []
   /api/integrations/v1/training-jobs/{job_id}/preview/subscriptions:
     parameters:
     - $ref: '#/components/parameters/Job'
@@ -221,6 +227,9 @@ paths:
           description: subscription_id and expires_at; TTL 30 seconds
         '409':
           $ref: '#/components/responses/Conflict'
+      security:
+      - bearerAuth: []
+      - browserSession: []
   /api/integrations/v1/training-jobs/{job_id}/preview/subscriptions/{subscription_id}/renew:
     parameters:
     - $ref: '#/components/parameters/Job'
@@ -241,6 +250,9 @@ paths:
           description: Subscription expired; create a new one
         '409':
           $ref: '#/components/responses/Conflict'
+      security:
+      - bearerAuth: []
+      - browserSession: []
   /api/session:
     get:
       operationId: consoleSession
@@ -374,12 +386,12 @@ paths:
         type: string
     get:
       operationId: readApiJob
-      description: Frozen configuration and queued job state; executor_enabled=false,
-        preview_url=null
+      description: Frozen configuration and queued job state; executor_enabled follows
+        deployment config, preview_url=null
       responses:
         '200':
-          description: Frozen configuration and queued job state; executor_enabled=false,
-            preview_url=null
+          description: Frozen configuration and queued job state; executor_enabled
+            follows deployment config, preview_url=null
         '401':
           description: Missing or invalid identity
         '422':
@@ -529,12 +541,12 @@ paths:
   /api/worker/v1/heartbeat:
     post:
       operationId: workerHeartbeat
-      description: Per-node credential and current boot_id required; no training jobs
-        are claimed
+      description: Per-node credential and current boot_id required; job claims use
+        a separate operation
       responses:
         '200':
-          description: Per-node credential and current boot_id required; no training
-            jobs are claimed
+          description: Per-node credential and current boot_id required; job claims
+            use a separate operation
         '401':
           description: Missing or invalid identity
         '422':
@@ -551,6 +563,464 @@ paths:
               properties:
                 server_id: *id001
                 boot_id: *id001
+  /api/integrations/v1/training-jobs/{job_id}/logs:
+    get:
+      operationId: trainingLogs
+      parameters:
+      - &id002
+        $ref: '#/components/parameters/Job'
+      - name: cursor
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 200
+      responses:
+        '200':
+          description: Ordered cursor-based stage logs; no SSE
+  /api/integrations/v1/training-jobs/{job_id}/artifacts:
+    get:
+      operationId: trainingArtifacts
+      parameters:
+      - *id002
+      responses:
+        '200':
+          description: Complete immutable artifacts
+  /api/integrations/v1/training-jobs/{job_id}/delivery-event:
+    get:
+      operationId: deliveryEvent
+      parameters:
+      - *id002
+      responses:
+        '200':
+          description: Frozen training.artifacts_ready event
+  /api/integrations/v1/training-jobs/{job_id}/artifacts/{artifact_id}:
+    get:
+      operationId: downloadTrainingArtifact
+      parameters:
+      - *id002
+      - name: artifact_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Authenticated full file download
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+  /api/integrations/v1/training-jobs/{job_id}/cancel:
+    post:
+      operationId: cancelTrainingJob
+      parameters:
+      - *id002
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_attempt_id
+      responses:
+        '202':
+          description: Accepted; cancellation waits for child process stop; postprocessing
+            retry stays on its original node; delivery acknowledgement verifies all
+            artifact digests
+        '409':
+          description: Attempt, lease or delivery identity conflict
+  /api/integrations/v1/training-jobs/{job_id}/retry:
+    post:
+      operationId: retryPostprocessing
+      parameters:
+      - *id002
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_attempt_id
+              - stage
+      responses:
+        '202':
+          description: Accepted; cancellation waits for child process stop; postprocessing
+            retry stays on its original node; delivery acknowledgement verifies all
+            artifact digests
+        '409':
+          description: Attempt, lease or delivery identity conflict
+  /api/integrations/v1/training-jobs/{job_id}/delivery-ack:
+    post:
+      operationId: acknowledgeDelivery
+      parameters:
+      - *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - attempt_id
+              - event_id
+              - delivery_id
+              - artifacts
+      responses:
+        '200':
+          description: Accepted; cancellation waits for child process stop; postprocessing
+            retry stays on its original node; delivery acknowledgement verifies all
+            artifact digests
+        '409':
+          description: Attempt, lease or delivery identity conflict
+  /api/worker/v1/claim:
+    post:
+      operationId: workerClaim
+      description: Atomically claim one queued job or replay the same held lease;
+        no automatic reassignment of lost work
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - server_id
+              - boot_id
+              - gpu_available
+              properties:
+                server_id:
+                  type: string
+                  format: uuid
+                boot_id:
+                  type: string
+                  format: uuid
+                job_id:
+                  type: string
+                  format: uuid
+                attempt_id:
+                  type: string
+                  format: uuid
+                lease:
+                  type: string
+                  writeOnly: true
+                gpu_available:
+                  type: boolean
+                  const: true
+      responses:
+        '200':
+          description: Accepted
+        '201':
+          description: Complete training clip accepted
+        '401':
+          description: Worker identity rejected
+        '409':
+          description: Execution, attempt, boot or immutable data conflict
+        '422':
+          description: Invalid bounded input
+  /api/worker/v1/input:
+    post:
+      operationId: workerInput
+      description: Frozen manifest/NPZ in base64 chunks of at most 1 MiB
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - server_id
+              - boot_id
+              - job_id
+              - attempt_id
+              - lease
+              properties:
+                server_id:
+                  type: string
+                  format: uuid
+                boot_id:
+                  type: string
+                  format: uuid
+                job_id:
+                  type: string
+                  format: uuid
+                attempt_id:
+                  type: string
+                  format: uuid
+                lease:
+                  type: string
+                  writeOnly: true
+      responses:
+        '200':
+          description: Accepted
+        '201':
+          description: Complete training clip accepted
+        '401':
+          description: Worker identity rejected
+        '409':
+          description: Execution, attempt, boot or immutable data conflict
+        '422':
+          description: Invalid bounded input
+  /api/worker/v1/report:
+    post:
+      operationId: workerReport
+      description: Monotonic stage and progress report; stale boot/attempt/lease rejected;
+        returns viewing demand and cancellation request
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - server_id
+              - boot_id
+              - job_id
+              - attempt_id
+              - lease
+              properties:
+                server_id:
+                  type: string
+                  format: uuid
+                boot_id:
+                  type: string
+                  format: uuid
+                job_id:
+                  type: string
+                  format: uuid
+                attempt_id:
+                  type: string
+                  format: uuid
+                lease:
+                  type: string
+                  writeOnly: true
+      responses:
+        '200':
+          description: Accepted
+        '201':
+          description: Complete training clip accepted
+        '401':
+          description: Worker identity rejected
+        '409':
+          description: Execution, attempt, boot or immutable data conflict
+        '422':
+          description: Invalid bounded input
+  /api/worker/v1/logs:
+    post:
+      operationId: workerLogs
+      description: At most 200 immutable lines with global per-job sequence, stage
+        and text
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - server_id
+              - boot_id
+              - job_id
+              - attempt_id
+              - lease
+              properties:
+                server_id:
+                  type: string
+                  format: uuid
+                boot_id:
+                  type: string
+                  format: uuid
+                job_id:
+                  type: string
+                  format: uuid
+                attempt_id:
+                  type: string
+                  format: uuid
+                lease:
+                  type: string
+                  writeOnly: true
+      responses:
+        '200':
+          description: Accepted
+        '201':
+          description: Complete training clip accepted
+        '401':
+          description: Worker identity rejected
+        '409':
+          description: Execution, attempt, boot or immutable data conflict
+        '422':
+          description: Invalid bounded input
+  /api/worker/v1/artifact:
+    post:
+      operationId: workerArtifact
+      description: Idempotent offset chunks, 1 MiB max, full digest verified before
+        publication
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - server_id
+              - boot_id
+              - job_id
+              - attempt_id
+              - lease
+              properties:
+                server_id:
+                  type: string
+                  format: uuid
+                boot_id:
+                  type: string
+                  format: uuid
+                job_id:
+                  type: string
+                  format: uuid
+                attempt_id:
+                  type: string
+                  format: uuid
+                lease:
+                  type: string
+                  writeOnly: true
+      responses:
+        '200':
+          description: Accepted
+        '201':
+          description: Complete training clip accepted
+        '401':
+          description: Worker identity rejected
+        '409':
+          description: Execution, attempt, boot or immutable data conflict
+        '422':
+          description: Invalid bounded input
+  /api/worker/v1/clip:
+    post:
+      operationId: workerClip
+      description: Complete epoch_preview.v1 source=training clip, N+1 states; current
+        execution ownership required
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - server_id
+              - boot_id
+              - job_id
+              - attempt_id
+              - lease
+              properties:
+                server_id:
+                  type: string
+                  format: uuid
+                boot_id:
+                  type: string
+                  format: uuid
+                job_id:
+                  type: string
+                  format: uuid
+                attempt_id:
+                  type: string
+                  format: uuid
+                lease:
+                  type: string
+                  writeOnly: true
+      responses:
+        '200':
+          description: Accepted
+        '201':
+          description: Complete training clip accepted
+        '401':
+          description: Worker identity rejected
+        '409':
+          description: Execution, attempt, boot or immutable data conflict
+        '422':
+          description: Invalid bounded input
+  /api/worker/v1/reconcile:
+    post:
+      operationId: workerReconcile
+      description: Restarted same node confirms previous child process stopped; marks
+        failed for explicit retry, never launches duplicate training
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - server_id
+              - boot_id
+              - job_id
+              - attempt_id
+              - lease
+              properties:
+                server_id:
+                  type: string
+                  format: uuid
+                boot_id:
+                  type: string
+                  format: uuid
+                job_id:
+                  type: string
+                  format: uuid
+                attempt_id:
+                  type: string
+                  format: uuid
+                lease:
+                  type: string
+                  writeOnly: true
+      responses:
+        '200':
+          description: Accepted
+        '201':
+          description: Complete training clip accepted
+        '401':
+          description: Worker identity rejected
+        '409':
+          description: Execution, attempt, boot or immutable data conflict
+        '422':
+          description: Invalid bounded input
 components:
   parameters:
     Job:
