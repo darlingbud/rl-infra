@@ -1,12 +1,14 @@
-# 轨迹平台接入 Mimic 训练服务：交接包 v1
+# 轨迹平台接入 Mimic 训练服务：交接包 v1.1
 
-交付日期：2026-10-23。本文描述当前实现；与历史设计稿冲突时，以本文和本包 `openapi.json` 为接入依据。面向对方后端与前端开发人员，不需要安装 Isaac Lab 或操作训练服务器。
+交付日期：2026-10-23。v1.1 为交接材料版本，训练 REST API 仍为 `/api/integrations/v1`。提交、查询、日志、产物与回执接口保持不变；新增 episode 动画协议已完成代码及自动化测试，但尚未部署、未完成真实 GPU 验收，当前运行任务仍是旧 rollout。与历史设计稿冲突时，以本文及各接口的部署说明为准。面向对方后端与前端开发人员，不需要安装 Isaac Lab 或操作训练服务器。
 
 ## 交接内容
 
 | 文件 | 用途 |
 | --- | --- |
 | `openapi.json` | 对方使用的接口子集，可导入 Apifox / Postman / Swagger Editor |
+| `animation.md` | 动画接口、订阅和读取示例，以及 rollout → episode 的兼容与上线说明 |
+| `epoch-clip.schema.json` | 动画片段结构；新增 episode 元数据，同时兼容旧 rollout |
 | `examples/client.py` | Python 3.10+ 标准库客户端与命令行；预览、提交、查询、日志、下载、回执 |
 | `examples/callback_receiver.py` | 可选回调接收示例：独立鉴权、持久保存事件、幂等接收 |
 | `examples/fixtures/` | 两种真实格式输入样例、对应请求 JSON 和 SHA256SUMS |
@@ -201,3 +203,5 @@ python3 apps/training-console/handoff/build.py --out outputs/training-console/mi
 ## 9. 训练动画语义更新（2026-10-23）
 
 新版动画采集单位为完整 episode，从真实 RSI 初始化到失败、轨迹结束或超时，跨 rollout 连续采集。旧任务仍使用旧版短 rollout，不自动重启。片段协议保留 epoch_preview.v1，新增 clip_kind=episode 和 episode 元数据；epoch 是结束训练迭代，rollout_steps 是实际 episode 步数。当前新版已通过边界自动化测试，GPU 实测和吞吐验收待完成。任务提交与交付接口不变。
+
+对方只跳转我方动画页时，无需实现动画协议；自己渲染时请使用 [动画接入说明](animation.md)，完整导入本包所有文件，不单独移动 OpenAPI，以保留相邻 JSON Schema 引用。v1 交接包的训练接入仍可用；后续统一转交 v1.1。

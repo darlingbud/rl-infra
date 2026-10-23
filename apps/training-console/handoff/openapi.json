@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Mimic 训练服务：对方接入接口",
-    "version": "1.0.0",
-    "description": "Current implemented partner subset, 2026-10-23. Internal worker/admin/local-demo APIs are intentionally excluded. See README.md for deployment reachability, polling and callback/import lifecycle."
+    "version": "1.1.0",
+    "description": "Partner handoff v1.1, 2026-10-23; REST prefix remains /api/integrations/v1. Training submission/status/logs/artifact delivery unchanged. Animation read/subscription paths already exist. New clip_kind=episode is implemented and automatically tested but NOT deployed/GPU-validated yet; running legacy jobs still return rollout. See animation.md. Keep epoch-clip.schema.json beside this OpenAPI file."
   },
   "servers": [
     {
@@ -1415,6 +1415,299 @@
           }
         ]
       }
+    },
+    "/api/integrations/v1/preview-assets/{asset_id}": {
+      "parameters": [
+        {
+          "name": "asset_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "previewAsset",
+        "responses": {
+          "200": {
+            "description": "Registered simplified GLB URL, SHA256, coordinates and link mapping",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged asset description"
+          },
+          "404": {
+            "description": "Unknown asset"
+          },
+          "401": {
+            "description": "Missing or invalid integration identity"
+          }
+        },
+        "security": [
+          {
+            "integrationBearer": []
+          }
+        ]
+      }
+    },
+    "/api/integrations/v1/preview-assets/{asset_id}/model.glb": {
+      "parameters": [
+        {
+          "name": "asset_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "previewModel",
+        "responses": {
+          "200": {
+            "description": "Registered simplified GLB model",
+            "content": {
+              "model/gltf-binary": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged model"
+          },
+          "401": {
+            "description": "Missing or invalid integration identity"
+          }
+        },
+        "security": [
+          {
+            "integrationBearer": []
+          }
+        ]
+      }
+    },
+    "/api/integrations/v1/training-jobs/{job_id}/preview/latest": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Job"
+        }
+      ],
+      "get": {
+        "operationId": "latestEpoch",
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full snapshot; ETag changes on publication, attempt change and closure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "job_id",
+                    "attempt_id",
+                    "training_epoch",
+                    "stream_revision",
+                    "stream_status",
+                    "status",
+                    "latest"
+                  ],
+                  "properties": {
+                    "job_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "attempt_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "training_epoch": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "stream_revision": {
+                      "type": "integer"
+                    },
+                    "stream_status": {
+                      "enum": [
+                        "open",
+                        "closed"
+                      ]
+                    },
+                    "status": {
+                      "enum": [
+                        "running",
+                        "succeeded"
+                      ]
+                    },
+                    "latest": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Descriptor"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Snapshot unchanged; viewing subscription still needs renewal"
+          },
+          "401": {
+            "description": "Missing or invalid integration identity"
+          }
+        },
+        "security": [
+          {
+            "integrationBearer": []
+          }
+        ],
+        "description": "Latest fully saved clip. training_epoch is last published clip ending iteration, not live training progress. New episode data pending deployment; legacy rollout remains readable. Continue renewing subscription after 304."
+      }
+    },
+    "/api/integrations/v1/training-jobs/{job_id}/attempts/{attempt_id}/preview/clips/{clip_key}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Job"
+        },
+        {
+          "$ref": "#/components/parameters/Attempt"
+        },
+        {
+          "name": "clip_key",
+          "in": "path",
+          "required": true,
+          "description": "Returned clip UUID; partner can only GET, never publish training clips.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readCompleteEpoch",
+        "responses": {
+          "200": {
+            "description": "Exact saved UTF-8 JSON bytes; ETag is the SHA256",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../contracts/epoch-clip.schema.json"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Clip unchanged"
+          },
+          "404": {
+            "description": "Unknown clip"
+          },
+          "401": {
+            "description": "Missing or invalid integration identity"
+          }
+        },
+        "security": [
+          {
+            "integrationBearer": []
+          }
+        ],
+        "description": "Download exact UTF-8 JSON, verify SHA256 and identities before playback. clip_kind=episode extension pending deployment; fields/path stay backward compatible. GET only for integration clients."
+      }
+    },
+    "/api/integrations/v1/training-jobs/{job_id}/preview/subscriptions": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Job"
+        }
+      ],
+      "post": {
+        "operationId": "createSubscription",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Empty"
+        },
+        "responses": {
+          "201": {
+            "description": "subscription_id and expires_at; TTL 30 seconds"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "401": {
+            "description": "Missing or invalid integration identity"
+          }
+        },
+        "security": [
+          {
+            "integrationBearer": []
+          }
+        ]
+      }
+    },
+    "/api/integrations/v1/training-jobs/{job_id}/preview/subscriptions/{subscription_id}/renew": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Job"
+        },
+        {
+          "name": "subscription_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "renewSubscription",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Empty"
+        },
+        "responses": {
+          "200": {
+            "description": "Renewal extends expiry 30 seconds"
+          },
+          "404": {
+            "description": "Subscription expired; create a new one"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "401": {
+            "description": "Missing or invalid integration identity"
+          }
+        },
+        "security": [
+          {
+            "integrationBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2012,6 +2305,103 @@
           "expected_attempt_id",
           "stage"
         ]
+      },
+      "Descriptor": {
+        "type": "object",
+        "required": [
+          "clip_id",
+          "attempt_id",
+          "epoch",
+          "sha256",
+          "received_at",
+          "duration_s",
+          "frame_count",
+          "download_url"
+        ],
+        "properties": {
+          "clip_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "epoch": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_s": {
+            "type": "number"
+          },
+          "frame_count": {
+            "type": "integer"
+          },
+          "download_url": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "parameters": {
+      "Job": {
+        "name": "job_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "Attempt": {
+        "name": "attempt_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "requestBodies": {
+      "Empty": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "Conflict": {
+        "description": "State/identity conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Invalid": {
+        "description": "Invalid request",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       }
     }
   },
