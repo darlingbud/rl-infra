@@ -38,6 +38,7 @@ rl-infra-prepare-runtime = "rl_infra.cli.prepare_runtime:main"
 rl-infra-onnx-real = "rl_infra.cli.onnx_real:main"
 rl-infra-export-package = "deployment_export.export_rl_infra_v2:main"
 rl-infra-webapp = "rl_infra.cli.webapp:main"
+rl-infra-record-expert = "rl_infra.cli.record_expert:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

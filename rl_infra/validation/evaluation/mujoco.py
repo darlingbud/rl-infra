@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import sys
 import time
+import subprocess
 from datetime import datetime, timezone
 
 import numpy as np
@@ -26,6 +27,53 @@ from rl_infra.learning.action.numpy import action_target
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+class PolicyVideo:
+    """Record closed-loop states, one frame per policy tick, without changing time."""
+
+    def __init__(self, model, destination, dt, label):
+        self.destination = destination
+        self.label = label
+        self.frames = 0
+        self.dt = dt
+        width, height = 960, 720
+        model.vis.global_.offwidth = max(width, model.vis.global_.offwidth)
+        model.vis.global_.offheight = max(height, model.vis.global_.offheight)
+        self.renderer = mujoco.Renderer(model, height=height, width=width)
+        self.camera = mujoco.MjvCamera()
+        self.camera.distance, self.camera.azimuth, self.camera.elevation = 2.2, 135, -22
+        try:
+            self.process = subprocess.Popen([
+                'ffmpeg', '-nostdin', '-v', 'error', '-n', '-f', 'rawvideo',
+                '-pix_fmt', 'rgb24', '-s', f'{width}x{height}', '-r', f'{1/dt:.12g}',
+                '-i', 'pipe:0', '-an', '-c:v', 'libx264', '-threads', '2',
+                '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(destination),
+            ], stdin=subprocess.PIPE)
+        except BaseException:
+            self.renderer.close()
+            raise
+
+    def capture(self, data, base_id, seconds):
+        from PIL import Image, ImageDraw
+        self.camera.lookat[:] = data.xpos[base_id]
+        self.renderer.update_scene(data, camera=self.camera)
+        frame = Image.fromarray(self.renderer.render())
+        draw = ImageDraw.Draw(frame)
+        draw.rectangle((0, 0, 960, 48), fill=(22, 26, 32))
+        draw.text((12, 7), self.label, fill='white')
+        draw.text((12, 28), f'MuJoCo closed-loop ONNX | t={seconds:.2f}s | 1x', fill='white')
+        self.process.stdin.write(frame.tobytes())
+        self.frames += 1
+
+    def close(self):
+        try:
+            self.process.stdin.close()
+            code = self.process.wait()
+            if code:
+                raise RuntimeError(f'Video encoder exited with {code}')
+        finally:
+            self.renderer.close()
 
 
 def prepare(folder, root, motion_name=None):
@@ -66,13 +114,25 @@ def apply_passive_dynamics(config,model,vi,names):
     joint_friction(库仑, N·m)      -> MuJoCo dof_frictionloss
     viscous_friction(黏性, N·m·s/rad) -> MuJoCo dof_damping
     两者都支持 scalar 或 hip/thigh/calf 分档（实机辨识结果就是分档的：
-    calf 0.9 / thigh 0.15 / hip 0.25）。取值为 0/空时保持 MJCF 原值，向后兼容。
+    calf 0.9 / thigh 0.15 / hip 0.25）。显式 0 必须清零；仅 None 表示保留 MJCF。
     """
     from rl_infra.environment.robot.gains import resolve_gain
     for cfg_name,attr in (('joint_friction','dof_frictionloss'),('viscous_friction','dof_damping')):
         value = getattr(config.robot,cfg_name,None)
-        if value:
+        if value is not None:
             getattr(model,attr)[vi] = resolve_gain(value,names,allow_zero=True)
+
+
+def base_angular_velocity(model, data, base_id):
+    """Angular velocity in base link axes, matching a base-aligned SDK IMU.
+
+    mjOBJ_BODY local coordinates use the body's inertial axes (ximat).
+    mjOBJ_XBODY uses the link axes (xmat), consistent with data.xquat.
+    Go2's base inertial quaternion is not identity, so these are not interchangeable.
+    """
+    velocity = np.zeros(6)
+    mujoco.mj_objectVelocity(model, data, mujoco.mjtObj.mjOBJ_XBODY, base_id, velocity, 1)
+    return velocity[:3]
 
 
 def run(args):
@@ -158,22 +218,23 @@ def run(args):
     stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
     output=args.output or root/'outputs'/'sim2sim'/f'{c.name}-{stamp}'
     output.mkdir(parents=True,exist_ok=False)
-    viewer=None; rows=[]; failures=set(); threshold_steps=0; first_threshold_s=None
+    viewer=None; video=None; rows=[]; failures=set(); threshold_steps=0; first_threshold_s=None
     status='completed'
     if not args.headless:
         from mujoco import viewer as mj_viewer
         viewer=mj_viewer.launch_passive(model,data)
         viewer.cam.lookat[:]=data.xpos[base_id]; viewer.cam.distance=2.5; viewer.cam.elevation=-20
     try:
+        if getattr(args, 'video', False):
+            video = PolicyVideo(model, output/'sim2sim.mp4', dt, folder.parent.parent.name)
         with (output/'metrics.csv').open('w',newline='') as stream:
             writer=None
             for step in range(math.ceil(args.duration/dt)):
                 if viewer is not None and not viewer.is_running():
                     status='viewer_closed'; break
                 start=time.monotonic()
-                rotation=data.xmat[base_id].reshape(3,3); vel=np.zeros(6)
-                mujoco.mj_objectVelocity(model,data,mujoco.mjtObj.mjOBJ_BODY,base_id,vel,1)
-                obs=builder.build(step=step,base_quat=data.xquat[base_id],omega_body=vel[:3],
+                omega_body=base_angular_velocity(model,data,base_id)
+                obs=builder.build(step=step,base_quat=data.xquat[base_id],omega_body=omega_body,
                     q=data.qpos[qi],dq=data.qvel[vi],raw=raw)
                 if obs.shape != (1,metadata['observations']['actor']['dimension']):
                     raise ValueError('Actor observation width mismatch')
@@ -244,15 +305,20 @@ def run(args):
                                           reference_pos[base],reference_quat)
                 if viewer is not None:
                     viewer.sync(); time.sleep(max(0,dt/args.speed-(time.monotonic()-start)))
+                if video is not None:
+                    video.capture(data, base_id, (step+1)*dt)
                 if not periodic and frame==len(r['timestamps'])-1: status='motion_end'; break
     finally:
         if viewer is not None: viewer.close()
-    result=dict(status=status,failures=sorted(failures),steps=len(rows),simulated_s=len(rows)*dt,
+        if video is not None: video.close()
+    result=dict(status=status,execution_backend='direct_mujoco_onnx',
+        failures=sorted(failures),steps=len(rows),simulated_s=len(rows)*dt,
         training_thresholds_terminate=False,threshold_exceeded_steps=threshold_steps,
         first_threshold_exceeded_s=first_threshold_s,
         requested_s=args.duration,checkpoint=json.loads((folder/'export_manifest.json').read_text())['checkpoint'],
         model=str(folder/'policy.onnx'),motion=c.motion.bundle,start_frame=args.start_frame,
         dr_enabled=False,gravity_m_s2=9.81,control_dt=dt,physics_dt=model.opt.timestep,
+        observation_angular_velocity_frame='base_link (mjOBJ_XBODY, not inertial/COM axes)',
         physics_dt_configured=float(c.robot.models.mujoco.timestep),
         physics_dt_note=('saved training dt is only a reference floor: MuJoCo integrates at'
                          f' min(configured,{MUJOCO_MAX_PHYSICS_TIMESTEP}) s for contact fidelity'),
@@ -266,6 +332,8 @@ def run(args):
         joint_rms_rad=float(np.sqrt(np.mean([v['joint_rms_rad']**2 for v in rows]))) if rows else None,
         all_feet_within_2cm_fraction=float(np.mean([v['all_feet_within_2cm'] for v in rows])) if rows else None,
         reference_ghost=bool(args.show_reference),
+        video=(dict(file='sim2sim.mp4', frames=video.frames, fps=1/dt,
+                    duration_s=video.frames*dt) if video is not None else None),
         viewing_override=(dict(changes=viewing_changes,
             scope='display/replay only: the export, its saved configuration and the trained policy contract are unchanged',
             note='the policy was trained under the training values; this is not a validation result')
@@ -281,6 +349,8 @@ def main():
     parser.add_argument('--project-root',type=Path,default=Path(__file__).resolve().parents[3])
     parser.add_argument('--duration',type=float,default=30.)
     parser.add_argument('--headless',action='store_true')
+    parser.add_argument('--video',action='store_true',
+                        help='Record output/sim2sim.mp4 at policy frequency and real-time playback speed')
     parser.add_argument('--dynamics-model',choices=('native','training'),default='native',
                         help='native: saved alternate MJCF; training: training-URDF inertials with simplified collisions')
     parser.add_argument('--show-reference',action='store_true',

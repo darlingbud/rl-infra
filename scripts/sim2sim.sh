@@ -3,7 +3,7 @@
 set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ $# -eq 0 || "$1" == --help || "$1" == -h ]]; then
-    echo "Usage: bash scripts/sim2sim.sh ONNX_EXPORT [--headless] [--duration 10] [--show-reference]"
+    echo "Usage: bash scripts/sim2sim.sh ONNX_EXPORT [--headless] [--video] [--duration 10] [--show-reference]"
     exit 0
 fi
 model_dir="$(cd -- "$1" && pwd)"
