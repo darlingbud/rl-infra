@@ -149,3 +149,22 @@ GET /training-jobs/{job_id}/logs 支持整数 cursor，页面每 5 秒轮询。�
 配置 callback_url 和独立 callback_token_env 后，网关以持久化事件回调对方。仅接受 202、匹配 event_id 和 accepted=true 为接收成功，之后等待 delivery-ack。事件不变，失败按 10/30/120/600/1800 秒退避，最多六次投递；接收后 30 分钟未确认标记交付失败。未配置回调时不向任何动作页面写入。
 
 GET .../delivery-event 提供不可变事件，GET .../artifacts 和 .../artifacts/{artifact_id} 使用集成或浏览器鉴权。对方回执必须列出该事件全部产物的 ID、摘要及对方 attachment_id；重复相同回执幂等，旧 attempt 和冲突回执拒绝。详情页展示“训练完成待导入”和最终质量，不把计算结束当成动作附件已关联。
+
+## 环境配置与验收
+
+server2、server3 的训练环境沿用已有 env_isaaclab（Python 3.11、PyTorch 2.7.0+cu128、Isaac Lab 0.47.2），不通过普通 pip 清单重装 Isaac Sim/CUDA。
+
+两台服务器新增完全独立的运行环境：`/home/xiaoyang/.local/share/rl-infra/training-console/runtime-env`，不继承训练环境 site-packages。它统一提供 CPU 轨迹转换、ONNX Runtime、MuJoCo EGL、H.264 编解码和动作包导出。server2 的 converter_python、server3 的 post_python 已切换至该环境；原 post-env 和配置备份保留。
+
+主依赖见 [runtime-requirements.txt](deploy/runtime-requirements.txt)，完整传递依赖和 wheel SHA256 见 [runtime-requirements.lock](deploy/runtime-requirements.lock)。锁文件针对 Python 3.11 / Linux x86_64；离线 wheelhouse 保存在两台机器的 `~/.cache/rl-infra/training-console/runtime-wheels/`，必须与锁文件一起保存。ANTLR 的纯 Python wheel 已在准备阶段构建，不依赖服务器在线拉取构建工具；重新构建 wheel 需要同步更新锁中的 SHA256。
+
+```bash
+python3 apps/training-console/deploy/setup_runtime.py \
+  --base-python /home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python \
+  --prefix /home/xiaoyang/.local/share/rl-infra/training-console/runtime-env \
+  --wheelhouse /home/xiaoyang/.cache/rl-infra/training-console/runtime-wheels
+```
+
+使用 [check_environment.py](deploy/check_environment.py) 指定 --root、--app-root、--train-python、--runtime-python、--output 新目录，可检查训练 CUDA/RSL fork、原生 ONNX 导出、跨环境数值对比、独立环境隔离、EGL 渲染、H.264 编码和解码，以及两种约定轨迹格式的 CPU 处理。它不启动 Isaac Sim 或训练任务，也不验证对方尚未提供的任意 NPZ 文件。
+
+服务器验收记录位于 `~/.local/share/rl-infra/training-console/environment-reports/20261023-complete/environment.json`，目录同时保存依赖 freeze、转换记录、编码测试视频和探针模型。server3 另用此前真实训练导出的策略验证新环境中的完整 MuJoCo 录像，报告位于 `environment-reports/20261023-isolated/native-policy-validation/`。模型质量判定与环境是否可用分开记录。
