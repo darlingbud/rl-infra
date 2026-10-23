@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0",
+  "tool": "sim2real-motion",
+  "tool_version": "0.1.0",
+  "status": "partial",
+  "training_ready": false,
+  "motion_id": "dstudio_side_step_bounce",
+  "revision": "board-20261021-v1",
+  "profile": "training",
+  "hashes": {
+    "motion.npz": "2af93e9a6b458f5688410ee89d09b15482eadc71c4f1c069e4052b6aab4d0049",
+    "motion_manifest.json": "aef9176ec5427ce3e2e29406da4de751a08b49a054823d0159bb242c2c99753c"
+  },
+  "checks": {
+    "structure": "passed",
+    "time_and_rotation": "passed",
+    "asset_resolution": "passed",
+    "kinematics": "passed",
+    "task_requirements": "not_run",
+    "dynamics_and_tracking": "not_run",
+    "joint_position_limits": "passed",
+    "joint_velocity_limits": "passed",
+    "velocity_consistency": "passed"
+  },
+  "tolerances": {
+    "time_atol_s": 1e-08,
+    "time_rtol": 1e-06,
+    "quaternion_norm_atol": 1e-05
+  },
+  "asset_manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde",
+  "source_asset_manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde",
+  "contact_mapping_matches": true,
+  "fk": {
+    "position_tolerance_m": 1e-05,
+    "orientation_tolerance_rad": 0.001,
+    "bodies": {
+      "base": {
+        "max_position_error_m": 0.0,
+        "max_orientation_error_rad": 0.0
+      },
+      "FL_foot": {
+        "max_position_error_m": 2.8203129879154755e-08,
+        "max_orientation_error_rad": 0.00044727835207096907
+      },
+      "FR_foot": {
+        "max_position_error_m": 2.9381974397056732e-08,
+        "max_orientation_error_rad": 0.00044727835207096907
+      },
+      "RL_foot": {
+        "max_position_error_m": 2.9420613160592035e-08,
+        "max_orientation_error_rad": 0.000417362127380736
+      },
+      "RR_foot": {
+        "max_position_error_m": 2.942061316745437e-08,
+        "max_orientation_error_rad": 0.000417362127380736
+      }
+    },
+    "status": "passed"
+  },
+  "velocity_consistency": {
+    "method": "velocities generated once from the final uniformly sampled trajectory",
+    "joint_max_abs_error_rad_s": 0.0,
+    "body_linear_max_abs_error_m_s": 0.0,
+    "body_angular_max_abs_error_rad_s": 0.0
+  }
+}
