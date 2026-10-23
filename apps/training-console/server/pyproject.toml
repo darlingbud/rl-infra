@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rl-training-console"
+version = "0.2.0"
+description = "Local epoch preview service, independent of the training runtime"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+training-console = "training_console.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
