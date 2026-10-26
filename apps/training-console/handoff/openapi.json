@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Mimic 训练服务：对方接入接口",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "Partner handoff v1.3, 2026-10-23; REST prefix remains /api/integrations/v1. Training submission/status/logs/artifact delivery unchanged. Animation read/subscription paths already exist. New clip_kind=episode is implemented and automatically tested but NOT deployed/GPU-validated yet; running legacy jobs still return rollout. See animation.md. Keep epoch-clip.schema.json beside this OpenAPI file. Public HTTPS https://82.157.24.47 is deployed with a trusted IP certificate; status/auth/routing verified. Gateway still cannot download the office trajectory source; agree a reachable final file URL. Real artifact public download not validated. Inline trajectory.data_base64 is supported up to 16 MiB decoded. Field presence selects inline; invalid/null inline never falls back to download_url. See inline-upload.md."
   },
   "servers": [
@@ -2094,6 +2094,17 @@
             "items": {
               "$ref": "#/components/schemas/Artifact"
             }
+          },
+          "motion_asset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MotionAsset"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "新正式任务返回资产引用；历史任务及未配置真实转换的本地演示为 null。"
           }
         },
         "required": [
@@ -2415,6 +2426,34 @@
             "type": "string"
           }
         }
+      },
+      "MotionAsset": {
+        "type": "object",
+        "description": "正式创建新任务时在常驻网关入库的标准训练轨迹；路径相对 assets/motions，不是下载 URL。",
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "pattern": "^api-[0-9a-f]{64}$"
+          },
+          "relative_path": {
+            "type": "string",
+            "pattern": "^imported/api-[0-9a-f]{64}$"
+          },
+          "bundle_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "source_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "asset_id",
+          "relative_path",
+          "bundle_sha256",
+          "source_sha256"
+        ]
       }
     },
     "parameters": {

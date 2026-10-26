@@ -48,7 +48,7 @@ class ConversionIntegrationTests(unittest.TestCase):
             def log_message(self, *args): pass
         self.http = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=str(self.work)))
         self.thread = threading.Thread(target=self.http.serve_forever, daemon=True); self.thread.start()
-        self.settings = Settings(repository_root=str(self.root), converter_python=os.environ['TRAINING_CONSOLE_CONVERSION_PYTHON'],
+        self.settings = Settings(motion_assets_dir=str(self.work / 'motions'), repository_root=str(self.root), converter_python=os.environ['TRAINING_CONSOLE_CONVERSION_PYTHON'],
                                  allowed_asset_hosts=['127.0.0.1'])
         self.control = ControlStore(self.data, self.settings)
         self.intake = MotionIntake(self.data, self.settings, self.control)
@@ -70,6 +70,7 @@ class ConversionIntegrationTests(unittest.TestCase):
             for name in ('motion_manifest.json', 'motion.npz'): archive.write(source / name, name)
         preview = self.prepare(target, 'rl_infra_motion_bundle_zip_v1')
         self.assertTrue(preview['compatible'])
+        self.assertFalse((self.work / 'motions').exists())
         self.assertEqual(preview['resolved_config']['motion']['loop_mode'], 'manifest')
         self.assertEqual(preview['summary']['iterations'], 7000)
         self.assertTrue(preview['resolved_config']['task']['terminate_at_motion_end'])
@@ -78,6 +79,8 @@ class ConversionIntegrationTests(unittest.TestCase):
         self.assertTrue(preview['resolved_config']['motion']['bundle'].startswith('sha256:'))
         job = self.control.create_job('board', 'step-action', {'preview_id': preview['preview_id']}, 'key', 'http://gateway')
         self.assertEqual(job['status'], 'queued')
+        asset = self.work / 'motions' / job['motion_asset']['relative_path']
+        self.assertEqual((asset / 'motion.npz').read_bytes(), (source / 'motion.npz').read_bytes())
         self.assertEqual(self.control.servers('board')['global_counts']['total'], 1)
 
     def test_keyframe_npz_converts_and_preserves_original_digest(self):

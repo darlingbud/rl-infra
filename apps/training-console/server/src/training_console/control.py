@@ -52,6 +52,7 @@ def counts(rows):
 class ControlStore:
     def __init__(self, directory, settings):
         self.settings = settings
+        self.directory = Path(directory)
         self.lock = threading.RLock()
         self.db = sqlite3.connect(Path(directory) / 'control.sqlite3', check_same_thread=False)
         self.db.row_factory = sqlite3.Row
@@ -238,6 +239,14 @@ class ControlStore:
             if active:
                 job = active['job_id']
             else:
+                from .motion_assets import archive_motion
+                frozen = json.loads(preview['payload'])
+                asset = archive_motion(self.directory, self.settings, source, action,
+                                       preview['trajectory_revision'], frozen)
+                if asset is not None:
+                    frozen['motion_asset'] = asset
+                    self.db.execute('UPDATE previews SET payload=? WHERE preview_id=?',
+                                    (json.dumps(frozen), preview_id))
                 job, attempt = str(uuid4()), str(uuid4())
                 self.db.execute('INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, 1, ?, ?, ?)',
                                 (job, source, action, preview['trajectory_revision'], attempt, 'v-' + attempt,
@@ -260,7 +269,7 @@ class ControlStore:
             result['config_hash'] = frozen.get('config_hash')
             result['resolved_config'] = frozen.get('resolved_config', {})
             result['summary'] = frozen.get('summary', {})
-            for field in ('code_revision','trajectory_sha256','template_version','template_id','conversion','input_id','robot_asset_sha256'):
+            for field in ('code_revision','trajectory_sha256','template_version','template_id','conversion','input_id','robot_asset_sha256','motion_asset'):
                 result[field]=frozen.get(field)
             result['run_id']=(frozen.get('resolved_config',{}).get('name','mimic')+'/'+row['attempt_id']) if row['server_id'] else None
             result['package_action_id']='action-'+hashlib.sha256((source+'\0'+result['action_id']).encode()).hexdigest()[:32]

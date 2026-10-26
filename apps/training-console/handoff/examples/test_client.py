@@ -37,7 +37,7 @@ class IntegrationExampleTests(unittest.TestCase):
         self.settings = Settings(mode='gateway', executor_enabled=True,
             admin_token='test-admin-'+'a'*32, integration_token='test-api-'+'b'*32,
             enrollment_token='test-enroll-'+'c'*32, allowed_asset_hosts=['127.0.0.1'],
-            repository_root=str(ROOT), converter_python=os.environ.get('TRAINING_CONSOLE_CONVERSION_PYTHON','python3'))
+            motion_assets_dir=str(self.directory/'motions'), repository_root=str(ROOT), converter_python=os.environ.get('TRAINING_CONSOLE_CONVERSION_PYTHON','python3'))
         self.gateway = create_server(port=0, directory=self.directory/'gateway', settings=self.settings)
         self.settings.public_url = f'http://127.0.0.1:{self.gateway.server_port}'
         self.start(self.gateway)
@@ -81,11 +81,15 @@ class IntegrationExampleTests(unittest.TestCase):
             self.assertEqual(inline['trajectory_sha256'], preview['trajectory_sha256'])
             if kind == 'bundle':
                 self.assertEqual(inline['config_hash'], preview['config_hash'])
+        self.assertFalse((self.directory/'motions').exists())
         # Execute the remainder of the simulated worker/delivery flow from inline intake.
         previews[0] = inline
         path = PREFIX+'/actions/fixture_keyframe/training-jobs'
         job = self.client.request(path, {'preview_id':previews[0]['preview_id']}, 'one-click')
         self.validate('Job',job)
+        self.validate('MotionAsset',job['motion_asset'])
+        asset = self.directory/'motions'/job['motion_asset']['relative_path']
+        self.assertTrue((asset/'motion.npz').is_file())
         replay = self.client.request(path, {'preview_id':previews[0]['preview_id']}, 'one-click')
         self.assertEqual(job['job_id'], replay['job_id']); self.assertTrue(replay['deduplicated'])
         job_id = job['job_id']; control = self.gateway.control

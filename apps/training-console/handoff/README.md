@@ -1,6 +1,6 @@
-# 轨迹平台接入 Mimic 训练服务：交接包 v1.3
+# 轨迹平台接入 Mimic 训练服务：交接包 v1.4
 
-交付日期：2026-10-26。v1.3 为交接材料版本，训练 REST API 仍为 `/api/integrations/v1`。提交、查询、日志、产物与回执接口保持不变；新增 episode 动画协议已完成代码及自动化测试，但尚未部署、未完成真实 GPU 验收，当前运行任务仍是旧 rollout。与历史设计稿冲突时，以本文及各接口的部署说明为准。面向对方后端与前端开发人员，不需要安装 Isaac Lab 或操作训练服务器。
+交付日期：2026-10-26。v1.4 为交接材料版本，训练 REST API 仍为 `/api/integrations/v1`。提交、查询、日志、产物与回执接口保持不变；新增 episode 动画协议已完成代码及自动化测试，但尚未部署、未完成真实 GPU 验收，当前运行任务仍是旧 rollout。与历史设计稿冲突时，以本文及各接口的部署说明为准。面向对方后端与前端开发人员，不需要安装 Isaac Lab 或操作训练服务器。
 
 ## 交接内容
 
@@ -217,3 +217,19 @@ python3 apps/training-console/handoff/build.py --out outputs/training-console/mi
 training-preview 新增 trajectory.data_base64，支持最多 16 MiB 原始文件。存在该字段时忽略 download_url，不进行出站下载；非法值不回退 URL。SHA256、字节数、格式转换和后续任务接口不变。原 URL 模式仍可用。详见 inline-upload.md 及 examples/make_inline_request.py，示例 fixtures/preview-inline-keyframe.json 可直接用于预检。episode 采集器仍未部署，本次只更新轨迹接收模块。
 
 2026-10-26 已上线并从公网实测：两种格式内联均返回 201、compatible=true，非法编码及错误 SHA256 返回 422；未创建新正式训练。
+
+## 正式提交时的轨迹资产入库（v1.4）
+
+URL 与 `data_base64` 上传均采用同一规则：预检仅冻结输入，**不写入轨迹资产库**；正式提交创建新任务时，先将已转换且冻结的标准 bundle 写入常驻网关（server2）的 `assets/motions/imported/<asset_id>/`，成功后任务才进入队列。入库失败返回 HTTP 503 / `MOTION_ASSET_ARCHIVE_FAILED`，不创建新任务，可使用原请求及幂等键重试。提交请求仍只传 `preview_id`，对方无需修改请求格式。
+
+任务创建、详情及列表的任务对象新增 `motion_asset`：
+
+```json
+{"asset_id":"api-<64位SHA256>","relative_path":"imported/api-<64位SHA256>","bundle_sha256":"<冻结标准bundle摘要>","source_sha256":"<原始上传文件摘要>"}
+```
+
+`relative_path` 相对网关仓库的 `assets/motions`，不是 HTTP 下载地址；`bundle_sha256` 等于 `conversion.training_bundle_sha256`。目录包含 `motion_manifest.json`、`motion.npz`、可选 `validation.json`，以及记录来源、动作 ID、版本、原始和转换后摘要的 `origin.json`。训练仍读取原冻结输入，配置和摘要不会因入库改变。现有历史任务不补录，字段为 `null`。
+
+资产 ID 由来源、动作 ID、轨迹版本、原始摘要与冻结标准 bundle 摘要共同生成，不直接拼接外部动作名。同一冻结内容可复用；不同版本不覆盖。Keyframe 转换的 manifest 含冻结输入版本，因此对同一原始文件重新预检，可能生成不同的 bundle 摘要。相同幂等键或已有活动任务的重复提交直接返回已有任务及其资产，不为未使用的预检另行入库。
+
+资产集中保存在 server2，不自动复制到其他节点仓库或本地电脑，也不自动 Git 提交。服务账号需具备该目录写权限，可通过内部配置 `motion_assets_dir` 指定绝对路径（对方无需配置）。文件先在同一文件系统临时目录完成校验再原子发布，已存在但损坏的资产会阻止入库，避免静默覆盖。文件系统与 SQLite 不是跨系统事务；极端崩溃可能留下完整但尚无任务引用的资产，重试会校验并复用它。
