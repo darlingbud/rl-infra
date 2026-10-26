@@ -438,17 +438,35 @@ paths:
                   type: object
                   required:
                   - format
-                  - download_url
                   - sha256
                   - size_bytes
+                  description: Inline data_base64 takes precedence by field presence; invalid inline never falls back to download_url. Inline limit is 16 MiB decoded; URL limit is 256 MiB.
+                  allOf:
+                  - if:
+                      required: [data_base64]
+                    then:
+                      properties:
+                        size_bytes:
+                          maximum: 16777216
+                    else:
+                      required: [download_url]
+                      properties:
+                        download_url:
+                          type: string
+                          format: uri
                   properties:
                     format:
                       enum:
                       - rl_infra_motion_bundle_zip_v1
                       - keyframe_studio_npz_v1
                     download_url:
+                      description: Used only when data_base64 is absent; ignored otherwise.
+                    data_base64:
                       type: string
-                      format: uri
+                      contentEncoding: base64
+                      minLength: 1
+                      maxLength: 22369624
+                      description: Standard base64 without data URI prefix or whitespace; decoded content must match size_bytes and sha256.
                     sha256:
                       type: string
                       pattern: ^[0-9a-f]{64}$

@@ -12,10 +12,12 @@ def main():
     parser.add_argument('--out', required=True, type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
-    names = ['README.md', 'animation.md', 'openapi.json', 'build.py', 'examples/client.py',
+    names = ['README.md', 'animation.md', 'inline-upload.md', 'openapi.json', 'build.py', 'examples/client.py',
+             'examples/make_inline_request.py',
              'examples/callback_receiver.py', 'examples/test_client.py',
              'examples/fixtures/motion-bundle.zip', 'examples/fixtures/keyframe-studio.npz',
              'examples/fixtures/preview-bundle.json', 'examples/fixtures/preview-keyframe.json',
+             'examples/fixtures/preview-inline-keyframe.json',
              'examples/fixtures/SHA256SUMS']
     args.out.parent.mkdir(parents=True, exist_ok=True)
     checksums = []

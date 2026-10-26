@@ -12,7 +12,7 @@
 - 固定网关模式、管理员会话和独立集成凭据。
 - 动态 worker 注册、心跳、重启身份隔离、排空、停用和退役。
 - 服务器列表与正式 API 任务统计，不扫描 SSH 进程或历史 run，模拟动画不计入任务。
-- 轨迹下载、摘要校验、标准 bundle 预检与 Keyframe Studio NPZ 转换，冻结默认配置。
+- 轨迹内联上传（data_base64，最多 16 MiB）或 URL 下载、摘要校验、标准 bundle 预检与 Keyframe Studio NPZ 转换，冻结默认配置。
 - 幂等创建正式任务、持久化排队、服务器筛选及任务配置详情。
 
 执行器可通过网关 `executor_enabled=true` 和 worker 的 `--executor-config` 显式启用。已接通单 GPU 任务领取、冻结输入下载、原生 Mimic 训练、日志/进度、真实 epoch、TorchScript/ONNX 导出、MuJoCo 离屏录像、质量判定及动作包上传。质量失败只发布诊断产物，等待动作服务按交付事件导入并确认；未配置对方 callback_url 时保留 awaiting_import，不宣称附件已关联。
@@ -174,3 +174,5 @@ python3 apps/training-console/deploy/setup_runtime.py \
 使用 [check_environment.py](deploy/check_environment.py) 指定 --root、--app-root、--train-python、--runtime-python、--output 新目录，可检查训练 CUDA/RSL fork、原生 ONNX 导出、跨环境数值对比、独立环境隔离、EGL 渲染、H.264 编码和解码，以及两种约定轨迹格式的 CPU 处理。它不启动 Isaac Sim 或训练任务，也不验证对方尚未提供的任意 NPZ 文件。
 
 服务器验收记录位于 `~/.local/share/rl-infra/training-console/environment-reports/20261023-complete/environment.json`，目录同时保存依赖 freeze、转换记录、编码测试视频和探针模型。server3 另用此前真实训练导出的策略验证新环境中的完整 MuJoCo 录像，报告位于 `environment-reports/20261023-isolated/native-policy-validation/`。模型质量判定与环境是否可用分开记录。
+
+内联上传约定和调用示例见 [v1.3 交接说明](handoff/inline-upload.md)。字段存在时优先内联，错误不回退；URL 模式继续检查下载白名单。此接收能力与新版 episode 采集器的部署独立。

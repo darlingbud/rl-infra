@@ -1,12 +1,14 @@
-# 轨迹平台接入 Mimic 训练服务：交接包 v1.2
+# 轨迹平台接入 Mimic 训练服务：交接包 v1.3
 
-交付日期：2026-10-23。v1.2 为交接材料版本，训练 REST API 仍为 `/api/integrations/v1`。提交、查询、日志、产物与回执接口保持不变；新增 episode 动画协议已完成代码及自动化测试，但尚未部署、未完成真实 GPU 验收，当前运行任务仍是旧 rollout。与历史设计稿冲突时，以本文及各接口的部署说明为准。面向对方后端与前端开发人员，不需要安装 Isaac Lab 或操作训练服务器。
+交付日期：2026-10-26。v1.3 为交接材料版本，训练 REST API 仍为 `/api/integrations/v1`。提交、查询、日志、产物与回执接口保持不变；新增 episode 动画协议已完成代码及自动化测试，但尚未部署、未完成真实 GPU 验收，当前运行任务仍是旧 rollout。与历史设计稿冲突时，以本文及各接口的部署说明为准。面向对方后端与前端开发人员，不需要安装 Isaac Lab 或操作训练服务器。
 
 ## 交接内容
 
 | 文件 | 用途 |
 | --- | --- |
 | `openapi.json` | 对方使用的接口子集，可导入 Apifox / Postman / Swagger Editor |
+| `inline-upload.md` | 新增内联上传的完整约定、歧义处理、限额及联调步骤 |
+| `examples/make_inline_request.py` | 从本地轨迹生成 base64 请求，不自动提交训练 |
 | `animation.md` | 动画接口、订阅和读取示例，以及 rollout → episode 的兼容与上线说明 |
 | `epoch-clip.schema.json` | 动画片段结构；新增 episode 元数据，同时兼容旧 rollout |
 | `examples/client.py` | Python 3.10+ 标准库客户端与命令行；预览、提交、查询、日志、下载、回执 |
@@ -24,10 +26,10 @@
 | `TRAINING_BASE_URL` | 公网入口 `https://82.157.24.47`，已部署并验证可信 IP 证书；内部转发仍为 `http://172.21.32.10:8370` |
 | `TRAINING_INTEGRATION_TOKEN` | 我方单独安全交付，供对方后端调用；不要放进网页、仓库或聊天示例 |
 | `source_id` | 当前部署为 `trajectory-board`，由凭据绑定；请求不能覆盖 |
-| 轨迹文件域名/IP | 当前允许 `10.10.10.64`；变更需我方配置白名单 |
+| URL 方式轨迹主机 | 当前允许 `10.10.10.64`；变更需配置白名单。内联上传不使用该白名单 |
 | 回调地址与回调凭据 | 可选，对方提供接收地址，双方配置独立凭据；当前尚未配置，可先轮询交付事件 |
 
-**已知联通条件尚未满足：** 此前从网关访问 `http://10.10.10.64:5175/` 超时。对方调用网关、网关下载轨迹、对方下载产物是三个方向，都要验证。公网 HTTPS 入口已接通，证书链与鉴权查询通过实测；轨迹源反向下载仍未接通。固定网关负责转发调度，对方无需连接动态训练节点。`127.0.0.1:8370` 是本地原型地址，`127.0.0.1:8372` 是开发者临时隧道，都不能当作交接地址。
+**URL 下载方式的网络限制：** 此前从网关访问 `http://10.10.10.64:5175/` 超时。URL 方式需验证对方调用网关、网关下载轨迹、对方下载产物三个方向；内联方式省去“网关下载轨迹”这一段连接。公网 HTTPS 入口已接通，证书链与鉴权查询通过实测；轨迹源反向下载仍未接通。v1.3 支持看板直接内联上传，因此无需打通这条反向网络也可预检；只有使用 download_url 时仍受此限制。固定网关负责转发调度，对方无需连接动态训练节点。`127.0.0.1:8370` 是本地原型地址，`127.0.0.1:8372` 是开发者临时隧道，都不能当作交接地址。
 
 请求头：`Authorization: Bearer <integration_token>`；POST 再带 `Content-Type: application/json`。创建任务、取消、重试需要 `Idempotency-Key`。请求和响应 JSON 使用 UTF-8。示例客户端不跟随重定向，使用系统证书校验。
 
@@ -35,8 +37,8 @@
 
 ## 2. 接入流程与页面约定
 
-1. 轨迹生成后，固定 `action_id`、不可变 `trajectory_revision` 和原文件 SHA256，提供可从网关直接下载的最终 URL。
-2. 点击“下发训练”时，后端调用 `training-preview`。我方下载、转换、校验并返回默认配置；前端展示 `summary`、`notices`，可展开 `resolved_config`。
+1. 轨迹生成后，固定 `action_id`、不可变 `trajectory_revision` 和原文件 SHA256，采用内联 data_base64，或提供可从网关直接下载的最终 URL。
+2. 点击“下发训练”时，后端调用 `training-preview`。我方接收或下载、转换、校验并返回默认配置；前端展示 `summary`、`notices`，可展开 `resolved_config`。
 3. 用户确认后，仅用 `preview_id` 创建任务。保存返回的 `job_id`、`attempt_id`、`action_version` 和原动作版本映射；前端显示任务阶段和训练进度。
 4. 约每 5 秒查询详情与增量日志。对方不需要自己实现训练机管理。
 5. 收到回调，或轮询到 `delivery-event` 后，下载事件中的**全部**产物，校验字节数和 SHA256，保存为原动作、原轨迹版本的附件。
@@ -65,7 +67,7 @@ NPZ 必须使用数值/字符串数组，不能含 pickle/object 数组。字段
 
 ZIP 根目录只放 `motion_manifest.json`、`motion.npz`，可附 `validation.json`，不加外层目录。manifest 是轨迹的“数据说明书”：声明机器人资产版本、坐标、采样率、关节/机体数组、循环方式及数据摘要，不是训练超参数。要求 Go2、training profile、50 Hz、`loop.mode=none`，并通过我方资产与数组一致性检查。样例提供完整文件，不建议从简化 JSON 手写一个 manifest。
 
-两种格式都通过 `trajectory.download_url` 传入，不接收 multipart 或 base64。文件不超过 256 MiB，解压总大小不超过 512 MiB。提供最终 HTTP(S) 文件地址；不支持 30x 跳转、自定义下载鉴权头或 URL 内 user/password。可使用有效期足够的签名查询参数 URL。下载不会走代理。
+两种格式都支持 `trajectory.data_base64` 内联（原始文件最多 16 MiB）或 `trajectory.download_url` 下载（最多 256 MiB），不接收 multipart。存在 data_base64 字段时优先内联，忽略 URL；非法内联不回退下载。大小与 SHA256 校验解码后的原文件。解压总大小仍不超过 512 MiB。URL 方式仍需最终 HTTP(S) 地址及主机白名单，不支持跳转、自定义鉴权头或 URL 内 user/password，可使用预签名查询参数。详见 [内联上传约定](inline-upload.md)。
 
 默认模板固定为 `mimic_action_delivery_v1`，当前默认 Go2、4096 环境、7000 轮、seed=42；以本次预览 `summary` 为准。没有 `repeat` 参数：单次轨迹训练，到轨迹末尾重置 episode 及状态。`resolved_config` 是冻结的完整训练配置，只读展示，提交时不能覆盖。
 
@@ -78,7 +80,7 @@ export TRAINING_BASE_URL='https://82.157.24.47'
 python3 examples/client.py servers
 ```
 
-把 `examples/fixtures/preview-keyframe.json` 的 `trajectory.download_url` 换成你们发布的样例 NPZ 最终下载地址，保存为 `preview-request.json`。SHA256 和 size_bytes 只对应随包原始文件；重新导出或压缩后必须重新计算。
+若使用内联上传，先按 [内联示例](inline-upload.md) 生成请求，直接复用下方 preview/submit 流程，无需可下载 URL。若使用原 URL 方式，把 `examples/fixtures/preview-keyframe.json` 的 `trajectory.download_url` 换成你们发布的样例 NPZ 最终下载地址，保存为 `preview-request.json`。SHA256 和 size_bytes 只对应随包原始文件；重新导出或压缩后必须重新计算。
 
 ```bash
 python3 examples/client.py preview action_demo_001 preview-request.json > preview.json
@@ -126,7 +128,7 @@ Idempotency-Key: action-demo-001-click-001
 
 | 方法与路径 | 用途 |
 | --- | --- |
-| POST `/actions/{action_id}/training-preview` | 下载转换、冻结默认配置，201 |
+| POST `/actions/{action_id}/training-preview` | 内联接收或 URL 下载、转换、冻结默认配置，201 |
 | POST `/actions/{action_id}/training-jobs` | 幂等提交，202 |
 | GET `/training-jobs/{job_id}` | 配置、状态、阶段、进度、产物与交付状态 |
 | GET `/training-jobs` | 任务列表；支持 server_id/status/stage/limit/cursor |
@@ -204,8 +206,14 @@ python3 apps/training-console/handoff/build.py --out outputs/training-console/mi
 
 新版动画采集单位为完整 episode，从真实 RSI 初始化到失败、轨迹结束或超时，跨 rollout 连续采集。旧任务仍使用旧版短 rollout，不自动重启。片段协议保留 epoch_preview.v1，新增 clip_kind=episode 和 episode 元数据；epoch 是结束训练迭代，rollout_steps 是实际 episode 步数。当前新版已通过边界自动化测试，GPU 实测和吞吐验收待完成。任务提交与交付接口不变。
 
-对方只跳转我方动画页时，无需实现动画协议；自己渲染时请使用 [动画接入说明](animation.md)，完整导入本包所有文件，不单独移动 OpenAPI，以保留相邻 JSON Schema 引用。旧交接包的训练接入仍可用；后续统一转交 v1.2。
+对方只跳转我方动画页时，无需实现动画协议；自己渲染时请使用 [动画接入说明](animation.md)，完整导入本包所有文件，不单独移动 OpenAPI，以保留相邻 JSON Schema 引用。旧交接包的训练接入仍可用；后续统一转交 v1.3。
 
 ## 10. 公网入口更新（v1.2）
 
 对方后端使用 `https://82.157.24.47` 及原 Integration Token，无需 SSH 隧道或域名，保持正常证书校验。443 DNAT、可信 IP 证书、自动续期和反向代理均已部署；公网查询和鉴权通过实测，worker/local 路径不对外提供。公网创建接口使用原 jumping 任务及相同幂等键返回 202、deduplicated=true，确认提交链路且未新增训练；真实产物公网下载尚未验证。网关到原轨迹源 10.10.10.64:5175 仍超时，对方须提供可从网关直接下载的文件地址；仅有公网训练入口还不足以完成轨迹预检。episode 新采集器的未部署状态不变。
+
+## 11. 内联上传更新（v1.3，2026-10-26）
+
+training-preview 新增 trajectory.data_base64，支持最多 16 MiB 原始文件。存在该字段时忽略 download_url，不进行出站下载；非法值不回退 URL。SHA256、字节数、格式转换和后续任务接口不变。原 URL 模式仍可用。详见 inline-upload.md 及 examples/make_inline_request.py，示例 fixtures/preview-inline-keyframe.json 可直接用于预检。episode 采集器仍未部署，本次只更新轨迹接收模块。
+
+2026-10-26 已上线并从公网实测：两种格式内联均返回 201、compatible=true，非法编码及错误 SHA256 返回 422；未创建新正式训练。

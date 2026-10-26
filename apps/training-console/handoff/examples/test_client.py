@@ -12,6 +12,7 @@ import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, ProxyHandler
 from uuid import uuid4
+from unittest.mock import patch
 
 from client import Client, PREFIX, read_json
 from callback_receiver import make_server
@@ -70,7 +71,19 @@ class IntegrationExampleTests(unittest.TestCase):
             preview = self.client.request(PREFIX+f'/actions/fixture_{kind}/training-preview', body)
             self.validate('Preview', preview)
             previews.append(preview)
-        path = PREFIX+'/actions/fixture_bundle/training-jobs'
+            # Real conversion over the HTTP preview API, with no asset downloads.
+            body['trajectory']['data_base64'] = base64.b64encode((FIXTURES/filename).read_bytes()).decode()
+            body['trajectory']['download_url'] = 'ignored-even-if-invalid'
+            with patch('training_console.adapters.motions.build_opener', side_effect=AssertionError('Inline must not download')):
+                inline = self.client.request(PREFIX+f'/actions/fixture_{kind}/training-preview', body)
+            self.validate('Preview', inline)
+            self.assertEqual(inline['summary'], preview['summary'])
+            self.assertEqual(inline['trajectory_sha256'], preview['trajectory_sha256'])
+            if kind == 'bundle':
+                self.assertEqual(inline['config_hash'], preview['config_hash'])
+        # Execute the remainder of the simulated worker/delivery flow from inline intake.
+        previews[0] = inline
+        path = PREFIX+'/actions/fixture_keyframe/training-jobs'
         job = self.client.request(path, {'preview_id':previews[0]['preview_id']}, 'one-click')
         self.validate('Job',job)
         replay = self.client.request(path, {'preview_id':previews[0]['preview_id']}, 'one-click')

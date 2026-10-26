@@ -1,10 +1,13 @@
 """Freeze upstream input, convert if necessary, then validate the training bundle."""
 import ast
+import base64
+import binascii
 import hashlib
 import json
 import math
 from pathlib import Path, PurePosixPath
 import re
+import shutil
 import struct
 import subprocess
 import os
@@ -18,6 +21,8 @@ from ..preview.protocol import Problem
 from ..control import identifier, require
 
 MAX_INPUT = 256 * 1024 * 1024
+MAX_INLINE_INPUT = 16 * 1024 * 1024
+MAX_INLINE_BASE64 = 4 * ((MAX_INLINE_INPUT + 2) // 3)
 MAX_EXPANDED = 512 * 1024 * 1024
 
 
@@ -77,32 +82,54 @@ class MotionIntake:
         require(isinstance(trajectory, dict), 'trajectory', 'Expected an upstream trajectory description')
         format = trajectory.get('format')
         require(format in ('rl_infra_motion_bundle_zip_v1', 'keyframe_studio_npz_v1'), 'trajectory.format', 'Unsupported trajectory format')
-        download_url = trajectory.get('download_url')
-        require(isinstance(download_url, str), 'trajectory.download_url', 'Expected an HTTP(S) download URL')
-        try:
-            url = urlsplit(download_url)
-        except ValueError as exc:
-            raise Problem(422, 'ASSET_SOURCE_REJECTED', 'Invalid download URL') from exc
-        if url.hostname not in self.settings.allowed_asset_hosts or url.scheme not in ('http', 'https') or url.username or url.password:
-            raise Problem(422, 'ASSET_SOURCE_REJECTED', 'Asset URL must match an explicitly allowed source host')
+        # Presence selects inline, even for invalid/null data: never fall back to a URL.
+        inline = 'data_base64' in trajectory
+        if not inline:
+            download_url = trajectory.get('download_url')
+            require(isinstance(download_url, str), 'trajectory',
+                    'Expected trajectory.data_base64 or trajectory.download_url')
+            try:
+                url = urlsplit(download_url)
+            except ValueError as exc:
+                raise Problem(422, 'ASSET_SOURCE_REJECTED', 'Invalid download URL') from exc
+            if url.hostname not in self.settings.allowed_asset_hosts or url.scheme not in ('http', 'https') or url.username or url.password:
+                raise Problem(422, 'ASSET_SOURCE_REJECTED', 'Asset URL must match an explicitly allowed source host')
         digest, size = trajectory.get('sha256'), trajectory.get('size_bytes')
         require(isinstance(digest, str) and re.fullmatch('[0-9a-f]{64}', digest), 'trajectory.sha256', 'Expected SHA256')
         require(type(size) is int and 0 < size <= MAX_INPUT, 'trajectory.size_bytes', 'Expected input size <= 256 MiB')
+        inline_bytes = None
+        if inline:
+            require(size <= MAX_INLINE_INPUT, 'trajectory.size_bytes', 'Inline input must be <= 16 MiB; use download_url for larger files')
+            encoded = trajectory['data_base64']
+            require(isinstance(encoded, str) and bool(encoded), 'trajectory.data_base64', 'Expected a non-empty standard base64 string')
+            require(len(encoded) <= MAX_INLINE_BASE64, 'trajectory.data_base64', 'Encoded inline input exceeds 16 MiB decoded budget')
+            try:
+                inline_bytes = base64.b64decode(encoded, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise Problem(422, 'ASSET_SOURCE_REJECTED', 'Invalid base64 in trajectory.data_base64') from exc
+            require(0 < len(inline_bytes) <= MAX_INLINE_INPUT, 'trajectory.data_base64', 'Inline input must be 1 byte..16 MiB')
+            require(len(inline_bytes) == size, 'trajectory.size_bytes', 'Decoded size differs from size_bytes')
+            require(hashlib.sha256(inline_bytes).hexdigest() == digest, 'trajectory.sha256', 'Uploaded SHA256 mismatch')
         if not self.settings.repository_root:
             raise Problem(503, 'CONVERTER_NOT_CONFIGURED', 'Configure repository_root and converter_python before accepting training inputs')
         root = Path(self.settings.repository_root).resolve()
         work = self.directory / 'inputs' / str(uuid4())
         work.mkdir(parents=True)
         source_file = work / ('source.zip' if format.endswith('zip_v1') else 'source.npz')
-        opener = build_opener(ProxyHandler({}), NoRedirect())
+        keep = False
         try:
-            with opener.open(Request(url.geturl()), timeout=30) as response, source_file.open('wb') as output:
-                actual, hasher = 0, hashlib.sha256()
-                while chunk := response.read(1024 * 1024):
-                    actual += len(chunk)
-                    require(actual <= size, 'trajectory.size_bytes', 'Download exceeds declared size')
-                    hasher.update(chunk); output.write(chunk)
-            require(actual == size and hasher.hexdigest() == digest, 'trajectory', 'Downloaded size or SHA256 mismatch')
+            if inline:
+                source_file.write_bytes(inline_bytes)
+                inline_bytes = None
+            else:
+                opener = build_opener(ProxyHandler({}), NoRedirect())
+                with opener.open(Request(url.geturl()), timeout=30) as response, source_file.open('wb') as output:
+                    actual, hasher = 0, hashlib.sha256()
+                    while chunk := response.read(1024 * 1024):
+                        actual += len(chunk)
+                        require(actual <= size, 'trajectory.size_bytes', 'Download exceeds declared size')
+                        hasher.update(chunk); output.write(chunk)
+                require(actual == size and hasher.hexdigest() == digest, 'trajectory', 'Downloaded size or SHA256 mismatch')
             bundle = work / 'bundle'
             if format == 'rl_infra_motion_bundle_zip_v1':
                 bundle.mkdir()
@@ -136,8 +163,13 @@ class MotionIntake:
                            conversion={'source_format': format, 'source_sha256': digest,
                                        'adapter_version': '1', 'training_bundle_sha256': payload.pop('bundle_sha256')})
             # The API response contains no gateway filesystem paths.
-            return self.control.save_preview(source, action, revision, digest, payload)
+            preview = self.control.save_preview(source, action, revision, digest, payload)
+            keep = True
+            return preview
         except Problem:
             raise
         except (OSError, ValueError, KeyError, BadZipFile, subprocess.SubprocessError, struct.error, SyntaxError) as exc:
             raise Problem(422, 'TRAJECTORY_PREPARATION_FAILED', str(exc)[:1000]) from exc
+        finally:
+            if not keep:
+                shutil.rmtree(work, ignore_errors=True)
