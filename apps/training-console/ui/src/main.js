@@ -1,5 +1,5 @@
 import {request, sha256} from './api/client.js';
-import {EpochPlayer, validateClip} from './player/state.js';
+import {EpochPlayer, validateClip, clipLabel} from './player/state.js';
 import {RobotRenderer, parseGlb} from './player/renderer.js';
 import {ServersPage} from './pages/servers.js';
 
@@ -50,7 +50,7 @@ async function poll() {
       }
       $('identity').textContent=`JOB ${session.job_id.slice(0,8)} / ATTEMPT ${session.attempt_id.slice(0,8)}`;
       $('training-epoch').textContent=data.training_epoch??'—';
-      $('stream-state').textContent=data.stream_status==='closed'?'流已结束 · 保留最后完整缓存':'等待新 epoch · 旧片段持续循环';
+      $('stream-state').textContent=data.stream_status==='closed'?'流已结束 · 保留最后完整缓存':formalJob?'等待完整 episode · 旧片段持续循环':'等待新片段 · 旧片段持续循环';
       if (data.stream_status==='closed') stopAuto();
       if (data.latest && ![player.current?.clip_id,player.pending?.clip_id].includes(data.latest.clip_id)) {
         candidate=data.latest; void downloadLatest();
@@ -76,7 +76,7 @@ async function downloadLatest() {
     const clip=validateClip(JSON.parse(new TextDecoder().decode(raw)),asset);
     if(clip.job_id!==session.job_id || clip.attempt_id!==descriptor.attempt_id || clip.clip_id!==descriptor.clip_id || clip.epoch!==descriptor.epoch) throw new Error('片段身份与 latest 描述不一致');
     if(version!==generation || clip.attempt_id!==session.attempt_id) return;
-    if(player.accept(clip)) {selectedRaw=new TextDecoder().decode(raw);clip.received_at=descriptor.received_at;$('duplicate').disabled=false;$('stale').disabled=clip.epoch===0;log('cache',`epoch ${clip.epoch} · ${raw.byteLength.toLocaleString()} bytes · SHA256 通过`);}
+    if(player.accept(clip)) {selectedRaw=new TextDecoder().decode(raw);clip.received_at=descriptor.received_at;$('duplicate').disabled=false;$('stale').disabled=clip.epoch===0;log('cache',`${clipLabel(clip)} · ${raw.byteLength.toLocaleString()} bytes · SHA256 通过`);}
   } catch(error) {if(version===generation) {tag=null;report(error);}}
   finally {
     downloading=false;downloadController=null;
@@ -146,12 +146,16 @@ function animate(now) {
   const clip=player.current, pose=player.pose();
   renderer.draw(pose,$('reference').checked?player.pose(true):null);
   $('empty-state').hidden=!!clip;
-  $('playing-epoch').textContent=clip?.epoch??'—';$('pending-epoch').textContent=player.pending?.epoch??'—';
+  const episode = clip?.clip_kind==='episode' ? clip.episode : null;
+  $('playing-epoch').textContent=episode?`#${episode.sequence}`:clip?.epoch??'—';
+  $('pending-epoch').textContent=player.pending?.clip_kind==='episode'?`#${player.pending.episode.sequence}`:player.pending?.epoch??'—';
+  $('playing-epoch').previousElementSibling.textContent=episode?'正在播放 episode':formalJob?'正在播放旧 rollout':'正在播放片段';
   $('frame-count').textContent=clip?.frames.length??'—';$('loops').textContent=player.loops;
   $('latest').disabled=!player.pending;
   $('source').textContent=clip?({simulation:'模拟数据',recording:'录制数据',training:'真实训练'}[clip.source]):'等待数据';
   $('duration').textContent=clip?`${clip.rollout_steps} 个控制步 · ${clip.duration_s.toFixed(2)} s`:'起始状态 + 全部控制步';
-  $('playing-note').textContent=clip?`ENV ${clip.env_id} · ${(clip.sample_dt_s*1000).toFixed(0)} ms / step`:'等待完整片段';
+  const reasons={failure:'失败终止',motion_end:'轨迹结束',timeout:'超时'};
+  $('playing-note').textContent=episode?`RSI 第 ${episode.rsi_start_frame} 帧 → ${reasons[episode.end_reason]} · 迭代 ${episode.start_iteration}–${episode.end_iteration}`:clip?`ENV ${clip.env_id} · ${(clip.sample_dt_s*1000).toFixed(0)} ms / step${formalJob?' · 旧采集器片段':''}`:'等待完整片段';
   $('time-current').textContent=player.time.toFixed(3)+' s';$('time-total').textContent=clip?clip.duration_s.toFixed(3)+' s':'—';
   $('timeline').max=clip?.duration_s??1;$('timeline').value=player.time;$('timeline').disabled=!clip;
   $('reset-badge').hidden=!pose?.reset;
@@ -202,7 +206,22 @@ function showPage(page) {
 }
 $('nav-servers').onclick=()=>showPage('servers');
 $('nav-preview').onclick=()=>{if(appMode==='local'||formalJob)showPage('preview');};
-async function openFormalPreview(job){formalJob=job;$('nav-preview').textContent='训练动画';generation++;downloadController?.abort();clearTimeout(pollTimer);clearTimeout(renewTimer);tag=snapshot=candidate=subscription=null;previewStarted=false;$('nav-preview').hidden=false;$('local-publisher').hidden=true;document.querySelector('#preview-page .tag').textContent='真实训练';document.querySelector('#empty-state').querySelectorAll('p').forEach(p=>p.textContent='观看期间按完整 epoch 采样，等待首个片段。');document.querySelector('#training-epoch').nextElementSibling.textContent='正在采样的训练 rollout';showPage('preview');history.replaceState(null,'','#training-jobs/'+job.job_id+'/preview');}
+async function openFormalPreview(job){
+  formalJob=job;$('nav-preview').textContent='训练动画';generation++;downloadController?.abort();
+  clearTimeout(pollTimer);clearTimeout(renewTimer);tag=snapshot=candidate=subscription=null;previewStarted=false;
+  $('nav-preview').hidden=false;$('local-publisher').hidden=true;
+  document.querySelector('#preview-page .tag').textContent='真实训练';
+  document.querySelector('#preview-page h1').firstChild.textContent='训练 episode 回放';
+  document.querySelector('#preview-page .intro').textContent='从真实 RSI 初始化到终止，跨训练 rollout 缓存完整 episode；新片段到达前循环播放旧缓存。';
+  document.querySelector('#empty-state h2').textContent='等待首个完整 episode';
+  const messages=$('empty-state').querySelectorAll('p');
+  messages[0].textContent='观看后等待下一次真实 RSI 重置，再采集到 episode 结束。';
+  messages[1].textContent='未结束的 episode 不会发布；旧任务可能仍使用 rollout 采样。';
+  $('training-epoch').previousElementSibling.textContent='最近回传结束迭代';
+  $('training-epoch').nextElementSibling.textContent='片段结束所在的训练迭代，非 episode 序号';
+  $('pending-epoch').previousElementSibling.textContent='待切换片段';
+  showPage('preview');history.replaceState(null,'','#training-jobs/'+job.job_id+'/preview');
+}
 window.addEventListener('open-training-preview',event=>void openFormalPreview(event.detail));
 $('login-form').onsubmit=async event=>{event.preventDefault();try{await request('/api/session/login',{method:'POST',body:{token:$('login-token').value}});$('login-token').value='';await init();}catch(error){$('login-error').textContent=error.message;}};
 void init();

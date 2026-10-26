@@ -1,4 +1,4 @@
-"""Strict validation of complete rollout clips; stored JSON bytes stay unchanged."""
+"""Validate complete episodes and legacy rollout clips; preserve saved bytes."""
 import json
 import math
 from uuid import UUID
@@ -89,11 +89,35 @@ def validate(clip, asset, *, job_id=None, attempt_id=None, epoch=None, allowed_s
     require(isinstance(resets, list) and all(integer(i, 1, steps) for i in resets),
             'reset_frame_indices', 'Expected indices of reset frames inside the window')
     require(resets == sorted(set(resets)), 'reset_frame_indices', 'Reset indices must be unique and ordered')
+    kind = clip.get('clip_kind', 'rollout')
+    require(kind in ('rollout', 'episode'), 'clip_kind', 'Unknown clip kind')
+    if kind == 'episode':
+        episode = clip.get('episode')
+        require(isinstance(episode, dict), 'episode', 'Complete episode metadata required')
+        require(episode.get('complete') is True, 'episode.complete', 'Partial episodes cannot be published')
+        require(resets == [], 'reset_frame_indices', 'Complete episode must not include an automatic reset')
+        require(isinstance(episode.get('episode_id'), str) and 0 < len(episode['episode_id']) <= 128,
+                'episode.episode_id', 'Episode identity required')
+        require(integer(episode.get('sequence'), 1), 'episode.sequence', 'Positive episode sequence required')
+        start, end = episode.get('start_iteration'), episode.get('end_iteration')
+        require(integer(start) and integer(end) and start <= end == clip['epoch'],
+                'episode.end_iteration', 'Episode iteration range must end at publication epoch')
+        for key in ('rsi_start_frame', 'reference_end_frame'):
+            require(integer(episode.get(key)), 'episode.' + key, 'Reference frame index required')
+        reason = episode.get('end_reason')
+        require(reason in ('failure', 'motion_end', 'timeout'), 'episode.end_reason', 'Episode termination required')
+        failed, timeout = episode.get('terminated'), episode.get('truncated')
+        require(type(failed) is bool and type(timeout) is bool and (failed or timeout),
+                'episode.terminated', 'Actual terminal flags required')
+        require((reason == 'failure') == failed, 'episode.end_reason', 'Failure reason and flag differ')
+        require(isinstance(episode.get('termination_reasons'), list)
+                and all(isinstance(r, str) for r in episode['termination_reasons']),
+                'episode.termination_reasons', 'Expected termination reason names')
     for key in ('frames', 'reference_frames'):
         if key not in clip and key == 'reference_frames':
             continue
         frames = clip.get(key)
-        require(isinstance(frames, list) and len(frames) == steps + 1, key, 'A complete epoch requires N+1 state frames')
+        require(isinstance(frames, list) and len(frames) == steps + 1, key, 'A complete clip requires N+1 state frames')
         changed = []
         for index, frame in enumerate(frames):
             path = f'{key}[{index}]'
@@ -102,6 +126,8 @@ def validate(clip, asset, *, job_id=None, attempt_id=None, epoch=None, allowed_s
             require(finite(t) and abs(t - index * dt) <= 1e-6, path + '.t_s', 'Missing or irregular control-step timestamp')
             episode = frame.get('episode_id')
             require(isinstance(episode, str) and 0 < len(episode) <= 128, path + '.episode_id', 'Expected an episode identifier')
+            if kind == 'episode':
+                require(episode == clip['episode']['episode_id'], path + '.episode_id', 'Cannot join different episodes')
             if index and episode != frames[index - 1]['episode_id']:
                 changed.append(index)
             for field, width in (('positions', 3), ('quaternions', 4)):

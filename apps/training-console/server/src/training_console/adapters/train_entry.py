@@ -33,7 +33,8 @@ def main():
     def observed_runner(*a,**kw):
         runner=original(*a,**kw)
         from .epoch_observer import EpochObserver
-        observer=EpochObserver(a[0],config,args.work,payload)
+        observer=EpochObserver(a[0],config,args.work,payload,
+                               start_iteration=runner.current_learning_iteration)
         original_log=runner.log
         def log(locs,*a,**kw):
             result=original_log(locs,*a,**kw)

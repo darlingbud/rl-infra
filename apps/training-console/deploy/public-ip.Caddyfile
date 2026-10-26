@@ -1,0 +1,25 @@
+{
+	admin off
+	auto_https disable_redirects
+	default_sni 82.157.24.47
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://82.157.24.47 {
+	bind 172.21.32.10
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+			profile shortlived
+			disable_http_challenge
+		}
+	}
+
+	# Worker registration/execution stays on the private network.
+	@internal path /api/worker/* /api/local/*
+	respond @internal 404
+
+	reverse_proxy http://172.21.32.10:8370
+}

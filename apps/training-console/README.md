@@ -4,13 +4,15 @@
 
 对方接入请使用 [交接包与调用示例](handoff/README.md) 和 [对外 OpenAPI](handoff/openapi.json)，其中只包含当前已实现的合作方接口。内部 worker / 管理接口仍见 `contracts/openapi.yaml`。
 
+公网接入入口已部署为 `https://82.157.24.47`，通过 IP 可信证书和自动续期的 Caddy 代理转发原内网网关；无需本机 SSH 隧道。配置、验收范围及轨迹源仍不可达的边界见 [公网 HTTPS 运维说明](deploy/public-https.md)。
+
 当前实现：
 
-- 本地完整 epoch 缓存与网页动画：N 步保存 N+1 帧；旧片段持续循环，新片段在周期边界切换。
+- 真实训练按完整 episode 回传：从 RSI 初始化到 reset 前终止，跨 rollout 连续采集；N 步保存 N+1 帧，旧片段循环，新片段在周期边界切换。旧 rollout 和本地模拟协议兼容保留。
 - 固定网关模式、管理员会话和独立集成凭据。
 - 动态 worker 注册、心跳、重启身份隔离、排空、停用和退役。
 - 服务器列表与正式 API 任务统计，不扫描 SSH 进程或历史 run，模拟动画不计入任务。
-- 轨迹下载、摘要校验、标准 bundle 预检与 Keyframe Studio NPZ 转换，冻结默认配置。
+- 轨迹内联上传（data_base64，最多 16 MiB）或 URL 下载、摘要校验、标准 bundle 预检与 Keyframe Studio NPZ 转换，冻结默认配置。
 - 幂等创建正式任务、持久化排队、服务器筛选及任务配置详情。
 
 执行器可通过网关 `executor_enabled=true` 和 worker 的 `--executor-config` 显式启用。已接通单 GPU 任务领取、冻结输入下载、原生 Mimic 训练、日志/进度、真实 epoch、TorchScript/ONNX 导出、MuJoCo 离屏录像、质量判定及动作包上传。质量失败只发布诊断产物，等待动作服务按交付事件导入并确认；未配置对方 callback_url 时保留 awaiting_import，不宣称附件已关联。
@@ -90,9 +92,11 @@ POST /api/integrations/v1/actions/{action_id}/training-preview 接收轨迹 revi
 
 配置预览成功后，使用 Idempotency-Key 调用 POST .../actions/{action_id}/training-jobs，正文仅为 preview_id。同一动作和轨迹版本最多一个活动 job，重复请求返回原任务。job_id 计数，不按 attempt、进程或 run 重复计数。未分配任务计入全局队列，各服务器仅计当前 attempt 所属任务；退役历史单列，来源之间隔离。
 
-接口、请求和节点协议详见 [OpenAPI](contracts/openapi.yaml)，完整设计见[主 Spec](../../docs/infrastructure/mimic-training-pipeline-spec.md)。启用执行器后正式任务返回真实动画 preview_url；观看租约有效时采样一个环境的完整 rollout，数据经 worker 租约认证回传。模拟动画仍只在本地模式使用。
+接口、请求和节点协议详见 [OpenAPI](contracts/openapi.yaml)，完整设计见[主 Spec](../../docs/infrastructure/mimic-training-pipeline-spec.md)。启用执行器后正式任务返回真实动画 preview_url；观看租约有效时等待下一次 RSI，采样一个环境从初始化到终止的完整 episode，跨 rollout 不截断，数据经 worker 租约认证回传。模拟动画仍只在本地模式使用。
 
-## 动画测试
+新版 episode 采集已通过自动化边界测试，真实 GPU episode 回传和吞吐仍待验收；旧任务不会自动加载新观察器，不会自动重启。详见[动画 Spec](../../docs/infrastructure/mimic-epoch-preview-spec.md)。
+
+## 动画测试（旧 rollout 协议兼容）
 
 使用简化 Go2 GLB，仅用于协议与播放器验证，不代表动力学或策略效果。渲染器只支持应用提供的受控 GLB 结构。
 
@@ -170,3 +174,5 @@ python3 apps/training-console/deploy/setup_runtime.py \
 使用 [check_environment.py](deploy/check_environment.py) 指定 --root、--app-root、--train-python、--runtime-python、--output 新目录，可检查训练 CUDA/RSL fork、原生 ONNX 导出、跨环境数值对比、独立环境隔离、EGL 渲染、H.264 编码和解码，以及两种约定轨迹格式的 CPU 处理。它不启动 Isaac Sim 或训练任务，也不验证对方尚未提供的任意 NPZ 文件。
 
 服务器验收记录位于 `~/.local/share/rl-infra/training-console/environment-reports/20261023-complete/environment.json`，目录同时保存依赖 freeze、转换记录、编码测试视频和探针模型。server3 另用此前真实训练导出的策略验证新环境中的完整 MuJoCo 录像，报告位于 `environment-reports/20261023-isolated/native-policy-validation/`。模型质量判定与环境是否可用分开记录。
+
+内联上传约定和调用示例见 [v1.3 交接说明](handoff/inline-upload.md)。字段存在时优先内联，错误不回退；URL 模式继续检查下载白名单。此接收能力与新版 episode 采集器的部署独立。

@@ -19,6 +19,7 @@ class Settings:
     converter_python: str = 'python3'
     allowed_asset_hosts: list = field(default_factory=list)
     repository_root: str | None = None
+    motion_assets_dir: str | None = None
     executor_enabled: bool = False
     callback_url: str | None = None
     callback_token: str = field(default='', repr=False)
@@ -37,6 +38,8 @@ class Settings:
         return result
 
     def validate(self):
+        if self.motion_assets_dir is not None and not Path(self.motion_assets_dir).is_absolute():
+            raise ValueError('motion_assets_dir must be an absolute path')
         if type(self.executor_enabled) is not bool:
             raise ValueError('executor_enabled must be boolean')
         if self.callback_url:

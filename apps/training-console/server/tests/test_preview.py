@@ -211,6 +211,30 @@ class HttpTests(unittest.TestCase):
         with self.request(base + '/preview/latest') as response:
             self.assertEqual(json.load(response)['latest']['epoch'], 10)
 
+    def test_complete_episode_http_roundtrip_rejects_partial_without_replacing_latest(self):
+        session = self.server.store.session()
+        job, attempt = session['job_id'], session['attempt_id']
+        base = f'/api/integrations/v1/training-jobs/{job}'
+        clip = make_clip(job, attempt, epoch=12, steps=150)
+        clip['clip_kind'] = 'episode'
+        clip['episode'] = {'episode_id': clip['frames'][0]['episode_id'], 'sequence': 1,
+            'complete': True, 'start_iteration': 5, 'end_iteration': 12,
+            'rsi_start_frame': 20, 'reference_end_frame': 170, 'end_reason': 'timeout',
+            'termination_reasons': [], 'terminated': False, 'truncated': True}
+        raw = encoded(clip)
+        with self.request(base + f'/attempts/{attempt}/preview/clips/12', raw, 'PUT') as response:
+            descriptor = json.load(response)
+            self.assertEqual(response.status, 201)
+        with self.request(descriptor['download_url']) as response:
+            self.assertEqual(response.read(), raw)
+        clip['epoch'] = clip['episode']['end_iteration'] = 13
+        clip['clip_id'] = str(uuid4()); clip['episode']['complete'] = False
+        with self.assertRaises(HTTPError) as caught:
+            self.request(base + f'/attempts/{attempt}/preview/clips/13', encoded(clip), 'PUT')
+        self.assertEqual(caught.exception.code, 422); caught.exception.close()
+        with self.request(base + '/preview/latest') as response:
+            self.assertEqual(json.load(response)['latest']['clip_id'], descriptor['clip_id'])
+
     def test_frontend_and_etag_cover_stream_closure(self):
         with self.request('/') as response:
             self.assertIn('训练动画实验台', response.read().decode())
