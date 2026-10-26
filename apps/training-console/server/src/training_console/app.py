@@ -281,6 +281,10 @@ def create_server(*, port=8370, host='127.0.0.1', directory=None, settings=None)
                             store.finish(body['job_id'],body['attempt_id'])
                     return self.response(200, result)
                 raise Problem(404, 'NOT_FOUND', 'Unknown worker operation')
+            node_capacity = re.fullmatch(re.escape(PREFIX) + r'/servers/([0-9a-f-]{36})/concurrency', path)
+            if node_capacity and self.command == 'POST':
+                self.admin()
+                return self.response(200, control.set_concurrency(node_capacity[1], decode(raw).get('max_concurrent_jobs')))
             node_state = re.fullmatch(re.escape(PREFIX) + r'/servers/([0-9a-f-]{36})/scheduling', path)
             if node_state and self.command == 'POST':
                 self.admin()

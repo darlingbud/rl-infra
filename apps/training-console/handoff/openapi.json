@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Mimic 训练服务：对方接入接口",
-    "version": "1.4.0",
-    "description": "Partner handoff v1.3, 2026-10-23; REST prefix remains /api/integrations/v1. Training submission/status/logs/artifact delivery unchanged. Animation read/subscription paths already exist. New clip_kind=episode is implemented and automatically tested but NOT deployed/GPU-validated yet; running legacy jobs still return rollout. See animation.md. Keep epoch-clip.schema.json beside this OpenAPI file. Public HTTPS https://82.157.24.47 is deployed with a trusted IP certificate; status/auth/routing verified. Gateway still cannot download the office trajectory source; agree a reachable final file URL. Real artifact public download not validated. Inline trajectory.data_base64 is supported up to 16 MiB decoded. Field presence selects inline; invalid/null inline never falls back to download_url. See inline-upload.md."
+    "version": "1.5.0",
+    "description": "Partner handoff v1.5, 2026-10-26; REST prefix remains /api/integrations/v1. Training submission/status/logs/artifact delivery unchanged. Animation read/subscription paths already exist. New clip_kind=episode is implemented and automatically tested but NOT deployed/GPU-validated yet; running legacy jobs still return rollout. See animation.md. Keep epoch-clip.schema.json beside this OpenAPI file. Public HTTPS https://82.157.24.47 is deployed with a trusted IP certificate; status/auth/routing verified. Gateway still cannot download the office trajectory source; agree a reachable final file URL. Real artifact public download not validated. Inline trajectory.data_base64 is supported up to 16 MiB decoded. Field presence selects inline; invalid/null inline never falls back to download_url. See inline-upload.md. Per-node concurrency is administrator-controlled; at most the worker-advertised execution capacity. Task GPU memory is a current MiB sample, nullable when not measured."
   },
   "servers": [
     {
@@ -2105,6 +2105,14 @@
               }
             ],
             "description": "新正式任务返回资产引用；历史任务及未配置真实转换的本地演示为 null。"
+          },
+          "gpu_memory_used_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "当前 GPU 进程显存采样，单位 MiB；不是峰值或训练全程预算。未采到或节点心跳过期时 null。"
           }
         },
         "required": [
