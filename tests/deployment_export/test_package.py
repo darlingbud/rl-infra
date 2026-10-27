@@ -65,7 +65,11 @@ def test_export_package_and_archive(source_factory, standby):
     manifest = verify_integrity(args.output)
     runtime = read_json(args.output / 'runtime.json')
     motion = read_json(args.output / 'motion.json')
-    assert manifest['package_format'] == 'go2.policy.package.v2'
+    assert manifest['package_format'] == 'go2.policy.package.v3'
+    assert motion['schema_version'] == 'go2.policy.motion.v2'
+    assert [entry['path'] for entry in motion['files']] == ['runtime.json']
+    assert result['motion_sha256'] == sha(args.output / 'motion.json')
+    assert not (args.output / 'manifest.json').exists()
     assert result['source_model_parity'] == 'passed'
     assert result['cpp_runtime_parity'] == result['hardware'] == 'not_run'
     assert motion['identity']['role'] == ('standby' if standby else 'motion')
@@ -75,10 +79,14 @@ def test_export_package_and_archive(source_factory, standby):
         assert len(runtime['startup_pose']['q']) == 12
     with zipfile.ZipFile(result['archive']) as archive:
         assert archive.testzip() is None
-        assert 'test_motion/v1/manifest.json' in archive.namelist()
+        assert 'test_motion/v1/manifest.json' not in archive.namelist()
+        assert archive.read('test_motion/v1/policy.onnx') == (args.output / 'policy.onnx').read_bytes()
     with pytest.raises(FileExistsError):
         export_package(args)
     (args.output / 'policy.onnx').write_bytes(b'tampered')
+    verify_integrity(args.output)  # v3 intentionally does not hash model resources.
+    runtime['annotations']['review_change'] = True
+    write_json(args.output / 'runtime.json', runtime)
     with pytest.raises(ValueError, match='inventory or digest'):
         verify_integrity(args.output)
 
