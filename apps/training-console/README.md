@@ -186,3 +186,11 @@ python3 apps/training-console/deploy/setup_runtime.py \
 2026-10-27 已将配置和训练侧源码补丁同步到 server2/server3，没有重启 worker 或正在训练的进程。后续新预检使用 500/5；已冻结预检保持原 `save_interval`，不会改写配置或摘要，新启动的训练若缺少保留字段则采用 schema 默认值 5。已经运行的训练继续使用原先加载的代码和保存间隔。
 
 服务器保留仓库 HEAD 以兼容旧预检的代码版本校验；此次训练侧补丁的文件前后 SHA256、策略及更新范围记录在 `~/.local/share/rl-infra/maintenance/checkpoint-policy-20261027/manifest.json`，仓库修改对 `git status` 可见。更新 core 源码无需切换网关发布版本；已有训练的 checkpoint 未被批量裁剪。
+
+## sim2sim 参考影子关节映射修复（2026-10-27）
+
+发现参考影子沿用 MuJoCo manifest 的 FL/FR/RL/RR 顺序，而轨迹/策略接口可能是 FR/FL/RR/RL：实体已按名称重排，影子未重排，导致左右腿参考角互换、髋关节看似反向。现在影子携带显式关节名，并按轨迹名称赋值；重复或缺失关节名直接拒绝。底座与关节均采样同一 t+dt 参考时刻。
+
+平台录制器原先拦截 `mj_step`，在物理子步中截帧，可能捕获尚未更新的影子。现在使用验证器的 `frame_callback`，仅在完整控制步、正向运动学和参考影子更新完成后录制；不再替换 MuJoCo 全局积分函数。实体关节控制/力矩映射保持原逻辑。
+
+回归覆盖 12 关节的三种排列、不同左右腿角度、实体和影子连杆正向运动学一致性、非法关节名拒绝、同一时刻采样及平台编码回调，含真实 CPU MuJoCo 五个控制步；本次没有使用真实策略重新验收模型质量。两台服务器已同步训练侧和当前发布目录的录制适配器，无需重启 worker。文件前后摘要及更新范围保存在 `~/.local/share/rl-infra/maintenance/sim2sim-ghost-fix-20261027/manifest.json`。旧视频和导入到动作平台的附件不自动改写，需要重新生成后才能看到修正。

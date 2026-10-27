@@ -135,7 +135,7 @@ def base_angular_velocity(model, data, base_id):
     return velocity[:3]
 
 
-def run(args):
+def run(args, *, frame_callback=None):
     root,folder = args.project_root.resolve(),args.model.resolve()
     c,motion,asset,metadata,policy,parity = prepare(folder,root)
     if c.task.provider == 'commanded_yaw_turn':
@@ -203,6 +203,9 @@ def run(args):
     data.qvel[bv+3:bv+6]=quaternion_matrix(quat).T @ r['body_ang_vel_w'][frame,base]
     data.qvel[vi]=r['joint_vel'][frame]
     mujoco.mj_forward(model,data)
+    if ghost is not None:
+        apply_reference_ghost(model,data,ghost,r['joint_pos'][frame],
+                              r['body_pos_w'][frame,base],quat,joint_names=names)
     builder=ActorObservation(c.observation,r,names,control_dt=dt,horizon_s=c.task.episode_length_s,
         base_index=base,periodic=periodic,start_phase_s=frame/float(r['fps']),continuous=True)
     from rl_infra.learning.action.scale import resolve_scale
@@ -301,8 +304,11 @@ def run(args):
                 if ghost is not None:
                     # Same scene, same clock: the ghost shows where the reference puts the robot
                     # at the instant the policy robot is being drawn.
-                    apply_reference_ghost(model,data,ghost,builder.target_reference(step),
-                                          reference_pos[base],reference_quat)
+                    reference_joints=sample(r['joint_pos'],reference_time,builder.sample_dt)[0]
+                    apply_reference_ghost(model,data,ghost,reference_joints,
+                                          reference_pos[base],reference_quat,joint_names=names)
+                if frame_callback is not None:
+                    frame_callback(model,data,base_id,(step+1)*dt)
                 if viewer is not None:
                     viewer.sync(); time.sleep(max(0,dt/args.speed-(time.monotonic()-start)))
                 if video is not None:
