@@ -18,12 +18,9 @@ def main():
     args.output.mkdir(parents=True,exist_ok=False)
     # Native validator expects to create its output directory itself.
     args.output.rmdir()
-    renderer=camera=encoder=None;frames=0;next_frame=0.;clock=0.
-    original=mujoco.mj_step
-    def step(model,data,*a,**kw):
-        nonlocal renderer,camera,encoder,frames,next_frame,clock
-        result=original(model,data,*a,**kw)
-        clock=float(data.time)
+    renderer=camera=encoder=None;frames=0;next_frame=0.
+    def capture(model,data,base_id,clock):
+        nonlocal renderer,camera,encoder,frames,next_frame
         if renderer is None:
             model.vis.global_.offwidth=max(model.vis.global_.offwidth,1280)
             model.vis.global_.offheight=max(model.vis.global_.offheight,720)
@@ -31,16 +28,15 @@ def main():
             camera=mujoco.MjvCamera();camera.distance=2.2;camera.azimuth=135;camera.elevation=-22
             encoder=subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(),'-nostdin','-v','error','-n','-f','rawvideo','-pix_fmt','rgb24','-s','1280x720','-r','30','-i','pipe:0','-an','-c:v','libx264','-threads','2','-pix_fmt','yuv420p','-movflags','+faststart',str(args.output/'sim2sim.mp4')],stdin=subprocess.PIPE)
         if clock+1e-8>=next_frame:
-            camera.lookat[:]=data.qpos[:3]
+            camera.lookat[:]=data.xpos[base_id]
             renderer.update_scene(data,camera=camera)
             encoder.stdin.write(renderer.render().tobytes());frames+=1;next_frame+=1/30
-        return result
-    mujoco.mj_step=step
     options=argparse.Namespace(project_root=args.root,model=args.model,output=args.output,duration=args.duration,
         headless=True,video=False,dynamics_model='native',show_reference=True,loop_mode=None,loop_stationary_s=None,start_frame=0,speed=1.)
-    try:code=validation.run(options)
+    # Capture only after the policy tick's FK and named reference-ghost pose have
+    # both been updated. Sampling inside mj_step records an intermediate ghost.
+    try:code=validation.run(options,frame_callback=capture)
     finally:
-        mujoco.mj_step=original
         if encoder:
             encoder.stdin.close();exit_code=encoder.wait(timeout=60)
             if exit_code:raise RuntimeError('Video encoder failed')

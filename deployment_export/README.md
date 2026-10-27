@@ -8,7 +8,7 @@
 deployment_export/
 ├── __main__.py              # python -m deployment_export
 ├── export_rl_infra_v2.py    # 训练契约到部署协议的映射
-└── package_helpers.py       # manifest、SHA256、ZIP 完整性校验
+└── package_helpers.py       # motion 内嵌清单、SHA256、ZIP 校验
 ```
 
 ## 使用
@@ -47,10 +47,9 @@ python -m deployment_export /path/to/export_onnx \
 ```text
 releases/my_action/
 ├── v1/
-│   ├── motion.json          # 动作身份和执行规则
+│   ├── motion.json          # motion.v2：动作身份、执行规则和 runtime.json 摘要
 │   ├── runtime.json         # 观测、动作、PD、参考、策略时序
 │   ├── policy.onnx
-│   ├── manifest.json        # go2.policy.package.v2 文件清单与摘要
 │   └── assets/*.npy         # 部署参考及具名前端参考扩展
 ├── my_action-v1.go2pkg.zip  # ZIP 内部为 my_action/v1/...
 └── my_action-v1.go2pkg.zip.sha256
@@ -58,7 +57,13 @@ releases/my_action/
 
 导出前验证输入清单、训练契约、资产摘要、模型 IO，并用训练导出的样本实际运行 ONNX 对比；
 `source_model_parity=passed` 仅表示本次源模型样本对比通过。
-输出 ZIP 会回读检查清单、文件大小和 SHA256，不提供签名信任链。
+新包使用 `go2.policy.package.v3`，不生成 manifest.json；motion.json 的 files 仅覆盖
+runtime.json 的大小和 SHA256，不覆盖 motion.json 自身、ONNX、NPY 或验证资源。
+`motion_sha256` 是 motion.json 原始字节的摘要，不能独立绑定模型和轨迹；
+完整交付内容使用 `archive_sha256` / ZIP 的 .sha256 绑定。ZIP 回读校验 CRC、motion.json
+及 runtime.json 摘要，不提供签名信任链。模型和轨迹有效性仍须由 native 加载和独立验收确认。
+旧 v2 包保留完整性读取兼容，自动任务重试可复用已生成的旧包，不自动迁移或覆盖旧制品。
+旧版 runtime 不能读取 v3，部署端须先更新至支持 v3 的版本。
 
 导出器尚不生成部署协议中的 `validation/model.npz` 或 `validation/runtime.npz`。
 输出报告中的 package model parity、C++ runtime parity、仿真和实机均为 `not_run`；
@@ -69,6 +74,9 @@ releases/my_action/
 ros2 run motion_runtime motion_policy_check /absolute/package_root my_action v1
 # 站立包追加 --standby
 ```
+
+新版 v3 的 motion_policy_check 检查配置、模型和资产能否加载，不自动执行包内 parity 样本；
+旧 v2 保留原有样本校验行为。离线加载通过不等于数值 parity、MuJoCo 或实机验收通过。
 
 本仓库的 Python `onnxreal` 仍读取它自己的单次验证格式，不能直接加载这里的部署包。
 服务代码没有迁回本仓库；原仓库导出示例副本未删除。

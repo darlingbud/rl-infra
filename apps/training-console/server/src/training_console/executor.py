@@ -220,14 +220,26 @@ class Pipeline:
         saved.write_text(json.dumps(result));return result
 
 
-def gpu_available(config):
+def gpu_snapshot(config):
     try:
-        result=subprocess.check_output(['nvidia-smi','--query-gpu=index,uuid,memory.free','--format=csv,noheader,nounits'],text=True,timeout=10)
+        result=subprocess.check_output(['nvidia-smi','--query-gpu=index,uuid,memory.total,memory.used,memory.free','--format=csv,noheader,nounits'],text=True,timeout=10)
         selected=[line.split(',') for line in result.splitlines() if line.split(',')[0].strip()==str(config.get('gpu_index',0))]
-        if len(selected)!=1:return False
-        _,uuid,free=selected[0]
-        if int(free)<int(config.get('minimum_free_memory_mb',16000)):return False
-        processes=subprocess.check_output(['nvidia-smi','--query-compute-apps=gpu_uuid,pid','--format=csv,noheader,nounits'],text=True,timeout=10)
-        if config.get('require_idle_gpu',True) and any(line.split(',')[0].strip()==uuid.strip() for line in processes.splitlines()):return False
-        return True
-    except (OSError,ValueError,subprocess.SubprocessError):return False
+        if len(selected)!=1:return {}
+        _,uuid,total,used,free=selected[0]
+        raw=subprocess.check_output(['nvidia-smi','--query-compute-apps=gpu_uuid,pid,used_memory','--format=csv,noheader,nounits'],text=True,timeout=10)
+        processes={}
+        for line in raw.splitlines():
+            parts=[part.strip() for part in line.split(',')]
+            if len(parts)==3 and parts[0]==uuid.strip():
+                processes[int(parts[1])]=int(parts[2]) if parts[2].isdigit() else None
+        return dict(total_mb=int(total),used_mb=int(used),free_mb=int(free),processes=processes)
+    except (OSError,ValueError,subprocess.SubprocessError):return {}
+
+
+def snapshot_available(snapshot, config):
+    return (bool(snapshot) and snapshot.get('free_mb',0)>=int(config.get('minimum_free_memory_mb',16000))
+            and (not config.get('require_idle_gpu',True) or not snapshot.get('processes')))
+
+
+def gpu_available(config):
+    return snapshot_available(gpu_snapshot(config),config)

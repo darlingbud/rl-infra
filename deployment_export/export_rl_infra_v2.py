@@ -1,4 +1,4 @@
-"""Export the stateless 64D Mimic subset to go2.policy.package.v2.
+"""Export the stateless 64D Mimic subset to go2.policy.package.v3.
 
 Run with the training Python environment and --project-root. No SSH, simulator,
 robot IO or arbitrary Python-to-C++ conversion is performed by this bridge.
@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import shutil
 
-from deployment_export.package_helpers import archive_package, freeze_manifest, identity_part, read_json, sha, write_json
+from deployment_export.package_helpers import archive_package, freeze_motion, identity_part, read_json, sha, write_json
 
 
 def op(name, **params):
@@ -210,7 +210,7 @@ def export_package(args):
     terms = [{'id': name, 'source': definitions[name][0], 'output_width': width,
               'operations': definitions[name][1], 'history': {'offsets': [0], 'reset_fill': 'repeat_first'}}
              for name, width in expected_terms]
-    motion_json = {'schema_version': 'go2.policy.motion.v1',
+    motion_json = {'schema_version': 'go2.policy.motion.v2', 'package_format': 'go2.policy.package.v3',
                   'identity': {'action_id': args.action_id, 'action_version': args.action_version,
                                'display_name': args.display_name, 'description': 'rl-infra 导出；native 数值与实机验收另行执行',
                                'role': 'standby' if args.static_standby else 'motion'},
@@ -254,9 +254,9 @@ def export_package(args):
             'hardware_accepted': False}
     write_json(output / 'motion.json', motion_json)
     write_json(output / 'runtime.json', runtime)
-    package_digest = freeze_manifest(output)
+    package_digest = freeze_motion(output)
     archive_sha = archive_package(output, archive)
-    return {'package': str(output), 'manifest_sha256': package_digest,
+    return {'package': str(output), 'motion_sha256': package_digest,
                       'archive': str(archive), 'archive_sha256': archive_sha,
                       'source_model_parity': 'passed',
                       'model_parity': 'not_run', 'cpp_runtime_parity': 'not_run',

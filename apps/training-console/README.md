@@ -176,3 +176,33 @@ python3 apps/training-console/deploy/setup_runtime.py \
 服务器验收记录位于 `~/.local/share/rl-infra/training-console/environment-reports/20261023-complete/environment.json`，目录同时保存依赖 freeze、转换记录、编码测试视频和探针模型。server3 另用此前真实训练导出的策略验证新环境中的完整 MuJoCo 录像，报告位于 `environment-reports/20261023-isolated/native-policy-validation/`。模型质量判定与环境是否可用分开记录。
 
 内联上传约定和调用示例见 [v1.3 交接说明](handoff/inline-upload.md)。字段存在时优先内联，错误不回退；URL 模式继续检查下载白名单。此接收能力与新版 episode 采集器的部署独立。
+
+## Checkpoint 保存与淘汰
+
+默认训练配置采用 `train.save_interval=500`、`train.keep_last_checkpoints=5`；原生 Mimic/AMP 和独立 multi-turn 入口均启用滚动保留。每 500 个训练迭代保存一次，训练结束额外保存最终 checkpoint。正常完成 7000 轮 Mimic 后保留 `model_5000.pt`、`model_5500.pt`、`model_6000.pt`、`model_6500.pt` 和 `model_6999.pt`。
+
+每次先在同一文件系统的临时目录写完整文件并同步，再原子替换目标，最后按迭代编号淘汰同一次训练的旧 `model_<数字>.pt`。写入或发布失败不会提前删除旧文件。`best.pt`、手工命名文件、符号链接及其他训练目录不参与淘汰。此规则只在新保存成功时执行，不是针对所有历史模型的批量清理。
+
+2026-10-27 已将配置和训练侧源码补丁同步到 server2/server3，没有重启 worker 或正在训练的进程。后续新预检使用 500/5；已冻结预检保持原 `save_interval`，不会改写配置或摘要，新启动的训练若缺少保留字段则采用 schema 默认值 5。已经运行的训练继续使用原先加载的代码和保存间隔。
+
+服务器保留仓库 HEAD 以兼容旧预检的代码版本校验；此次训练侧补丁的文件前后 SHA256、策略及更新范围记录在 `~/.local/share/rl-infra/maintenance/checkpoint-policy-20261027/manifest.json`，仓库修改对 `git status` 可见。更新 core 源码无需切换网关发布版本；已有训练的 checkpoint 未被批量裁剪。
+
+## sim2sim 参考影子关节映射修复（2026-10-27）
+
+发现参考影子沿用 MuJoCo manifest 的 FL/FR/RL/RR 顺序，而轨迹/策略接口可能是 FR/FL/RR/RL：实体已按名称重排，影子未重排，导致左右腿参考角互换、髋关节看似反向。现在影子携带显式关节名，并按轨迹名称赋值；重复或缺失关节名直接拒绝。底座与关节均采样同一 t+dt 参考时刻。
+
+平台录制器原先拦截 `mj_step`，在物理子步中截帧，可能捕获尚未更新的影子。现在使用验证器的 `frame_callback`，仅在完整控制步、正向运动学和参考影子更新完成后录制；不再替换 MuJoCo 全局积分函数。实体关节控制/力矩映射保持原逻辑。
+
+回归覆盖 12 关节的三种排列、不同左右腿角度、实体和影子连杆正向运动学一致性、非法关节名拒绝、同一时刻采样及平台编码回调，含真实 CPU MuJoCo 五个控制步；本次没有使用真实策略重新验收模型质量。两台服务器已同步训练侧和当前发布目录的录制适配器，无需重启 worker。文件前后摘要及更新范围保存在 `~/.local/share/rl-infra/maintenance/sim2sim-ghost-fix-20261027/manifest.json`。旧视频和导入到动作平台的附件不自动改写，需要重新生成后才能看到修正。
+
+## 部署包 v3 导出同步（2026-10-27）
+
+训练完成后的 package_entry 继续调用仓库内 deployment_export，新生成的包采用
+motion.v2 / package.v3：清单合入 motion.json，仅记录 runtime.json 的大小及 SHA256，
+不再生成 manifest.json。源 ONNX 清单、资产摘要、训练样本推理对比和训练语义检查保持不变。
+新包的 native 加载检查不自动执行 parity；具体边界见 [导出说明](../../deployment_export/README.md)。
+
+motion_sha256 只标识元数据，不绑定 ONNX/NPY 内容；交付、下载及上层导入继续使用整个 ZIP
+的 SHA256。已生成 v2 制品可在任务重试时复用，不自动重打包、重新上传或覆盖历史制品。
+服务器采用限定文件同步并保留 HEAD，避免破坏冻结预检的 code_revision 校验；无需重启
+worker 或训练进程。部署端需支持 package.v3，旧版 runtime 不支持新包。

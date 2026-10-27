@@ -189,6 +189,17 @@ class GatewayHttpTests(unittest.TestCase):
         self.assertEqual(summary['unassigned_counts']['queued'], 1)
         self.rejected(422, prefix + '/training-jobs?limit=999', token=self.settings.integration_token)
 
+    def test_admin_changes_concurrency_within_worker_capacity(self):
+        node=self.server.control.register({'display_name':'three slots','boot_id':str(uuid4()),
+            'capabilities':{'max_concurrent_jobs':3}},self.settings.enrollment_token)
+        path=f'/api/integrations/v1/servers/{node["server_id"]}/concurrency'
+        self.rejected(403,path,{'max_concurrent_jobs':2},token=self.settings.integration_token)
+        self.rejected(422,path,{'max_concurrent_jobs':4},token=self.settings.admin_token)
+        status,result=self.call(path,{'max_concurrent_jobs':2},token=self.settings.admin_token)
+        self.assertEqual(status,200);self.assertEqual(result['max_concurrent_jobs'],2)
+        servers=self.call('/api/integrations/v1/servers',token=self.settings.integration_token)[1]
+        self.assertEqual(servers['servers'][0]['max_concurrent_jobs'],2)
+
     def test_authenticated_video_ranges_and_unsatisfiable_requests(self):
         import hashlib
         from pathlib import Path

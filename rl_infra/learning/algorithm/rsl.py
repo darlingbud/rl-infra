@@ -125,12 +125,15 @@ def make_runner(env, config, directory, contract_hash):
                     print('PPO: '+', '.join(f'{key}={value:.5g}' for key,value in locs['loss_dict'].items()))
 
         def save(self, path, infos=None):
+            from .checkpoints import save_checkpoint
             sampler = getattr(self.env.unwrapped,'adaptive_sampler',None)
             trainer = getattr(self,'amp_trainer',None)
-            super().save(path, infos={'schema_version': '2.0', 'contract_sha256': contract_hash,
+            metadata = {'schema_version': '2.0', 'contract_sha256': contract_hash,
                                      'completed_iterations': self.current_learning_iteration+1,
                                      'rsi_state':sampler.state_dict() if sampler is not None else None,
-                                     'amp_state':trainer.state_dict() if trainer is not None else None})
+                                     'amp_state':trainer.state_dict() if trainer is not None else None}
+            save_checkpoint(path, lambda staged: super(ProjectRunner, self).save(staged, infos=metadata),
+                            config.train.keep_last_checkpoints)
     runner_cfg = runner_config(config)
     if config.algorithm.name == 'amp_ppo':
         # 判别器算法类通过 rsl_rl runner 模块命名空间解析（eval(class_name)）。

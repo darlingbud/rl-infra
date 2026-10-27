@@ -133,7 +133,14 @@ def train(experiment, args):
         torch.backends.cudnn.benchmark = False
         env_cfg = environment_config(c, paths, directory / 'asset_cache')
         env = RslRlVecEnvWrapper(AMPManagerBasedRLEnv(env_cfg), clip_actions=None)
-        runner = OnPolicyRunner(
+        from .checkpoints import save_checkpoint
+
+        class CheckpointRunner(OnPolicyRunner):
+            def save(self, path, *save_args, **save_kwargs):
+                return save_checkpoint(path, lambda staged: super(CheckpointRunner, self).save(staged, *save_args, **save_kwargs),
+                                       c.train.keep_last_checkpoints)
+
+        runner = CheckpointRunner(
             env, copy.deepcopy(config), log_dir=str(directory), device=c.machine.device
         )
         if c.train.resume_mode == 'full':

@@ -32,6 +32,8 @@ class ExecutionStore:
             source_id TEXT NOT NULL,operation TEXT NOT NULL,key TEXT NOT NULL,
             digest TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(source_id,operation,key));
         ''')
+        if 'slot_id' not in {row['name'] for row in control.db.execute('PRAGMA table_info(executions)')}:
+            control.db.execute('ALTER TABLE executions ADD COLUMN slot_id INTEGER NOT NULL DEFAULT 0')
 
     def expire(self):
         self.c.db.execute("UPDATE jobs SET status='recovering' WHERE status='running' AND stage!='done' AND job_id IN "
@@ -41,13 +43,20 @@ class ExecutionStore:
         with self.c.transaction():
             node = self.c.node_auth(token, body)
             self.expire()
-            existing = self.c.db.execute("SELECT * FROM jobs WHERE server_id=? AND stage!='done' AND status NOT IN ('queued','succeeded','validation_failed','failed','canceled')", (node['server_id'],)).fetchone()
-            if existing:
-                lease = self.c.db.execute('SELECT * FROM executions WHERE job_id=?', (existing['job_id'],)).fetchone()
-                if lease and lease['boot_id'] == body['boot_id']:
-                    return self.assignment(existing, lease)
-                return {'assignment': None, 'blocked_reason': 'Earlier execution needs administrator reconciliation; no duplicate launch'}
             capabilities = json.loads(node['capabilities'])
+            maximum = capabilities.get('max_concurrent_jobs', 1)
+            slot = body.get('slot_id', 0)
+            require(type(slot) is int and 0 <= slot < maximum, 'slot_id', 'Invalid execution slot')
+            active = self.c.db.execute("SELECT j.*, e.boot_id AS execution_boot, e.slot_id FROM jobs j LEFT JOIN executions e USING(job_id) WHERE j.server_id=? AND j.stage!='done' AND j.status NOT IN ('queued','succeeded','validation_failed','failed','canceled')", (node['server_id'],)).fetchall()
+            if any(row['execution_boot'] != body['boot_id'] for row in active):
+                return {'assignment': None, 'blocked_reason': 'Earlier execution needs administrator reconciliation; no duplicate launch'}
+            for row in active:
+                if row['slot_id'] == slot:
+                    lease = self.c.db.execute('SELECT * FROM executions WHERE job_id=?', (row['job_id'],)).fetchone()
+                    return self.assignment(row, lease)
+            limit = self.c.concurrency_limit(node['server_id'], maximum)
+            if slot >= limit or len(active) >= limit:
+                return {'assignment': None}
             if not self.c.settings.executor_enabled or node['scheduling'] != 'enabled' or not capabilities.get('executor_enabled'):
                 return {'assignment': None}
             require(body.get('gpu_available') is True, 'gpu_available', 'Claim only an idle configured GPU')
@@ -58,7 +67,7 @@ class ExecutionStore:
             previous=self.c.db.execute('SELECT payload FROM executions WHERE job_id=?',(row['job_id'],)).fetchone()
             payload = json.loads(previous[0]) if previous else {'progress': {}, 'validation_status': 'pending', 'delivery_status': 'pending'}
             payload['error']=None
-            self.c.db.execute('INSERT OR REPLACE INTO executions VALUES (?,?,?,?,?)', (row['job_id'], lease, body['boot_id'], time.time(), json.dumps(payload)))
+            self.c.db.execute('INSERT OR REPLACE INTO executions (job_id,lease,boot_id,heartbeat,payload,slot_id) VALUES (?,?,?,?,?,?)', (row['job_id'], lease, body['boot_id'], time.time(), json.dumps(payload), slot))
             self.c.db.execute("UPDATE jobs SET server_id=?,status='running',stage='preflight',revision=revision+1,updated_at=? WHERE job_id=?", (node['server_id'],stamp(),row['job_id']))
             row = self.c.db.execute('SELECT * FROM jobs WHERE job_id=?', (row['job_id'],)).fetchone()
             return self.assignment(row, {'lease': lease})

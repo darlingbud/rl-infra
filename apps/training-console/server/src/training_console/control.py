@@ -141,6 +141,8 @@ class ControlStore:
         capabilities = body.get('capabilities', {})
         require(isinstance(capabilities, dict), 'capabilities', 'Expected a capability object')
         require(type(capabilities.get('executor_enabled', False)) is bool, 'capabilities.executor_enabled', 'Expected boolean')
+        maximum = capabilities.get('max_concurrent_jobs', 1)
+        require(type(maximum) is int and 1 <= maximum <= 16, 'max_concurrent_jobs', 'Expected 1..16 execution slots')
         require(not capabilities.get('executor_enabled') or self.settings.executor_enabled,
                 'capabilities.executor_enabled', 'Gateway executor admission is disabled')
         require(len(json.dumps(capabilities)) <= 8192, 'capabilities', 'Capability report too large')
@@ -184,9 +186,40 @@ class ControlStore:
                 require(type(body['gpu_available']) is bool,'gpu_available','Expected boolean')
                 capabilities=json.loads(node['capabilities']);capabilities['gpu_available']=body['gpu_available']
                 self.db.execute('UPDATE nodes SET capabilities=? WHERE server_id=?',(json.dumps(capabilities),node['server_id']))
+            if 'gpu_memory' in body:
+                memory = body['gpu_memory']
+                require(isinstance(memory, dict) and len(json.dumps(memory)) <= 8192, 'gpu_memory', 'Invalid GPU memory report')
+                for field in ('total_mb', 'used_mb', 'free_mb'):
+                    require(memory.get(field) is None or (type(memory[field]) is int and memory[field] >= 0), 'gpu_memory', 'Expected nonnegative MiB')
+                tasks = memory.get('tasks', [])
+                require(isinstance(tasks,list) and len(tasks) <= 16, 'gpu_memory.tasks', 'Invalid task memory report')
+                for task in tasks:
+                    require(isinstance(task,dict), 'gpu_memory.tasks', 'Expected a task object')
+                    uuid_string(task.get('job_id'), 'job_id')
+                    value = task.get('used_mb')
+                    require(value is None or (type(value) is int and value >= 0), 'gpu_memory.tasks', 'Invalid task memory')
+                capabilities = json.loads(self.db.execute('SELECT capabilities FROM nodes WHERE server_id=?',(node['server_id'],)).fetchone()[0])
+                capabilities['gpu_memory'] = memory
+                self.db.execute('UPDATE nodes SET capabilities=? WHERE server_id=?',(json.dumps(capabilities),node['server_id']))
             self.db.execute('UPDATE nodes SET heartbeat=? WHERE server_id=?', (time.time(), node['server_id']))
             return {'server_id': node['server_id'], 'scheduling_status': node['scheduling'],
-                    'heartbeat_at': stamp(), 'executor_enabled': self.settings.executor_enabled}
+                    'heartbeat_at': stamp(), 'executor_enabled': self.settings.executor_enabled,
+                    'max_concurrent_jobs': self.concurrency_limit(node['server_id'], json.loads(node['capabilities']).get('max_concurrent_jobs',1))}
+
+    def concurrency_limit(self, server_id, maximum):
+        row = self.db.execute('SELECT value FROM metadata WHERE key=?', ('concurrency:'+server_id,)).fetchone()
+        return min(int(row['value']), maximum) if row else maximum
+
+    def set_concurrency(self, server_id, limit):
+        require(type(limit) is int and 1 <= limit <= 16, 'max_concurrent_jobs', 'Expected 1..16 jobs')
+        with self.transaction():
+            row = self.db.execute('SELECT capabilities FROM nodes WHERE server_id=?',(server_id,)).fetchone()
+            if not row:
+                raise Problem(404,'NODE_NOT_FOUND','Unknown registered node')
+            maximum = json.loads(row['capabilities']).get('max_concurrent_jobs',1)
+            require(limit <= maximum, 'max_concurrent_jobs', 'Worker upgrade/configuration required for this capacity')
+            self.db.execute('INSERT OR REPLACE INTO metadata VALUES (?,?)', ('concurrency:'+server_id, str(limit)))
+            return {'server_id':server_id,'max_concurrent_jobs':limit}
 
     def set_scheduling(self, server_id, status):
         require(status in SCHEDULING, 'scheduling_status', 'Unknown scheduling state')
@@ -263,6 +296,12 @@ class ControlStore:
             preview = self.db.execute('SELECT payload FROM previews WHERE preview_id=?', (row['preview_id'],)).fetchone()
             frozen = json.loads(preview['payload']) if preview else {}
             result['training_server_id'] = result.pop('server_id')
+            result['gpu_memory_used_mb'] = None
+            if result['training_server_id'] and result['status'] not in TERMINAL and result['stage'] != 'done':
+                node = self.db.execute('SELECT heartbeat,capabilities FROM nodes WHERE server_id=?',(result['training_server_id'],)).fetchone()
+                if node and node['heartbeat'] and time.time()-node['heartbeat'] <= self.settings.heartbeat_timeout_s:
+                    tasks = json.loads(node['capabilities']).get('gpu_memory',{}).get('tasks',[])
+                    result['gpu_memory_used_mb'] = next((task.get('used_mb') for task in tasks if task['job_id']==job),None)
             result['detail_url'] = public_url.rstrip('/') + '/#training-jobs/' + job
             result['preview_url'] = None
             result['preview_available'] = False
@@ -314,12 +353,14 @@ class ControlStore:
                               'worker_status': ('online' if online else 'offline') if row['heartbeat'] else 'unknown',
                               'scheduling_status': row['scheduling'], 'heartbeat_at': stamp(row['heartbeat']) if row['heartbeat'] else None,
                               'capabilities': capabilities, 'counts': counts(assigned),
+                              'max_concurrent_jobs': self.concurrency_limit(row['server_id'],capabilities.get('max_concurrent_jobs',1)),
+                              'active_execution_count': sum(j['status'] not in TERMINAL and j['status']!='queued' and j['stage']!='done' for j in assigned),
                               'training_running': sum(j['status'] == 'running' and j['stage'] == 'training' for j in assigned)})
             return {'gateway': {'display_name': self.settings.gateway_name, 'url': self.settings.public_url, 'role': 'control_plane'},
                     'registered_server_count': sum(r['scheduling'] != 'retired' for r in rows),
                     'online_server_count': sum(n['worker_status'] == 'online' and n['scheduling_status'] != 'retired' for n in nodes),
                     'schedulable_server_count': sum(n['worker_status'] == 'online' and n['scheduling_status'] == 'enabled' and
-                                                   n['capabilities'].get('executor_enabled') is True and n['capabilities'].get('gpu_available',False) for n in nodes),
+                                                   n['capabilities'].get('executor_enabled') is True and n['capabilities'].get('gpu_available',False) and n['active_execution_count'] < n['max_concurrent_jobs'] for n in nodes),
                     'servers': nodes, 'global_counts': counts(jobs),
                     'unassigned_counts': counts([j for j in jobs if j['server_id'] is None]),
                     'retired_counts': counts(retired_jobs), 'as_of': stamp(), 'executor_enabled': self.settings.executor_enabled}

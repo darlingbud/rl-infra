@@ -1,4 +1,4 @@
-"""File manifest and archive helpers for the current split-JSON package.
+"""package.v3 metadata/ZIP helpers, with read compatibility for legacy v2.
 
 This is integrity validation, not a complete runtime JSON Schema validator.
 """
@@ -65,7 +65,7 @@ def freeze_manifest(root):
     return sha(root / 'manifest.json')
 
 
-def verify_integrity(root):
+def _verify_legacy_integrity(root):
     root = Path(root)
     manifest = read_json(root / 'manifest.json')
     if manifest['schema_version'] != 'go2.policy.manifest.v1' or manifest['package_format'] != 'go2.policy.package.v2':
@@ -85,9 +85,68 @@ def verify_integrity(root):
     return manifest
 
 
+def runtime_inventory(root):
+    root = Path(root)
+    if root.is_symlink() or any((root / name).is_symlink() for name in ('motion.json', 'runtime.json')):
+        raise ValueError('JSON/package symlink not permitted')
+    path = root / 'runtime.json'
+    return [{'path': 'runtime.json', 'size_bytes': path.stat().st_size, 'sha256': sha(path)}]
+
+
+def verify_integrity(root):
+    """Verify metadata integrity, not model validity or numerical parity.
+
+    v2 remains readable so a retry can reuse an already delivered legacy ZIP.
+    v3 intentionally binds runtime.json only, matching lowlevel-runtime.
+    """
+    root = Path(root)
+    motion = read_json(root / 'motion.json')
+    if motion['schema_version'] == 'go2.policy.motion.v1':
+        return _verify_legacy_integrity(root)
+    if (root / 'manifest.json').exists():
+        raise ValueError('Merged package must not contain manifest.json')
+    if motion['schema_version'] != 'go2.policy.motion.v2' or motion['package_format'] != 'go2.policy.package.v3':
+        raise ValueError('Unsupported merged format')
+    for key in ('action_id', 'action_version'):
+        identity_part(motion['identity'][key])
+    if read_json(root / 'runtime.json')['schema_version'] != 'go2.policy.runtime.v1':
+        raise ValueError('Unsupported runtime format')
+    if not isinstance(motion['files'], list):
+        raise ValueError('Expected integrity entry array')
+    if any(f['path'] in ('motion.json', 'manifest.json') for f in motion['files']):
+        raise ValueError('Metadata cannot inventory itself')
+    entries = [f for f in motion['files'] if f['path'] == 'runtime.json']
+    if entries != runtime_inventory(root):
+        raise ValueError('runtime.json inventory or digest mismatch')
+    return motion
+
+
+def freeze_motion(root):
+    root = Path(root)
+    if (root / 'manifest.json').exists() or (root / 'signature.json').exists():
+        raise ValueError('Obsolete manifest/signature requires verified offline migration')
+    motion = read_json(root / 'motion.json')
+    if 'files' in motion:
+        raise FileExistsError('Refusing to replace frozen motion.json')
+    if motion['schema_version'] not in ('go2.policy.motion.v1', 'go2.policy.motion.v2'):
+        raise ValueError('Unsupported source motion format')
+    for key in ('action_id', 'action_version'):
+        identity_part(motion['identity'][key])
+    if read_json(root / 'runtime.json')['schema_version'] != 'go2.policy.runtime.v1':
+        raise ValueError('Unsupported runtime format')
+    files = runtime_inventory(root)
+    motion.update(schema_version='go2.policy.motion.v2', package_format='go2.policy.package.v3', files=files)
+    write_json(root / 'motion.json', motion)
+    verify_integrity(root)
+    return sha(root / 'motion.json')
+
+
 def archive_package(root, archive):
     root, archive = Path(root), Path(archive)
+    if root.resolve() in archive.resolve().parents:
+        raise ValueError('Archive must be outside package directory')
     manifest = verify_integrity(root)
+    merged = manifest['package_format'] == 'go2.policy.package.v3'
     sidecar = Path(str(archive) + '.sha256')
     if archive.exists() or sidecar.exists():
         raise FileExistsError(archive)
@@ -95,14 +154,19 @@ def archive_package(root, archive):
     prefix = identity_part(identity['action_id']) + '/' + identity_part(identity['action_version'])
     with zipfile.ZipFile(archive, 'x', compression=zipfile.ZIP_DEFLATED) as stream:
         for path in sorted(root.rglob('*')):
+            if path.is_symlink():
+                raise ValueError('Cannot archive package symlink')
             if path.is_file():
                 stream.write(path, prefix + '/' + path.relative_to(root).as_posix())
     with zipfile.ZipFile(archive) as stream:
         if stream.testzip() is not None:
             raise ValueError('Archive CRC validation failed')
-        if hashlib.sha256(stream.read(prefix + '/manifest.json')).hexdigest() != sha(root / 'manifest.json'):
-            raise ValueError('Archived manifest differs from source')
+        metadata = 'motion.json' if merged else 'manifest.json'
+        if hashlib.sha256(stream.read(prefix + '/' + metadata)).hexdigest() != sha(root / metadata):
+            raise ValueError('Archived metadata differs from source')
         for item in manifest['files']:
+            if merged and item['path'] != 'runtime.json':
+                continue
             data = stream.read(prefix + '/' + item['path'])
             if len(data) != item['size_bytes'] or hashlib.sha256(data).hexdigest() != item['sha256']:
                 raise ValueError('Archived package digest mismatch')

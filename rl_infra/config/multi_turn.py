@@ -66,6 +66,7 @@ def validate(c):
         ('train.steps_per_env', c.train.steps_per_env),
         ('train.iterations', c.train.iterations),
         ('train.save_interval', c.train.save_interval),
+        ('train.keep_last_checkpoints', c.train.keep_last_checkpoints),
         ('algorithm.num_mini_batches', c.algorithm.num_mini_batches),
         ('algorithm.num_learning_epochs', c.algorithm.num_learning_epochs),
         ('algorithm.disc_epochs', c.algorithm.disc_epochs),

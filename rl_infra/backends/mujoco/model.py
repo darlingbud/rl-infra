@@ -183,11 +183,12 @@ def _build_reference_ghost(model, names, base_body_name):
     model.geom_matid[geoms] = -1
     model.geom_rgba[geoms] = GHOST_RGBA
     return {'qpos_base': int(model.jnt_qposadr[joint]), 'qvel_base': int(model.jnt_dofadr[joint]),
+            'joint_names': list(names),
             'qpos_indices': [int(model.jnt_qposadr[i]) for i in joint_ids],
             'qvel_indices': [int(model.jnt_dofadr[i]) for i in joint_ids]}
 
 
-def apply_reference_ghost(model, data, ghost, joint_positions, base_position, base_quaternion):
+def apply_reference_ghost(model, data, ghost, joint_positions, base_position, base_quaternion, *, joint_names):
     """Pose the ghost at the reference for this instant; it is never simulated.
 
     The ghost has no actuators and no contacts, so this only overwrites its state and
@@ -196,6 +197,13 @@ def apply_reference_ghost(model, data, ghost, joint_positions, base_position, ba
     """
     import mujoco
     import numpy as np
+    names = list(joint_names)
+    require(len(names) == len(set(names)) and set(names) == set(ghost['joint_names']),
+            'mujoco.ghost', 'reference joint names must match the ghost joints exactly')
+    positions = np.asarray(joint_positions, dtype=np.float64)
+    require(positions.shape == (len(names),) and np.isfinite(positions).all(),
+            'mujoco.ghost', 'invalid reference joint positions')
+    columns = {name: i for i, name in enumerate(names)}
     quat = np.asarray(base_quaternion, dtype=np.float64)
     require(np.isfinite(quat).all() and np.linalg.norm(quat) > 1e-12,
             'mujoco.ghost', 'invalid base quaternion')
@@ -203,7 +211,7 @@ def apply_reference_ghost(model, data, ghost, joint_positions, base_position, ba
     start = ghost['qpos_base']
     data.qpos[start:start + 3] = np.asarray(base_position, dtype=np.float64)
     data.qpos[start + 3:start + 7] = quat
-    data.qpos[ghost['qpos_indices']] = np.asarray(joint_positions, dtype=np.float64)
+    data.qpos[ghost['qpos_indices']] = positions[[columns[name] for name in ghost['joint_names']]]
     data.qvel[ghost['qvel_base']:ghost['qvel_base'] + 6] = 0.0
     data.qvel[ghost['qvel_indices']] = 0.0
     mujoco.mj_forward(model, data)

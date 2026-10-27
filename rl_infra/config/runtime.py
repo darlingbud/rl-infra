@@ -83,7 +83,7 @@ def validate(c: DictConfig) -> None:
         check(not isinstance(value,bool) and isinstance(value,(int,float)) and math.isfinite(value) and value > 0
               and (not integer or type(value) is int),path,'expected positive finite '+('integer' if integer else 'number'))
 
-    for path in ('sim.decimation','train.num_envs','train.steps_per_env','train.iterations','train.save_interval',
+    for path in ('sim.decimation','train.num_envs','train.steps_per_env','train.iterations','train.save_interval','train.keep_last_checkpoints',
                  'algorithm.num_learning_epochs','algorithm.num_mini_batches','evaluation.num_envs',
                  'sim.solver_position_iterations','sim.solver_velocity_iterations','sim.gpu_max_rigid_patch_count'):
         positive(path,True)
