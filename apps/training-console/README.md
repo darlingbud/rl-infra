@@ -176,3 +176,13 @@ python3 apps/training-console/deploy/setup_runtime.py \
 服务器验收记录位于 `~/.local/share/rl-infra/training-console/environment-reports/20261023-complete/environment.json`，目录同时保存依赖 freeze、转换记录、编码测试视频和探针模型。server3 另用此前真实训练导出的策略验证新环境中的完整 MuJoCo 录像，报告位于 `environment-reports/20261023-isolated/native-policy-validation/`。模型质量判定与环境是否可用分开记录。
 
 内联上传约定和调用示例见 [v1.3 交接说明](handoff/inline-upload.md)。字段存在时优先内联，错误不回退；URL 模式继续检查下载白名单。此接收能力与新版 episode 采集器的部署独立。
+
+## Checkpoint 保存与淘汰
+
+默认训练配置采用 `train.save_interval=500`、`train.keep_last_checkpoints=5`；原生 Mimic/AMP 和独立 multi-turn 入口均启用滚动保留。每 500 个训练迭代保存一次，训练结束额外保存最终 checkpoint。正常完成 7000 轮 Mimic 后保留 `model_5000.pt`、`model_5500.pt`、`model_6000.pt`、`model_6500.pt` 和 `model_6999.pt`。
+
+每次先在同一文件系统的临时目录写完整文件并同步，再原子替换目标，最后按迭代编号淘汰同一次训练的旧 `model_<数字>.pt`。写入或发布失败不会提前删除旧文件。`best.pt`、手工命名文件、符号链接及其他训练目录不参与淘汰。此规则只在新保存成功时执行，不是针对所有历史模型的批量清理。
+
+2026-10-27 已将配置和训练侧源码补丁同步到 server2/server3，没有重启 worker 或正在训练的进程。后续新预检使用 500/5；已冻结预检保持原 `save_interval`，不会改写配置或摘要，新启动的训练若缺少保留字段则采用 schema 默认值 5。已经运行的训练继续使用原先加载的代码和保存间隔。
+
+服务器保留仓库 HEAD 以兼容旧预检的代码版本校验；此次训练侧补丁的文件前后 SHA256、策略及更新范围记录在 `~/.local/share/rl-infra/maintenance/checkpoint-policy-20261027/manifest.json`，仓库修改对 `git status` 可见。更新 core 源码无需切换网关发布版本；已有训练的 checkpoint 未被批量裁剪。

@@ -11,7 +11,8 @@ finetune_override_learning_rate: false
 steps_per_env: 24
 iterations: 7000
 iteration_mode: additional
-save_interval: 100
+save_interval: 500
+keep_last_checkpoints: 5
 seed: 42
 resume_mode: none
 checkpoint: null

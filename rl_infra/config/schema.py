@@ -371,6 +371,7 @@ class Sim:
 
 @dataclass
 class Train:
+    keep_last_checkpoints: int = 5
     finetune_reset_critic: bool = False
     randomize_initial_episode_length: bool = False
     finetune_keep_iteration: bool = False

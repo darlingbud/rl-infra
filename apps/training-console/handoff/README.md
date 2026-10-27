@@ -243,3 +243,7 @@ URL 与 `data_base64` 上传均采用同一规则：预检仅冻结输入，**�
 管理员页面可调 1～worker 最大槽位数。内部管理接口 `POST /api/integrations/v1/servers/{server_id}/concurrency`，请求 `{"max_concurrent_jobs":3}`，仅管理员凭证可用；对方集成凭证返回 403。降低上限不终止已有任务，而是等待占用降到上限以下再领取。
 
 部署配置示例：`max_concurrent_jobs=3`、`require_idle_gpu=false`、`minimum_free_memory_mb=16000`、`startup_grace_s=60`。上限不是固定同时启动数，剩余显存不足时排队；每轮最多启动一个，启动之间至少间隔 60 秒，避免用同一个空闲显存采样同时启动多个模拟器。显存准入是保守门槛，并非硬性显存隔离，任务峰值仍可能超出预估。多个任务共享 GPU 算力，单任务速度会受影响。
+
+## Checkpoint 默认策略（2026-10-27 更新）
+
+新预检默认 `resolved_config.train.save_interval=500`、`resolved_config.train.keep_last_checkpoints=5`。每 500 轮保存一次，保留本次训练最近 5 份标准编号 checkpoint（含最终模型）；完整写入成功后才淘汰旧文件。接口请求、产物交付规则和 API 前缀不变。已有预检和已启动训练保持各自冻结/启动配置，不改写历史任务的配置摘要。
