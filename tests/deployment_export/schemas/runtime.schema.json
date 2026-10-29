@@ -1,0 +1,700 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "go2.policy.runtime.v2",
+  "title": "go2.policy.runtime.v2：runtime 的唯一执行配置",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "identity",
+    "robot",
+    "model",
+    "observation",
+    "action",
+    "reference",
+    "parameter_bindings",
+    "execution"
+  ],
+  "definitions": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+    },
+    "vector": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "number"
+      }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type",
+        "target"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/identifier"
+        },
+        "type": {
+          "enum": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^(reference\\.playback\\.(start_s|end_s|repeat_count)|execution\\.duration_s|observation\\.parameter\\.[A-Za-z0-9][A-Za-z0-9_.-]{0,63})$"
+        }
+      }
+    },
+    "term": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source",
+        "output_width",
+        "operations",
+        "history"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "output_width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "operations": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": [
+              "op_id",
+              "version",
+              "params"
+            ]
+          }
+        },
+        "history": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "offsets",
+            "reset_fill"
+          ],
+          "properties": {
+            "offsets": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 128,
+              "items": {
+                "type": "integer",
+                "minimum": -127,
+                "maximum": 0
+              }
+            },
+            "reset_fill": {
+              "const": "repeat_first"
+            }
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": "go2.policy.runtime.v2"
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_id",
+        "action_version",
+        "role"
+      ],
+      "properties": {
+        "action_id": {
+          "$ref": "#/definitions/identifier"
+        },
+        "action_version": {
+          "$ref": "#/definitions/identifier"
+        },
+        "role": {
+          "enum": [
+            "motion",
+            "standby"
+          ]
+        }
+      }
+    },
+    "policy_type": {
+      "enum": [
+        "mimic",
+        "amp"
+      ],
+      "description": "仅 role=motion 的包声明；站立包由 identity.role=standby 选择"
+    },
+    "robot": {
+      "const": "unitree_go2"
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "input",
+        "output",
+        "recurrent"
+      ],
+      "properties": {
+        "path": {
+          "const": "policy.onnx"
+        },
+        "recurrent": {
+          "const": false
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "shape",
+            "dtype"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "shape": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer"
+              }
+            },
+            "dtype": {
+              "const": "float32"
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "shape",
+            "dtype"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "shape": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer"
+              }
+            },
+            "dtype": {
+              "const": "float32"
+            }
+          }
+        }
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_conventions",
+        "terms",
+        "layout",
+        "current_term_ids",
+        "normalization"
+      ],
+      "properties": {
+        "layout": {
+          "const": "term_major"
+        },
+        "normalization": {
+          "const": "in_model"
+        },
+        "current_term_ids": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "source_conventions": {
+          "type": "object"
+        },
+        "terms": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/definitions/term"
+          }
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "template",
+        "joint_names",
+        "squash",
+        "scale",
+        "output_unit",
+        "direction_sign",
+        "zero_offset",
+        "kp",
+        "kd",
+        "lower",
+        "upper",
+        "target_limit_behavior",
+        "dq",
+        "tau"
+      ],
+      "properties": {
+        "template": {
+          "enum": [
+            "reference_pose_residual",
+            "default_pose_residual"
+          ]
+        },
+        "joint_names": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "string"
+          }
+        },
+        "base": {
+          "const": "same_tick_reference.joint_pos"
+        },
+        "squash": {
+          "enum": [
+            "none",
+            "tanh"
+          ]
+        },
+        "output_unit": {
+          "const": "rad"
+        },
+        "target_limit_behavior": {
+          "enum": [
+            "none",
+            "clip",
+            "reject"
+          ]
+        },
+        "scale": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number"
+          }
+        },
+        "direction_sign": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number"
+          }
+        },
+        "zero_offset": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number"
+          }
+        },
+        "kp": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number"
+          }
+        },
+        "kd": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number"
+          }
+        },
+        "lower": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number"
+          }
+        },
+        "upper": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number"
+          }
+        },
+        "default_pose": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number"
+          }
+        },
+        "dq": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "constant",
+            "unit"
+          ],
+          "properties": {
+            "constant": {
+              "type": "array",
+              "minItems": 12,
+              "maxItems": 12,
+              "items": {
+                "type": "number"
+              }
+            },
+            "unit": {
+              "const": "rad/s"
+            }
+          }
+        },
+        "tau": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "constant",
+            "unit"
+          ],
+          "properties": {
+            "constant": {
+              "type": "array",
+              "minItems": 12,
+              "maxItems": 12,
+              "items": {
+                "type": "number"
+              }
+            },
+            "unit": {
+              "const": "N*m"
+            }
+          }
+        }
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "fixed_asset",
+            "none"
+          ]
+        },
+        "playback": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "start_s": {
+              "type": "number",
+              "minimum": 0
+            },
+            "end_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "repeat_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            }
+          }
+        },
+        "fields": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": [
+              "name",
+              "path",
+              "dtype",
+              "shape"
+            ]
+          }
+        },
+        "time": {
+          "type": "object"
+        },
+        "loop": {
+          "const": "none"
+        },
+        "end_sampling": {
+          "const": "clamp_last"
+        },
+        "sampling": {
+          "type": "object"
+        },
+        "future_reference_offsets": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "reference_time_offset_steps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "clock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "elapsed",
+                "hold"
+              ]
+            },
+            "time_s": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "parameter_bindings": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/definitions/binding"
+      }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_dt_s",
+        "last_action_init",
+        "kind",
+        "end_condition"
+      ],
+      "properties": {
+        "policy_dt_s": {
+          "type": "number",
+          "minimum": 0.002,
+          "maximum": 1
+        },
+        "last_action_init": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number"
+          }
+        },
+        "kind": {
+          "enum": [
+            "finite",
+            "continuous"
+          ]
+        },
+        "end_condition": {
+          "enum": [
+            "reference_or_duration",
+            "none"
+          ]
+        },
+        "duration_s": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3600
+        }
+      }
+    },
+    "commands": {
+      "type": "object"
+    },
+    "startup_pose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "q",
+        "joint_names"
+      ],
+      "properties": {
+        "q": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number"
+          }
+        },
+        "joint_names": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "annotations": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "identity": {
+            "properties": {
+              "role": {
+                "const": "motion"
+              }
+            },
+            "required": [
+              "role"
+            ]
+          }
+        },
+        "required": [
+          "identity"
+        ]
+      },
+      "then": {
+        "required": [
+          "policy_type"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "identity": {
+            "properties": {
+              "role": {
+                "const": "standby"
+              }
+            },
+            "required": [
+              "role"
+            ]
+          }
+        },
+        "required": [
+          "identity"
+        ]
+      },
+      "then": {
+        "properties": {
+          "policy_type": false,
+          "execution": {
+            "properties": {
+              "kind": {
+                "const": "continuous"
+              },
+              "end_condition": {
+                "const": "none"
+              }
+            }
+          }
+        },
+        "required": [
+          "startup_pose"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "policy_type": {
+            "const": "mimic"
+          }
+        },
+        "required": [
+          "policy_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "identity": {
+            "properties": {
+              "role": {
+                "const": "motion"
+              }
+            }
+          },
+          "reference": {
+            "properties": {
+              "kind": {
+                "const": "fixed_asset"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "execution": {
+            "properties": {
+              "kind": {
+                "const": "finite"
+              },
+              "end_condition": {
+                "const": "reference_or_duration"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

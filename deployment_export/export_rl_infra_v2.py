@@ -1,4 +1,4 @@
-"""Export the stateless 64D Mimic subset to go2.policy.package.v3.
+"""Export the stateless 64D Mimic subset to go2.policy.package.v4.
 
 Run with the training Python environment and --project-root. No SSH, simulator,
 robot IO or arbitrary Python-to-C++ conversion is performed by this bridge.
@@ -210,14 +210,15 @@ def export_package(args):
     terms = [{'id': name, 'source': definitions[name][0], 'output_width': width,
               'operations': definitions[name][1], 'history': {'offsets': [0], 'reset_fill': 'repeat_first'}}
              for name, width in expected_terms]
-    motion_json = {'schema_version': 'go2.policy.motion.v2', 'package_format': 'go2.policy.package.v3',
+    role = 'standby' if args.static_standby else 'motion'
+    motion_json = {'schema_version': 'go2.policy.motion.v3', 'package_format': 'go2.policy.package.v4',
                   'identity': {'action_id': args.action_id, 'action_version': args.action_version,
                                'display_name': args.display_name, 'description': 'rl-infra 导出；native 数值与实机验收另行执行',
-                               'role': 'standby' if args.static_standby else 'motion'},
-                  'parameters': [], 'execution': {'kind': 'continuous' if args.static_standby else 'finite',
-                                                 'default_duration_s': 0,
-                                                 'end_condition': 'none' if args.static_standby else 'reference_duration'}}
-    runtime = {'schema_version': 'go2.policy.runtime.v1', 'robot': 'unitree_go2',
+                               'role': role},
+                  'parameters': []}
+    runtime = {'schema_version': 'go2.policy.runtime.v2', 'robot': 'unitree_go2',
+               'identity': {'action_id': args.action_id, 'action_version': args.action_version, 'role': role},
+               'parameter_bindings': [],
                'model': {'path': 'policy.onnx', 'input': {'name': model_in.name, 'shape': [1, 64], 'dtype': 'float32'},
                          'output': {'name': model_out.name, 'shape': [1, 12], 'dtype': 'float32'}, 'recurrent': False},
                'observation': {'source_conventions': {'robot_joint_order': names, 'model_input_joint_order': names,
@@ -235,13 +236,21 @@ def export_package(args):
                              'reference_time_offset_steps': c.observation.reference_time_offset_steps,
                              'future_reference_offsets': [], 'sampling': {'vector': 'linear', 'rotation': 'shortest_arc_slerp',
                              'near_parallel_dot_threshold': .9995}, 'end_sampling': 'clamp_last', 'loop': 'none'},
-               'execution': {'policy_dt_s': dt, 'last_action_init': [0] * 12},
+               'execution': {'policy_dt_s': dt, 'last_action_init': [0] * 12,
+                             'kind': 'continuous' if args.static_standby else 'finite',
+                             'end_condition': 'none' if args.static_standby else 'reference_or_duration',
+                             'duration_s': 0},
                'annotations': {'bridge_scope': 'explicit_rl_infra_stateless_64d_reference_residual_subset',
                                'source_training_target_clipping': bool(c.action.clip_target_to_limits),
                                'pd_target_range_policy': 'preserve training targets; URDF ranges are actual-position diagnostics, not PD target bounds',
                                'frontend_reference': {'fps': fps, 'joint_names': names, 'body_names': body_names,
                                    'base_body_name': motion.manifest['base_body_name'], 'component_order': 'wxyz',
                                    'rotation_direction': 'local_to_world', 'fields': frontend}}}
+    if not args.static_standby:
+        # Preserve the existing no-parameter, full-horizon, one-shot contract.
+        # Dynamic slicing/looping is not silently added by a schema migration.
+        runtime['policy_type'] = 'mimic'
+        runtime['reference']['playback'] = {'start_s': 0., 'end_s': duration, 'repeat_count': 1}
     if args.static_standby:
         # Repeated static training reference and an explicitly held reference
         # give identical observations/targets, including after episode horizon.

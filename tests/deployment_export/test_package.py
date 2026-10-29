@@ -65,8 +65,13 @@ def test_export_package_and_archive(source_factory, standby):
     manifest = verify_integrity(args.output)
     runtime = read_json(args.output / 'runtime.json')
     motion = read_json(args.output / 'motion.json')
-    assert manifest['package_format'] == 'go2.policy.package.v3'
-    assert motion['schema_version'] == 'go2.policy.motion.v2'
+    assert manifest['package_format'] == 'go2.policy.package.v4'
+    assert motion['schema_version'] == 'go2.policy.motion.v3'
+    assert runtime['schema_version'] == 'go2.policy.runtime.v2'
+    assert runtime['identity'] == {k: motion['identity'][k] for k in ('action_id','action_version','role')}
+    assert 'execution' not in motion
+    assert motion['parameters'] == runtime['parameter_bindings'] == []
+    assert runtime['execution']['duration_s'] == 0
     assert [entry['path'] for entry in motion['files']] == ['runtime.json']
     assert result['motion_sha256'] == sha(args.output / 'motion.json')
     assert not (args.output / 'manifest.json').exists()
@@ -75,8 +80,18 @@ def test_export_package_and_archive(source_factory, standby):
     assert motion['identity']['role'] == ('standby' if standby else 'motion')
     assert runtime['model']['input']['shape'] == [1, 64]
     if standby:
+        assert 'policy_type' not in runtime
+        assert 'playback' not in runtime['reference']
+        assert runtime['execution']['kind'] == 'continuous'
+        assert runtime['execution']['end_condition'] == 'none'
         assert runtime['reference']['clock'] == {'kind': 'hold', 'time_s': 0.}
         assert len(runtime['startup_pose']['q']) == 12
+    else:
+        assert runtime['policy_type'] == 'mimic'
+        assert runtime['execution']['kind'] == 'finite'
+        assert runtime['execution']['end_condition'] == 'reference_or_duration'
+        assert runtime['reference']['playback'] == {
+            'start_s': 0., 'end_s': runtime['reference']['time']['duration_s'], 'repeat_count': 1}
     with zipfile.ZipFile(result['archive']) as archive:
         assert archive.testzip() is None
         assert 'test_motion/v1/manifest.json' not in archive.namelist()
@@ -84,7 +99,7 @@ def test_export_package_and_archive(source_factory, standby):
     with pytest.raises(FileExistsError):
         export_package(args)
     (args.output / 'policy.onnx').write_bytes(b'tampered')
-    verify_integrity(args.output)  # v3 intentionally does not hash model resources.
+    verify_integrity(args.output)  # v4 intentionally does not hash model resources.
     runtime['annotations']['review_change'] = True
     write_json(args.output / 'runtime.json', runtime)
     with pytest.raises(ValueError, match='inventory or digest'):
@@ -97,6 +112,16 @@ def test_reject_tampered_source(source_factory):
     with pytest.raises(ValueError, match='inventory mismatch'):
         export_package(args)
     assert not args.output.exists()
+
+
+@pytest.mark.parametrize('standby', [False, True])
+def test_export_matches_pinned_runtime_schemas(source_factory, standby):
+    jsonschema = pytest.importorskip('jsonschema')
+    args = source_factory(standby=standby)
+    export_package(args)
+    for name in ('motion', 'runtime'):
+        schema = read_json(Path(__file__).parent / 'schemas' / (name + '.schema.json'))
+        jsonschema.Draft7Validator(schema).validate(read_json(args.output / (name + '.json')))
 
 
 def test_reject_wrong_source_model_actions(source_factory):

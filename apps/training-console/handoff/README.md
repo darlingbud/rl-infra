@@ -46,10 +46,12 @@
 
 `action_id` 和 `trajectory_revision` 建议统一为 UUID 或 `[A-Za-z0-9_-]`，1～128 字符；大小写敏感，不用 `/`、`\\` 或空白。不要把动作名称当主键。同一动作同一轨迹版本换了文件内容会冲突，应生成新版本。训练过程中动作更新，不得把旧任务结果覆盖到新轨迹版本。
 
-新生成的动作部署包采用 `go2.policy.package.v3`：`motion.json`（motion.v2）内嵌
+新生成的动作部署包采用 `go2.policy.package.v4`：`motion.json`（motion.v3）内嵌
 `runtime.json` 的大小和 SHA256，不再提供独立 `manifest.json`。模型、NPY 和参考轨迹
 不参与此元数据摘要；上层应继续用产物事件中的整个 ZIP SHA256 校验下载内容。
-部署端必须使用支持 v3 的 runtime。历史已交付 v2 包不自动转换，任务重试可复用旧包；
+`runtime.json` 使用 runtime.v2，包含内部身份、policy_type、执行规则和显式参数绑定。
+当前训练导出为固定全轨迹、播放一次，parameters=[]，无动态启动参数；执行值在内部固定。
+部署端必须使用支持新协议的 runtime。历史已交付 v2/v3 包不自动转换，任务重试可复用旧包；
 动作包格式升级不改变训练 API、产物文件名、动作 ID 或版本的语义。
 
 ## 3. 轨迹输入与 manifest

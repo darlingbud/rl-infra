@@ -1,4 +1,4 @@
-"""package.v3 metadata/ZIP helpers, with read compatibility for legacy v2.
+"""package.v4 metadata/ZIP helpers, with read compatibility for legacy v2/v3.
 
 This is integrity validation, not a complete runtime JSON Schema validator.
 """
@@ -97,7 +97,8 @@ def verify_integrity(root):
     """Verify metadata integrity, not model validity or numerical parity.
 
     v2 remains readable so a retry can reuse an already delivered legacy ZIP.
-    v3 intentionally binds runtime.json only, matching lowlevel-runtime.
+    v3/v4 bind runtime.json only. Legacy reuse does not migrate old resources
+    or imply compatibility with the new runtime loader.
     """
     root = Path(root)
     motion = read_json(root / 'motion.json')
@@ -105,12 +106,21 @@ def verify_integrity(root):
         return _verify_legacy_integrity(root)
     if (root / 'manifest.json').exists():
         raise ValueError('Merged package must not contain manifest.json')
-    if motion['schema_version'] != 'go2.policy.motion.v2' or motion['package_format'] != 'go2.policy.package.v3':
+    versions = {('go2.policy.motion.v2', 'go2.policy.package.v3'): 'go2.policy.runtime.v1',
+                ('go2.policy.motion.v3', 'go2.policy.package.v4'): 'go2.policy.runtime.v2'}
+    expected_runtime = versions.get((motion['schema_version'], motion['package_format']))
+    if expected_runtime is None:
         raise ValueError('Unsupported merged format')
     for key in ('action_id', 'action_version'):
         identity_part(motion['identity'][key])
-    if read_json(root / 'runtime.json')['schema_version'] != 'go2.policy.runtime.v1':
+    runtime = read_json(root / 'runtime.json')
+    if runtime['schema_version'] != expected_runtime:
         raise ValueError('Unsupported runtime format')
+    if expected_runtime == 'go2.policy.runtime.v2':
+        if runtime.get('identity') != {key: motion['identity'][key] for key in ('action_id', 'action_version', 'role')}:
+            raise ValueError('Motion/runtime identity mismatch')
+        if 'execution' in motion:
+            raise ValueError('v4 execution belongs in runtime.json')
     if not isinstance(motion['files'], list):
         raise ValueError('Expected integrity entry array')
     if any(f['path'] in ('motion.json', 'manifest.json') for f in motion['files']):
@@ -128,14 +138,19 @@ def freeze_motion(root):
     motion = read_json(root / 'motion.json')
     if 'files' in motion:
         raise FileExistsError('Refusing to replace frozen motion.json')
-    if motion['schema_version'] not in ('go2.policy.motion.v1', 'go2.policy.motion.v2'):
+    if motion['schema_version'] != 'go2.policy.motion.v3' or motion.get('package_format') != 'go2.policy.package.v4':
         raise ValueError('Unsupported source motion format')
     for key in ('action_id', 'action_version'):
         identity_part(motion['identity'][key])
-    if read_json(root / 'runtime.json')['schema_version'] != 'go2.policy.runtime.v1':
+    runtime = read_json(root / 'runtime.json')
+    if runtime['schema_version'] != 'go2.policy.runtime.v2':
         raise ValueError('Unsupported runtime format')
+    if runtime.get('identity') != {key: motion['identity'][key] for key in ('action_id', 'action_version', 'role')}:
+        raise ValueError('Motion/runtime identity mismatch')
+    if 'execution' in motion:
+        raise ValueError('v4 execution belongs in runtime.json')
     files = runtime_inventory(root)
-    motion.update(schema_version='go2.policy.motion.v2', package_format='go2.policy.package.v3', files=files)
+    motion['files'] = files
     write_json(root / 'motion.json', motion)
     verify_integrity(root)
     return sha(root / 'motion.json')
@@ -146,7 +161,7 @@ def archive_package(root, archive):
     if root.resolve() in archive.resolve().parents:
         raise ValueError('Archive must be outside package directory')
     manifest = verify_integrity(root)
-    merged = manifest['package_format'] == 'go2.policy.package.v3'
+    merged = manifest['package_format'] in ('go2.policy.package.v3', 'go2.policy.package.v4')
     sidecar = Path(str(archive) + '.sha256')
     if archive.exists() or sidecar.exists():
         raise FileExistsError(archive)

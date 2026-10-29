@@ -197,6 +197,8 @@ python3 apps/training-console/deploy/setup_runtime.py \
 
 ## 部署包 v3 导出同步（2026-10-27）
 
+历史记录；后续本地导出格式已升级，当前行为见下方 v4 说明，不表示训练服务器已同步。
+
 训练完成后的 package_entry 继续调用仓库内 deployment_export，新生成的包采用
 motion.v2 / package.v3：清单合入 motion.json，仅记录 runtime.json 的大小及 SHA256，
 不再生成 manifest.json。源 ONNX 清单、资产摘要、训练样本推理对比和训练语义检查保持不变。
@@ -206,3 +208,16 @@ motion_sha256 只标识元数据，不绑定 ONNX/NPY 内容；交付、下载�
 的 SHA256。已生成 v2 制品可在任务重试时复用，不自动重打包、重新上传或覆盖历史制品。
 服务器采用限定文件同步并保留 HEAD，避免破坏冻结预检的 code_revision 校验；无需重启
 worker 或训练进程。部署端需支持 package.v3，旧版 runtime 不支持新包。
+
+## 部署包 v4 导出同步（2026-10-29）
+
+本地 deployment_export 对齐 lowlevel-runtime/test 的 5ed1958：package.v4、motion.v3、runtime.v2。
+motion.json 面向上层与离线工具；执行身份、策略类型、结束条件和参数绑定进入 runtime.json。
+源模型样本推理、训练语义、资产摘要和全轨迹时长检查保持不变。
+
+普通动作固定全轨迹播放一次，parameter_bindings=[]、Goal parameters=[]；起止时间、次数和0额外时限
+写成内部固定值，不新增用户必须填写的参数。站立包仍为 continuous、显式 hold，不写 policy_type。
+当前不导出 AMP。历史 v2/v3 包只保留工具读取/重试兼容，不宣称可被新普通动作加载器执行。
+
+服务器部署状态以各机 maintenance 备份与验收记录为准；同步导出器不要求重启服务，也不批量重导历史动作包。已有任务重试继续复用校验通过的旧制品；
+如需改为新协议，使用新的输出目录和动作版本重新导出，不覆盖已经交付的不可变制品。
