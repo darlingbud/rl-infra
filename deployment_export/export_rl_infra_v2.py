@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 
 from deployment_export.package_helpers import archive_package, freeze_motion, identity_part, read_json, sha, write_json
+from rl_infra.policy.parity import check_parity
 
 
 def op(name, **params):
@@ -50,7 +51,7 @@ def validate_model(session, samples_path):
             actual = session.run([model_out.name], {model_in.name: row[None]})[0]
             if actual.shape != (1, 12) or not np.isfinite(actual).all():
                 raise ValueError('Invalid ONNX action')
-            np.testing.assert_allclose(actual[0], expected, rtol=1e-4, atol=1e-5)
+            check_parity(actual[0], expected)
     return model_in, model_out
 
 

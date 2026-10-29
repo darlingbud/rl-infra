@@ -23,6 +23,7 @@ from rl_infra.backends.mujoco.observations import ActorObservation, sample
 from rl_infra.environment.motion.validation import inspect_motion
 from rl_infra.environment.motion.loop import effective_loop, runtime_reference_arrays, viewing_loop
 from rl_infra.learning.action.numpy import action_target
+from rl_infra.policy.parity import check_parity, PARITY_RTOL, PARITY_ATOL
 
 
 def sha(path):
@@ -103,8 +104,7 @@ def prepare(folder, root, motion_name=None):
     for count in (1,7,32):
         actual = session.run(None,{'observation_history':samples['observations'][:count]})[0]
         expected = samples['actions'][:count]
-        np.testing.assert_allclose(actual,expected,rtol=1e-4,atol=1e-5)
-        errors.append(float(np.max(np.abs(actual-expected))))
+        errors.append(check_parity(actual, expected))
     return c,motion,asset,metadata,session,max(errors)
 
 
@@ -328,7 +328,9 @@ def run(args, *, frame_callback=None):
         physics_dt_configured=float(c.robot.models.mujoco.timestep),
         physics_dt_note=('saved training dt is only a reference floor: MuJoCo integrates at'
                          f' min(configured,{MUJOCO_MAX_PHYSICS_TIMESTEP}) s for contact fidelity'),
-        onnx_parity_max_abs_error=parity,initial_reference_fk_error_m=initial_fk_error,
+        onnx_parity_max_abs_error=parity,
+        onnx_parity_tolerance=dict(rtol=PARITY_RTOL, atol=PARITY_ATOL),
+        initial_reference_fk_error_m=initial_fk_error,
         dynamics_model=args.dynamics_model,training_inertial_check=inertial_report,
         physics_profile=('training URDF inertials + legacy simplified collisions + saved PD/torque envelope'
                          if args.dynamics_model=='training' else 'native configured MJCF passive dynamics + saved PD and Go2 torque-speed envelope'),
