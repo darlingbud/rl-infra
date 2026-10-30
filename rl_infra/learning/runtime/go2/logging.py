@@ -64,6 +64,7 @@ class RunLogger:
             'Diagnostics/actor_parity_max':observer.max_actor_error,
             'Diagnostics/critic_parity_max':observer.max_critic_error,
             'Diagnostics/reward_parity_max':observer.max_reward_error,
+            'Diagnostics/termination_boundary_disagreements':getattr(observer,'termination_boundary_disagreements',0),
             'Diagnostics/foot_fk_parity_max_m':observer.max_foot_position_error})
         for name,value in timing.items(): scalars['Perf/'+name]=value
         if str(getattr(env,'device','cpu')).startswith('cuda') and torch.cuda.is_available():

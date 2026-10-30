@@ -17,6 +17,18 @@ from rl_infra.learning.reward.tracking import TrackingState, evaluate
 from rl_infra.environment.task.motion_tracking import evaluate_termination
 
 
+def foot_boundary_disagreements(shared, physical, shared_error, physical_error, threshold, tolerance):
+    """Hard comparisons can disagree where FP32 FK errors straddle a threshold.
+
+    Only foot-position comparisons may differ, and both measured errors must
+    lie within the same physical parity tolerance of the configured guard.
+    """
+    others=torch.stack([shared[k] == physical[k] for k in shared if k != 'foot_position']).all(0)
+    return (others & (shared['foot_position'] != physical['foot_position'])
+            & ((shared_error-threshold).abs() <= tolerance)
+            & ((physical_error-threshold).abs() <= tolerance))
+
+
 class Go2Task:
     def __init__(self, env, asset_path):
         self.env, self.c = env, env.project_config
@@ -117,10 +129,14 @@ class Go2Task:
             ref['body_ang_vel_w'][:,bi],ref['body_lin_vel_w'][:,bi],ref['joint_pos'],
             ref['body_pos_w'][:,ki],ref['body_quat_w'][:,ki],ref['joint_vel'],
             ref['contact_state'][:,e.reference_keybody_contact_ids])
-        reasons,errors,_=evaluate_termination(p,reference.base_pos_w,q,reference.base_quat_w,
-            fp,reference.keybody_pos_w,base_force[:,None],v,self.c.task)
+        reasons,errors,_=self.termination(current,reference,base_force)
         failed=torch.stack(list(reasons.values())).any(0)
         return current,reference,fv,failed,errors
+
+    def termination(self,current,reference,base_force):
+        return evaluate_termination(current.base_pos_w,reference.base_pos_w,
+            current.base_quat_w,reference.base_quat_w,current.keybody_pos_w,
+            reference.keybody_pos_w,base_force[:,None],current.base_lin_vel_w,self.c.task)
 
     def reward(self,s,clock,action,previous):
         e=self.env
@@ -184,6 +200,7 @@ class TransitionObserver:
         self.max_foot_position_error=0.
         self.max_actor_error=0.
         self.max_critic_error=0.
+        self.termination_boundary_disagreements=0
 
     @torch.no_grad()
     def check_observations(self,observations):
@@ -200,15 +217,37 @@ class TransitionObserver:
     @torch.no_grad()
     def post_physics(self,env,reward,components):
         s=self.task.capture(); clock=self.task.clock(); context=self.task.context()
-        predicted,tracking,failed,_=self.task.reward(s,clock,env.raw,env.previous)
+        predicted,tracking,failed,errors=self.task.reward(s,clock,env.raw,env.previous)
+        mismatch=failed != env._metric_failed
+        if mismatch.any():
+            current,reference,_,_,_=self.task.terms(s,clock)
+            reasons,_,_=self.task.termination(current,reference,self.task.unpack(s)[8])
+            boundary=foot_boundary_disagreements(reasons,env._termination_reasons,
+                errors['foot_position_max_m'],env.foot_error_vector.norm(dim=-1).amax(-1),
+                self.task.c.task.foot_position_error_m,5e-4)
+            if not bool((~mismatch | boundary).all()):
+                ids=(mismatch & ~boundary).nonzero().flatten().tolist()
+                raise RuntimeError(f'Go2 termination physical parity failed outside foot boundary: envs={ids}')
+            self.termination_boundary_disagreements+=int(mismatch.sum())
+            # Compare continuous reward terms using the authoritative PhysX
+            # termination mask. Replay always retains the original native reward
+            # and dones; imagination keeps the configured reconstructed guard.
+            survival=self.task.env.reward_config.terms.get('survival')
+            if survival is not None:
+                predicted=predicted+(failed.float()-env._metric_failed.float())*survival.weight*env.step_dt
         _,critic=self.task.observations(s,clock,env.raw,context,env.tracking_rewards)
         fp,_,_=self.task.bodies(s)
         foot_error=(fp-(env.robot.data.body_link_pos_w[:,env.keybody_ids]-env.scene.env_origins[:,None])).abs().max().item()
         reward_error=(predicted-reward).abs().max().item()
         self.max_reward_error=max(self.max_reward_error,reward_error)
         self.max_foot_position_error=max(self.max_foot_position_error,foot_error)
-        if foot_error > 5e-4 or reward_error > 5e-4 or not torch.equal(failed,env._metric_failed):
-            raise RuntimeError(f'Go2 FK/task physical parity failed: foot={foot_error}, reward={reward_error}')
+        if foot_error > 5e-4 or reward_error > 5e-4:
+            ids=(failed != env._metric_failed).nonzero().flatten()
+            detail=dict(indices=ids.tolist(),shared_failed=failed[ids].tolist(),
+                physical_failed=env._metric_failed[ids].tolist(),
+                physical_reasons={k:v[ids].tolist() for k,v in env._termination_reasons.items()},
+                shared_errors={k:v[ids].tolist() for k,v in errors.items()})
+            raise RuntimeError(f'Go2 FK/task physical parity failed: foot={foot_error}, reward={reward_error}, detail={detail}')
         if env.diagnostics_enabled:
             ended=env._metric_failed|env._metric_timeout
             env.metrics.add('Termination/failure_transition_fraction',env._metric_failed)

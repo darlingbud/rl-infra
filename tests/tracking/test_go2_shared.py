@@ -7,6 +7,7 @@ from omegaconf import OmegaConf
 from rl_infra.config.runtime import compose_experiment,ConfigurationError
 from rl_infra.learning.preflight import preflight
 from rl_infra.learning.runtime.go2.task import Go2Task
+from rl_infra.learning.runtime.go2.task import foot_boundary_disagreements
 from rl_infra.learning.runtime.go2.learner import Learner
 from rl_infra.learning.runtime.go2.replay import Replay
 from rl_infra.learning.runtime.go2.networks import Dynamics
@@ -102,6 +103,18 @@ def test_replay_windows_and_resume_boundary():
         assert not b['ended'][0].any()
     restored=Replay(5); restored.load_state_dict(r.state_dict())
     assert restored.data['ended'][(restored.cursor-1)%5].all()
+
+
+def test_termination_parity_allows_only_nearby_foot_boundary_roundoff():
+    shared={'foot_position':torch.tensor([True,True,True,False,True]),
+            'base_contact':torch.tensor([False,False,True,False,False])}
+    native={'foot_position':torch.tensor([False,False,False,True,False]),
+            'base_contact':torch.zeros(5,dtype=torch.bool)}
+    allowed=foot_boundary_disagreements(shared,native,
+        torch.tensor([.0800006,.081,.0800006,.0799994,.0800006]),
+        torch.tensor([.0799994,.0799994,.0799994,.0800006,.079]),.08,5e-4)
+    # Both directions are legitimate; distant errors and other guards are not.
+    assert allowed.tolist() == [True,False,False,True,False]
 
 
 def test_model_and_actor_updates_preserve_model_freeze(task):
