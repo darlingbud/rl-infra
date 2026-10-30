@@ -1,0 +1,70 @@
+{
+  "status": "passed",
+  "asset_limits": {
+    "schema_version": "1.0",
+    "tool": "sim2real-motion",
+    "tool_version": "0.1.0",
+    "status": "partial",
+    "training_ready": false,
+    "motion_id": "dstudio_diagonal_pair_taps",
+    "revision": "expert-20261023.model6999",
+    "profile": "training",
+    "hashes": {},
+    "checks": {
+      "structure": "passed",
+      "time_and_rotation": "passed",
+      "asset_resolution": "passed",
+      "kinematics": "not_run",
+      "task_requirements": "not_run",
+      "dynamics_and_tracking": "not_run",
+      "joint_position_limits": "passed",
+      "joint_velocity_limits": "passed"
+    },
+    "tolerances": {
+      "time_atol_s": 1e-08,
+      "time_rtol": 1e-06,
+      "quaternion_norm_atol": 1e-05
+    },
+    "asset_manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde",
+    "source_asset_manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde",
+    "contact_mapping_matches": true
+  },
+  "reference_fk": {
+    "position_tolerance_m": 0.005,
+    "orientation_tolerance_rad": 0.02,
+    "bodies": {
+      "base": {
+        "max_position_error_m": 0.0,
+        "max_orientation_error_rad": 0.0
+      },
+      "FL_foot": {
+        "max_position_error_m": 3.152377830376148e-08,
+        "max_orientation_error_rad": 0.00036009498450523286
+      },
+      "FR_foot": {
+        "max_position_error_m": 3.152377830376148e-08,
+        "max_orientation_error_rad": 0.00036009498450523286
+      },
+      "RL_foot": {
+        "max_position_error_m": 2.599760810577228e-08,
+        "max_orientation_error_rad": 0.0003628009871194327
+      },
+      "RR_foot": {
+        "max_position_error_m": 2.599760810577228e-08,
+        "max_orientation_error_rad": 0.0003628009871194327
+      }
+    },
+    "status": "passed"
+  },
+  "source_arrays_preserved": true,
+  "contact_labels": "estimated, not measured",
+  "joint_velocity_abs_max_rad_s": 8.273762702941895,
+  "contact_fraction_per_foot": [
+    0.8029556650246306,
+    0.8029556650246306,
+    0.8029556650246306,
+    0.8029556650246306
+  ],
+  "raw_actions_available": false,
+  "physics_or_convergence_verified": false
+}

@@ -1,0 +1,406 @@
+{
+  "schema_version": "1.0",
+  "profile": "training",
+  "motion_id": "dstudio_diagonal_steps_forward_2m_stride_30cm_contact_10frames",
+  "revision": "expert-20261028.model6999",
+  "robot_interface_id": "go2-12dof-v1",
+  "asset": {
+    "id": "go2-training-urdf",
+    "version": "baseline-20260907",
+    "manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde"
+  },
+  "base_body_name": "base",
+  "coordinates": {
+    "handedness": "right",
+    "up_axis": "Z",
+    "base_axes": {
+      "x": "forward",
+      "y": "left",
+      "z": "up"
+    },
+    "quaternion_order": "wxyz",
+    "rotation_direction": "local_to_world",
+    "units": "SI",
+    "world_origin": "source deployment world origin preserved; no recentering",
+    "initial_heading_rad": 0.0
+  },
+  "environment": {
+    "kind": "flat",
+    "ground_height_m": 0.0
+  },
+  "sampling": {
+    "frames": 344,
+    "mode": "uniform",
+    "fps": 50.0,
+    "span_s": 6.86
+  },
+  "loop": {
+    "mode": "none"
+  },
+  "contacts": {
+    "points": [
+      {
+        "name": "FL_foot",
+        "body_name": "FL_foot",
+        "local_position_m": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "name": "FR_foot",
+        "body_name": "FR_foot",
+        "local_position_m": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "name": "RL_foot",
+        "body_name": "RL_foot",
+        "local_position_m": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "name": "RR_foot",
+        "body_name": "RR_foot",
+        "local_position_m": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "source": "target-URDF collision-sphere kinematics (estimated)",
+    "method": "height/speed hysteresis; estimated labels, not measured contact force",
+    "parameters": {
+      "height_enter_m": 0.008,
+      "height_leave_m": 0.015,
+      "speed_enter_m_s": 0.12,
+      "speed_leave_m_s": 0.25,
+      "collision_spheres": [
+        {
+          "body_name": "FL_foot",
+          "center_local_m": [
+            -0.002,
+            0.0,
+            0.0
+          ],
+          "radius_m": 0.022
+        },
+        {
+          "body_name": "FR_foot",
+          "center_local_m": [
+            -0.002,
+            0.0,
+            0.0
+          ],
+          "radius_m": 0.022
+        },
+        {
+          "body_name": "RL_foot",
+          "center_local_m": [
+            -0.002,
+            0.0,
+            0.0
+          ],
+          "radius_m": 0.022
+        },
+        {
+          "body_name": "RR_foot",
+          "center_local_m": [
+            -0.002,
+            0.0,
+            0.0
+          ],
+          "radius_m": 0.022
+        }
+      ]
+    },
+    "unknown_count": 0
+  },
+  "provenance": {
+    "inputs": [
+      {
+        "path": "board-actions-all54-backup-20261030.zip",
+        "sha256": "3bb493c4468b6cc1b2f0759c740c8a2932689dd0e5f15e178402f31835b9397d"
+      },
+      {
+        "path": "packages/dstudio_diagonal_steps_forward_2m_stride_30cm_contact_10frames-20261028.model6999.go2pkg.zip",
+        "sha256": "33a3270a4c6e108a3441a31d8c989d658c9a9e7369246f604ede547ca22c73c4"
+      }
+    ],
+    "generator": {
+      "name": "rl-infra-board-expert-reference-import",
+      "version": "1.0.0"
+    },
+    "parameters": {
+      "source_action_id": "dstudio_diagonal_steps_forward_2m_stride_30cm_contact_10frames",
+      "display_name": "向前2米_对角迈步_步幅30cm_触地10帧",
+      "source_version": "20261028.model6999",
+      "package_sha256": "33a3270a4c6e108a3441a31d8c989d658c9a9e7369246f604ede547ca22c73c4",
+      "array_file_sha256": {
+        "assets/joint_pos.npy": "26d1c48a611a8ea98e6285fc0c4b53d22cc50cf7556856f1b7c60cfcce63b9c8",
+        "assets/joint_vel.npy": "68bc71a5aba10ef4b28b71cd1e83c835cf68ea259a2b4f6939aca662dab62593",
+        "assets/body_pos_w.npy": "44456e50025103585101b36e529db6c0daec309ca78a73333717de8d9f9bc0bc",
+        "assets/body_quat_w.npy": "bbfad2cbc1e20401dfc0ee6f798230893669446e2155af529baa4c5852828598",
+        "assets/body_lin_vel_w.npy": "ac9533fbe014767eb00d5bb76e9ed9cd6692824ef24f549f0e81102915a1b41a",
+        "assets/body_ang_vel_w.npy": "a0c3a58579e2be257cd15d4671ad5dd13b33293d4bdb9d49aa6ae76ea7b92a7c",
+        "assets/base_pos_w.npy": "7f4c7c35d3569532bd38e54f689a496422b7971798aea058db74933c2d603a68",
+        "assets/base_quat_w.npy": "9cb7790f14f4937ae93e7cb8386655ad12ac895c98c45828d9cedf38feb77fe5",
+        "assets/base_lin_vel_w.npy": "fb6cd6c659a6610a64a332568d66e668bfdc4b9e9242d98ac78d8bbc98d597c3",
+        "assets/base_ang_vel_w.npy": "3542eeb218e13c25eab883392346eaa832d65633be8738cf67e956f0d26370fe"
+      },
+      "runtime_sha256": "5d71313f35c4b82638c452b9c53215645993ed01d59ab61a269a2a72f0197ec5",
+      "motion_sha256": "c05cd8e3599d2a9cdbaea7a959d5f26db27a51769236b681563b2aed2fa8c71d",
+      "source_joint_names": [
+        "FR_hip_joint",
+        "FR_thigh_joint",
+        "FR_calf_joint",
+        "FL_hip_joint",
+        "FL_thigh_joint",
+        "FL_calf_joint",
+        "RR_hip_joint",
+        "RR_thigh_joint",
+        "RR_calf_joint",
+        "RL_hip_joint",
+        "RL_thigh_joint",
+        "RL_calf_joint"
+      ],
+      "source_body_names": [
+        "base",
+        "FL_foot",
+        "FR_foot",
+        "RL_foot",
+        "RR_foot"
+      ],
+      "joint_permutation": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "body_permutation": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "velocities": "preserved from package",
+      "states": "preserved with declared name-based permutation only",
+      "contacts": "estimated_collision_spheres",
+      "resampling": false,
+      "frame_trimming": false,
+      "raw_actions_available": false
+    },
+    "seed": null,
+    "parent": null
+  },
+  "processing": [
+    {
+      "operation": "deployment_reference_import",
+      "tool": "rl_infra",
+      "version": "1.0.0",
+      "parameters": {
+        "array_values": "preserved",
+        "joint_permutation": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "body_permutation": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "no_policy_or_raw_action_labels": true
+      },
+      "input_sampling": {
+        "frames": 344,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 6.86
+      },
+      "output_sampling": {
+        "frames": 344,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 6.86
+      }
+    },
+    {
+      "operation": "infer_contact_labels",
+      "tool": "rl_infra",
+      "version": "1.0.0",
+      "parameters": {
+        "height_enter_m": 0.008,
+        "height_leave_m": 0.015,
+        "speed_enter_m_s": 0.12,
+        "speed_leave_m_s": 0.25,
+        "collision_spheres": [
+          {
+            "body_name": "FL_foot",
+            "center_local_m": [
+              -0.002,
+              0.0,
+              0.0
+            ],
+            "radius_m": 0.022
+          },
+          {
+            "body_name": "FR_foot",
+            "center_local_m": [
+              -0.002,
+              0.0,
+              0.0
+            ],
+            "radius_m": 0.022
+          },
+          {
+            "body_name": "RL_foot",
+            "center_local_m": [
+              -0.002,
+              0.0,
+              0.0
+            ],
+            "radius_m": 0.022
+          },
+          {
+            "body_name": "RR_foot",
+            "center_local_m": [
+              -0.002,
+              0.0,
+              0.0
+            ],
+            "radius_m": 0.022
+          }
+        ]
+      },
+      "input_sampling": {
+        "frames": 344,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 6.86
+      },
+      "output_sampling": {
+        "frames": 344,
+        "mode": "uniform",
+        "fps": 50.0,
+        "span_s": 6.86
+      }
+    }
+  ],
+  "arrays": {
+    "joint_pos": {
+      "shape": [
+        344,
+        12
+      ],
+      "dtype": "float32"
+    },
+    "joint_vel": {
+      "shape": [
+        344,
+        12
+      ],
+      "dtype": "float32"
+    },
+    "body_pos_w": {
+      "shape": [
+        344,
+        5,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "body_quat_w": {
+      "shape": [
+        344,
+        5,
+        4
+      ],
+      "dtype": "float32"
+    },
+    "body_lin_vel_w": {
+      "shape": [
+        344,
+        5,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "body_ang_vel_w": {
+      "shape": [
+        344,
+        5,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "timestamps": {
+      "shape": [
+        344
+      ],
+      "dtype": "float64"
+    },
+    "fps": {
+      "shape": [],
+      "dtype": "float64"
+    },
+    "joint_names": {
+      "shape": [
+        12
+      ],
+      "dtype": "<U14"
+    },
+    "body_names": {
+      "shape": [
+        5
+      ],
+      "dtype": "<U7"
+    },
+    "contact_names": {
+      "shape": [
+        4
+      ],
+      "dtype": "<U7"
+    },
+    "contact_state": {
+      "shape": [
+        344,
+        4
+      ],
+      "dtype": "int8"
+    }
+  },
+  "files": {
+    "motion.npz": {
+      "sha256": "9c2ce3aba32e46ca3a01e0ecb6c7dad1cfa24eff243dda9aabee896e7564cc17"
+    }
+  }
+}

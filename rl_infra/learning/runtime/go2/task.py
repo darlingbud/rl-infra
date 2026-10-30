@@ -60,9 +60,11 @@ class Go2Task:
 
     def references(self, clock, *, observation=False):
         e=self.env; out={}
-        for i, count in enumerate(e.clip_layout):
+        # Clock IDs are reference metadata, never differentiable model state.
+        # Transfer active IDs once; do not launch samplers for all unused clips.
+        for i in clock[:,0].long().unique(sorted=True).tolist():
+            count=e.clip_layout[i]
             mask=clock[:,0].long() == i
-            # Empty batches are valid in the tensor sampler; no invented clip.
             arrays=self.reference_tables[i]
             if observation:
                 fields=reference_state(arrays,clock[mask,1],clock[mask,2],self.c.observation,

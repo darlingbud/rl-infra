@@ -1,0 +1,6 @@
+# @package _global_
+defaults:
+  - ppo_go2_shared
+  - override /environment/motion@motion: board_actions54
+  - _self_
+name: ppo_go2_expert54

@@ -1,0 +1,6 @@
+# @package _global_
+defaults:
+  - supermimic_go2
+  - override /environment/motion@motion: board_actions54
+  - _self_
+name: supermimic_go2_expert54

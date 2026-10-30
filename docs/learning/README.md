@@ -34,6 +34,7 @@ python -m rl_infra.cli.train --preflight experiment=mimic_stand_robust
 | --- | --- |
 | `mimic` | PPO 跟踪指定参考，轨迹必须显式选择 |
 | `supermimic_go2` / `ppo_go2_shared` | Go2 + Isaac Lab 独立共享任务训练，见 [配置与 smoke](go2-shared-isaaclab.md) |
+| `supermimic_go2_expert54` / `ppo_go2_expert54` | 全部 54 个动作的专家参考库，见 [数据说明](../../assets/motions/board_actions54/README.md) |
 | `mimic_stand_robust` | 10 秒固定站立参考，增强域随机化与扰动 |
 | `amp_yaw_turn` | PPO + AMP 风格奖励，执行 yaw 指令并限制位置漂移 |
 | `amp_multi_turn` | 随机 ±360° 转身与完成后静止，见 [源工程复现说明](amp_multi_turn.md) |

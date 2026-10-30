@@ -1,0 +1,70 @@
+{
+  "status": "passed",
+  "asset_limits": {
+    "schema_version": "1.0",
+    "tool": "sim2real-motion",
+    "tool_version": "0.1.0",
+    "status": "partial",
+    "training_ready": false,
+    "motion_id": "dstudio_panda_trot_smooth_long_stride",
+    "revision": "expert-20261028.model6999",
+    "profile": "training",
+    "hashes": {},
+    "checks": {
+      "structure": "passed",
+      "time_and_rotation": "passed",
+      "asset_resolution": "passed",
+      "kinematics": "not_run",
+      "task_requirements": "not_run",
+      "dynamics_and_tracking": "not_run",
+      "joint_position_limits": "passed",
+      "joint_velocity_limits": "passed"
+    },
+    "tolerances": {
+      "time_atol_s": 1e-08,
+      "time_rtol": 1e-06,
+      "quaternion_norm_atol": 1e-05
+    },
+    "asset_manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde",
+    "source_asset_manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde",
+    "contact_mapping_matches": true
+  },
+  "reference_fk": {
+    "position_tolerance_m": 0.005,
+    "orientation_tolerance_rad": 0.02,
+    "bodies": {
+      "base": {
+        "max_position_error_m": 0.0,
+        "max_orientation_error_rad": 2.1073424255447017e-08
+      },
+      "FL_foot": {
+        "max_position_error_m": 1.2323201679290278e-07,
+        "max_orientation_error_rad": 0.0003714606082962899
+      },
+      "FR_foot": {
+        "max_position_error_m": 1.267328211587622e-07,
+        "max_orientation_error_rad": 0.00041742490144233945
+      },
+      "RL_foot": {
+        "max_position_error_m": 1.3209736816886277e-07,
+        "max_orientation_error_rad": 0.0003760935974512489
+      },
+      "RR_foot": {
+        "max_position_error_m": 1.224022997744672e-07,
+        "max_orientation_error_rad": 0.000425419140385804
+      }
+    },
+    "status": "passed"
+  },
+  "source_arrays_preserved": true,
+  "contact_labels": "estimated, not measured",
+  "joint_velocity_abs_max_rad_s": 8.2932710647583,
+  "contact_fraction_per_foot": [
+    0.8450560652395515,
+    0.8450560652395515,
+    0.8450560652395515,
+    0.8450560652395515
+  ],
+  "raw_actions_available": false,
+  "physics_or_convergence_verified": false
+}

@@ -285,8 +285,8 @@ class JointReferenceEnv(DirectRLEnv):
         for _, mask, clip_reference in clip_batches(self.reference,self.clip_ids,self.clip_starts,self.clip_layout):
             merge_clip_batches(reference,mask,
                                sample_motion_state(clip_reference,times[mask],self.sample_dt))
-        self.step_reference = apply_transform(reference, self.anchor_yaw[self.clip_ids],
-                                              self.anchor_offset[self.clip_ids])
+        self.step_reference = apply_transform(reference, self.anchor_yaw,
+                                              self.anchor_offset)
         self.frames = (times/self.sample_dt).floor().long().clamp(max=self.clip_frame_counts[self.clip_ids]-1)
         self.global_frames = self.clip_starts[self.clip_ids]+self.frames
         self.previous.copy_(self.raw)
@@ -570,8 +570,8 @@ class JointReferenceEnv(DirectRLEnv):
                 c.observation,self.step_dt,c.task.episode_length_s,sample_dt,self.base_index,
                 periodic=bool(self.clip_periodic[index])))
         # 参考观测同样落在该 env 的段锚定坐标系里（与步进参考、奖励、终止判定一致）。
-        state.update(apply_transform(reference, self.anchor_yaw[self.clip_ids],
-                                     self.anchor_offset[self.clip_ids]))
+        state.update(apply_transform(reference, self.anchor_yaw,
+                                     self.anchor_offset))
         actor = self.dr.actor_state(state)
         state = dict(state)
         if 'reference_rotation_error_6d' in c.observation.critic_terms:
