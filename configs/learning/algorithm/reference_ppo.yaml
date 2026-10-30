@@ -1,0 +1,11 @@
+name: reference_ppo
+learning_rate: 0.001
+gamma: 0.99
+lam: 0.95
+exploration_std: 1.0
+ppo:
+  rollout_steps: 24
+  epochs: 5
+  minibatches: 4
+  clip: 0.2
+  entropy_coefficient: 0.005

@@ -1,0 +1,118 @@
+"""Validate semantics without importing Torch or launching any simulator."""
+from fractions import Fraction
+import math
+import re
+
+from omegaconf import OmegaConf
+
+from rl_infra.config.runtime import check
+
+
+def validate(c):
+    check(c.runtime == 'tracking_shared' and c.schema_version == '3.0', 'runtime', 'expected tracking_shared schema 3.0')
+    check(bool(re.fullmatch(r'[\w.-]+', c.name)) and c.name not in ('.', '..'), 'name', 'expected experiment directory name')
+    check(not c.collection.enabled, 'collection.enabled', 'native rollout collection is not available in tracking_shared')
+    for key in ('sim.physics_dt', 'sim.control_dt', 'motion.fps', 'task.height_error_m', 'task.tilt_error',
+                'normalization.epsilon', 'normalization.world_output_epsilon', 'normalization.max_count',
+                'action.execution_clip', 'algorithm.learning_rate', 'train.budget.wall_time_s',
+                'train.checkpoint_interval_s', 'evaluation.interval_s'):
+        v = OmegaConf.select(c, key)
+        check(type(v) in (int, float) and math.isfinite(v) and v > 0, key, 'expected positive finite number')
+    for key in ('sim.control_substeps', 'task.max_episode_steps', 'observation.history_length',
+                'observation.future_frames', 'network.latent_dim', 'train.num_envs',
+                'train.budget.real_vector_steps', 'train.budget.algorithm_updates', 'execution.policy_microbatch'):
+        v = OmegaConf.select(c, key)
+        check(type(v) is int and v > 0, key, 'expected positive integer')
+    check(type(c.train.seed) is int and c.train.seed >= 0, 'train.seed', 'expected nonnegative integer')
+    check(math.isclose(c.sim.control_dt, c.sim.physics_dt*c.sim.control_substeps, rel_tol=1e-10), 'sim.control_dt', 'inconsistent physics and control clocks')
+    check(math.isclose(c.sim.control_dt*c.motion.fps, 1., rel_tol=1e-10), 'motion.fps', 'requires one reference frame per control step')
+    check(math.isclose(c.sim.control_dt, .02, rel_tol=1e-10), 'sim.control_dt', 'source reference kernels currently require 50 Hz control')
+    # Initial migration is a faithful source recipe, not an arbitrary-robot claim.
+    check(c.robot.name == 'g1_29dof_reference', 'robot.name', 'only the source G1 reference contract has been migrated')
+    check(len(c.robot.joint_names) == 29 and len(set(c.robot.joint_names)) == 29, 'robot.joint_names', 'expected 29 unique source joints')
+    check(len(c.robot.tracked_bodies) == 14 and len(set(c.robot.tracked_bodies)) == 14, 'robot.tracked_bodies', 'expected 14 unique source bodies')
+    from rl_infra.environment.task.reference_tracking.robot import G1_JOINT_NAMES, TRACKED_BODIES
+    check(list(c.robot.joint_names) == G1_JOINT_NAMES, 'robot.joint_names', 'migration requires the exact source SDK order')
+    check(list(c.robot.tracked_bodies) == TRACKED_BODIES, 'robot.tracked_bodies', 'migration requires source tracked-body order')
+    for key, allowed in {
+        'sim.backend': ('mujoco_warp', 'isaac_physx'),
+        'motion.format': ('holomotion_hdf5',), 'motion.quaternion_order': ('xyzw',),
+        'task.kind': ('reference_tracking',), 'observation.kind': ('reference_proprioception',),
+        'observation.history_initialization': ('repeat_first',),
+        'action.kind': ('default_pose_scaled_residual',), 'action.previous_action': ('executed',),
+        'reward.kind': ('reference_tracking',), 'network.kind': ('reference_encoder_decoder',),
+        'normalization.kind': ('running_mean_variance',), 'normalization.actor_source': ('real_only',),
+        'normalization.critic_source': ('algorithm_reference',), 'normalization.update_boundary': ('algorithm_reference',),
+        'algorithm.name': ('supermimic', 'reference_ppo'), 'train.resume_mode': ('none','weights_only','episode_boundary'),
+        'execution.precision': ('fp32', 'bf16'), 'evaluation.kind': ('full_clip',),
+    }.items():
+        check(OmegaConf.select(c, key) in allowed, key, 'unsupported value in source migration')
+    check((c.train.checkpoint is None) == (c.train.resume_mode == 'none'), 'train.checkpoint', 'checkpoint must be selected exactly when a recovery mode is requested')
+    check(c.train.resume_mode == 'none' or c.sim.backend == 'mujoco_warp', 'train.resume_mode', 'PhysX recovery is not supported')
+    for key in ('encoder_hidden', 'decoder_hidden', 'critic_hidden', 'world_hidden'):
+        values = c.network[key]
+        check(bool(values) and all(type(v) is int and v > 0 for v in values), 'network.'+key, 'expected positive layer widths')
+    check(math.isfinite(c.reward.soft_limit_factor) and 0 < c.reward.soft_limit_factor <= 1, 'reward.soft_limit_factor', 'expected (0,1]')
+    for key in ('body_pos_std', 'body_ori_std', 'body_linvel_std', 'body_angvel_std', 'root_pos_std', 'root_ori_std'):
+        check(math.isfinite(c.reward[key]) and c.reward[key] > 0, 'reward.'+key, 'expected positive scale')
+    for key in ('action_rate_weight', 'joint_limit_weight'):
+        check(math.isfinite(c.reward[key]) and c.reward[key] <= 0, 'reward.'+key, 'expected finite nonpositive penalty weight')
+    check(0 <= c.algorithm.gamma < 1 and 0 <= c.algorithm.lam <= 1, 'algorithm.gamma/lam', 'invalid discount or lambda')
+    check(math.isfinite(c.algorithm.exploration_std) and c.algorithm.exploration_std >= 0, 'algorithm.exploration_std', 'expected nonnegative finite std')
+    a = c.algorithm
+    if a.name == 'supermimic':
+        for key in ('critic_epochs', 'critic_minibatches', 'lr_decay_updates'):
+            check(type(a[key]) is int and a[key] > 0, 'algorithm.'+key, 'expected positive integer')
+        check(a.ppo is None and all(a[k] is not None for k in ('world_model', 'replay', 'imagination', 'schedule')), 'algorithm', 'SuperMimic requires model/replay/imagination/schedule, not PPO options')
+        for key in ('world_model.rollout_window', 'world_model.batches_per_update', 'world_model.batch_size',
+                    'replay.capacity_vector_steps', 'imagination.horizon', 'imagination.batch_size'):
+            v = OmegaConf.select(a, key)
+            check(type(v) is int and v > 0, 'algorithm.'+key, 'expected positive integer')
+        for key in ('warmup_vector_steps', 'world_only_updates'):
+            v = a.schedule[key]
+            check(type(v) is int and v >= 0, 'algorithm.schedule.'+key, 'expected nonnegative integer')
+        try:
+            rate = Fraction(a.schedule.updates_per_vector_step)
+        except (ValueError, ZeroDivisionError):
+            rate = 0
+        check(rate > 0, 'algorithm.schedule.updates_per_vector_step', 'expected positive rational rate')
+        check(a.replay.capacity_vector_steps > max(c.observation.history_length, a.world_model.rollout_window), 'algorithm.replay.capacity_vector_steps', 'must cover history and model windows')
+        check(a.schedule.warmup_vector_steps >= a.world_model.rollout_window, 'algorithm.schedule.warmup_vector_steps', 'must provide a complete fitting window')
+        for key in ('height_temperature', 'tilt_temperature'):
+            check(math.isfinite(a.imagination[key]) and a.imagination[key] > 0, 'algorithm.imagination.'+key, 'expected positive finite temperature')
+        check(c.execution.policy_microbatch <= a.imagination.batch_size, 'execution.policy_microbatch', 'cannot exceed logical imagination batch')
+        check(a.imagination.batch_size*a.imagination.horizon % a.critic_minibatches == 0, 'algorithm.critic_minibatches', 'must divide imagined value training population')
+    else:
+        check(all(a[k] is None for k in ('critic_epochs', 'critic_minibatches', 'lr_decay_updates')), 'algorithm', 'model-based value-update fields do not apply to PPO')
+        check(a.ppo is not None and all(a[k] is None for k in ('world_model', 'replay', 'imagination', 'schedule')), 'algorithm', 'PPO requires PPO options, not model-based options')
+        for key in ('rollout_steps', 'epochs', 'minibatches'):
+            v = a.ppo[key]
+            check(type(v) is int and v > 0, 'algorithm.ppo.'+key, 'expected positive integer')
+        check(c.train.num_envs*a.ppo.rollout_steps % a.ppo.minibatches == 0, 'algorithm.ppo.minibatches', 'must divide complete rollout')
+        check(0 < a.ppo.clip < 1 and math.isfinite(a.ppo.entropy_coefficient) and a.ppo.entropy_coefficient >= 0, 'algorithm.ppo', 'invalid clip or entropy coefficient')
+        check(a.exploration_std > 0, 'algorithm.exploration_std', 'PPO Gaussian std must be positive')
+
+
+def resolved_contract(c):
+    """Expose actual layout and normalization differences instead of hiding them."""
+    return {
+        'joint_count': len(c.robot.joint_names),
+        'actor_observation_dim': 93 + 6*int(c.observation.reference_orientation),
+        'history_length': c.observation.history_length,
+        'goal_dim': 73*c.observation.future_frames,
+        'action_dim': len(c.robot.joint_names),
+        'control_dt': c.sim.control_dt,
+        'actor_statistics_boundary': 'real_vector_step' if c.algorithm.name == 'supermimic' else 'rollout_boundary',
+        'critic_statistics_source': 'real_start_and_imagined' if c.algorithm.name == 'supermimic' else 'real_rollout',
+        'physical_verification': 'not_run',
+        'training_implementation': 'warp_lifecycle_synthetic_validation_only',
+    }
+
+
+def minimum_motion_frames(c):
+    """One full usable window for every configured temporal consumer."""
+    a = c.algorithm
+    horizon = a.imagination.horizon if a.imagination is not None else 0
+    window = a.world_model.rollout_window if a.world_model is not None else 0
+    return max(c.observation.history_length + 1, c.observation.future_frames + 2,
+               horizon + c.observation.history_length + 2, window + 1)

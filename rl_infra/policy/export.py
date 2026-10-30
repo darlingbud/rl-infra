@@ -72,6 +72,9 @@ def export_checkpoint(checkpoint, output, project_root):
     checkpoint, output = Path(checkpoint).resolve(), Path(output).resolve()
     if output.exists():
         raise FileExistsError(f'Export directory already exists: {output}')
+    for candidate in (checkpoint.parent/'resolved_config.yaml',checkpoint.parent.parent/'resolved_config.yaml'):
+        if candidate.is_file() and OmegaConf.select(OmegaConf.load(candidate),'runtime') == 'tracking_shared':
+            raise ValueError('tracking_shared uses a two-input history/goal policy; use its policy_export artifact. The legacy Go2 exporter does not support this interface.')
     config_path, interface_path = checkpoint.parent/'resolved_config.yaml', checkpoint.parent/'policy_interface.json'
     # Schema defaults only (e.g. zero future frames), never current experiment YAML.
     config, metadata, migrations = load_export_contract(config_path, interface_path)

@@ -1,0 +1,18 @@
+# @package _global_
+defaults:
+  - /environment/robot@robot: g1_reference
+  - /environment/sim@sim: reference_warp
+  - /environment/motion@motion: g1_reference
+  - /environment/task@task: reference_tracking
+  - /learning/observation@observation: reference_tracking
+  - /learning/action@action: reference_tracking
+  - /learning/reward@reward: reference_tracking
+  - /learning/network@network: reference_tracking
+  - /learning/normalization@normalization: reference_running
+  - /learning/train@train: reference_budget
+  - /validation/evaluation@evaluation: reference_tracking
+  - /infrastructure/execution@execution: reference_gpu
+  - /infrastructure/machine@machine: local
+  - _self_
+schema_version: '3.0'
+runtime: tracking_shared

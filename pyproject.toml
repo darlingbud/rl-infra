@@ -47,6 +47,15 @@ include = ["rl_infra*", "deployment_export*"]
 [tool.setuptools.package-data]
 "rl_infra.infrastructure.workbench" = ["static/*", "static/vendor/uplot/*"]
 
+[tool.setuptools.data-files]
+"share/rl-infra/notices/supermimic" = [
+    "third_party/notices/supermimic/LICENSE.HoloMotion",
+    "third_party/notices/supermimic/LICENSE.vibed",
+    "third_party/notices/supermimic/NOTICE.md",
+    "third_party/notices/supermimic/migration.json",
+    "third_party/notices/supermimic/upstream.json",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"

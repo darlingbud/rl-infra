@@ -1,0 +1,5 @@
+precision: bf16
+compile: true
+capture_graph: true
+release_phase_cache: true
+policy_microbatch: 512

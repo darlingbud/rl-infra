@@ -34,6 +34,9 @@ def main(argv=None):
     try:
         experiment = compose_experiment(args.project_root, args.overrides)
         c, paths = experiment.config, experiment.paths()
+        if c.get('runtime') == 'tracking_shared':
+            from rl_infra.learning.runtime.tracking.entrypoint import train
+            return train(experiment, args)
         if c.get('runtime') == 'ohmyamp':
             from rl_infra.learning.algorithm.multi_turn_runtime import train
             return train(experiment, args)

@@ -1,0 +1,9 @@
+num_envs: 4096
+seed: 0
+budget:
+  wall_time_s: 7200.0
+  real_vector_steps: 800064
+  algorithm_updates: 320000
+checkpoint: null
+resume_mode: none
+checkpoint_interval_s: 900.0

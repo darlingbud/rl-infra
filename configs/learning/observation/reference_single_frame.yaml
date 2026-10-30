@@ -1,0 +1,7 @@
+# 来源 G1 特征：单帧 93D 本体 + 一个下一步参考 73D。
+# 使用 reference_tracking 网络的轨迹编码器；不是 Go2 原始 64D Mimic。
+defaults:
+  - reference_tracking
+  - _self_
+history_length: 1
+future_frames: 1

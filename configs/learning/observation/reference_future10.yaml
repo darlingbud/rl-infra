@@ -1,0 +1,5 @@
+# 来源 G1：单帧本体 + 连续未来 t+1..t+10 参考，由轨迹编码器压缩。
+defaults:
+  - reference_single_frame
+  - _self_
+future_frames: 10

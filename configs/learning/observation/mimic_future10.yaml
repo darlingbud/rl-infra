@@ -1,0 +1,11 @@
+# Go2：当前单帧本体 + 当前参考 + 10 个未来参考，不堆叠历史。
+# 从既有组合方案继承完整输入列表、参考时间与边界语义，再显式关闭历史。
+defaults:
+  - mimic_history10_future10
+  - _self_
+actor_history_terms: []
+critic_history_terms: []
+history_length: 1
+history_offsets: [0]
+# 当前参考 t；未来偏移 [1,2,3,4,5,10,15,20,25,30]。
+# Go2 Actor = 42 + 22 + 10*22 = 284；仍使用普通 MLP，不引入轨迹编码器。

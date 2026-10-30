@@ -1,0 +1,5 @@
+# 来源 G1：当前在内的连续 10 帧本体 + 一个下一步参考。
+defaults:
+  - reference_single_frame
+  - _self_
+history_length: 10

@@ -1,0 +1,191 @@
+{
+  "repository": "HoloMotion",
+  "revision": "f52dd81ae935a828b0296f5ee0f833beb7378bf0",
+  "stage": "offline_core_and_warp_synthetic_lifecycle",
+  "adaptations": [
+    "Relocated imports into rl_infra shared task and learning namespaces",
+    "Deferred MuJoCo import until FK construction",
+    "Retained source update equations and G1-only constants; no cross-robot support claim",
+    "Extracted shared reward, observation and RunningNorm into their owning modules without changing source math",
+    "Added constructor options and Hydra factories for paired network/normalizer settings",
+    "Preserved source initialization RNG prefix for matched Actor/Critic weights",
+    "Changed source tests only for namespace relocation, explicit new PPO constructor attributes and exclusion of the unmigrated CSV preparation utility",
+    "Implemented a standalone complete-clip HDF5 reader with strict metadata/array validation; independent golden uses original Hdf5RootDofDataset without copying NVIDIA torch_utils",
+    "Made initial XY/yaw normalization options effective; retained source 50-Hz HDF5 timing and source CSV resampling separately",
+    "Made noise templates and MLP precision instance-owned to prevent cross-experiment mutation",
+    "Migrated source G1 MuJoCo model builder and Warp backend; control clock and action transform now consume shared config; boundary flags and raw actions are retained",
+    "Added bounded physical lifecycle, independent full-clip evaluation, clocks, TensorBoard, portable two-input inference export and episode-boundary learning recovery",
+    "Synthetic GPU smoke is distinct from real-motion, PhysX, Go2 and deployment acceptance; CLI qualification gate remains closed",
+    "Migrated the source 40-clip LAFAN1 CSV-to-HDF5 converter with local namespace imports; preserve whole clips, 30-to-50 Hz interpolation/SLERP and provenance"
+  ],
+  "files": [
+    {
+      "source": "holomotion/src/env/reference_tracking/rotations.py",
+      "target": "rl_infra/environment/task/reference_tracking/rotations.py",
+      "source_sha256": "f9aef818c21ab0fbc1c420d63bea4a3a305831876b39dc683417a72ab62a2296"
+    },
+    {
+      "source": "holomotion/src/env/reference_tracking/robot.py",
+      "target": "rl_infra/environment/task/reference_tracking/robot.py",
+      "source_sha256": "6aa9d362bcdc0d86f46e24eaacaff57144cb8efba291046321fc002ed21baec2"
+    },
+    {
+      "source": "holomotion/src/env/reference_tracking/kinematics.py",
+      "target": "rl_infra/environment/task/reference_tracking/kinematics.py",
+      "source_sha256": "71e064fcfb8799ef72283db94de98f9b0a27dacda9147ec3852a565647099c21"
+    },
+    {
+      "source": "holomotion/src/env/reference_tracking/mdp.py",
+      "target": "rl_infra/environment/task/reference_tracking/mdp.py",
+      "source_sha256": "5cf56da076b78717a3a63e36f21782975ea90c05d04859b960ab4a7f3050b054"
+    },
+    {
+      "source": "holomotion/src/env/reference_tracking/motion.py",
+      "target": "rl_infra/environment/task/reference_tracking/motion.py",
+      "source_sha256": "184b4886058b5447c79a558ea2c7f00ef61b14791ba90ca0a2e8547ecf0b76ca"
+    },
+    {
+      "source": "holomotion/src/algo/supermimic/networks.py",
+      "target": "rl_infra/learning/network/reference_tracking.py",
+      "source_sha256": "3753b12a835a57adad3af95c4c6ef126a4671d380700906bd8c17f903c90dcca"
+    },
+    {
+      "source": "holomotion/src/algo/supermimic/learner.py",
+      "target": "rl_infra/learning/algorithm/supermimic/learner.py",
+      "source_sha256": "2b92dc08c469257a46ece441859824199b6a33ccc19285b0c2887ca9dd319d45"
+    },
+    {
+      "source": "holomotion/src/algo/supermimic/imagination.py",
+      "target": "rl_infra/learning/algorithm/supermimic/imagination.py",
+      "source_sha256": "e386804c254f92f5a899b2941224e0101eded9df8d2f24056823ebc65f078fe3"
+    },
+    {
+      "source": "holomotion/src/algo/supermimic/buffer.py",
+      "target": "rl_infra/learning/algorithm/supermimic/buffer.py",
+      "source_sha256": "351c902390c53ed604e255cbda295002e34749ada1d9446a1c6828b7f98b8635"
+    },
+    {
+      "source": "holomotion/src/algo/supermimic/schedule.py",
+      "target": "rl_infra/learning/algorithm/supermimic/schedule.py",
+      "source_sha256": "3d65b52481bce26495ad01a2dd1dcebe69e4096cbb3fa4e27b6e55dd33e73fae"
+    },
+    {
+      "source": "holomotion/src/algo/supermimic/diagnostics.py",
+      "target": "rl_infra/learning/algorithm/supermimic/diagnostics.py",
+      "source_sha256": "c75cd862988da1a98921e5ebbffe2dc20231f126cab99f42b57547ae35f18154"
+    },
+    {
+      "source": "holomotion/src/algo/supermimic/checkpoint.py",
+      "target": "rl_infra/learning/algorithm/supermimic/checkpoint.py",
+      "source_sha256": "fe76647d092f76ce12a338d00d1c44ac9a59bbf19c8cdc9483b38d4b311bb3c5"
+    },
+    {
+      "source": "holomotion/src/algo/supermimic/monitoring.py",
+      "target": "rl_infra/learning/runtime/tracking/monitoring.py",
+      "source_sha256": "5ce89f492f4aa330ff425c76e76e8ebaa68f2f8041fb6deafbaa9650ab96bcb8"
+    },
+    {
+      "source": "holomotion/src/algo/reference_ppo/learner.py",
+      "target": "rl_infra/learning/algorithm/reference_ppo/learner.py",
+      "source_sha256": "11bae767d60b691aa6163fddae71f63d41cb5d8b3791656743bf1f1a5b6a9987"
+    },
+    {
+      "source": "LICENSE",
+      "target": "third_party/notices/supermimic/LICENSE.HoloMotion",
+      "source_sha256": "e0a8d3638735b49a3d6b937f4923926b74b0770c07227afee395a701da67dec8"
+    },
+    {
+      "source": "holomotion/src/algo/supermimic/LICENSE.vibed",
+      "target": "third_party/notices/supermimic/LICENSE.vibed",
+      "source_sha256": "e2cae9ced357038c7a3ae8b580d9afa6fea8e96c2cb1d703dadde48973d620ab"
+    },
+    {
+      "source": "holomotion/src/algo/supermimic/upstream.json",
+      "target": "third_party/notices/supermimic/upstream.json",
+      "source_sha256": "d0871d4f5e2fd550c725fbf6d6d0896f23a39dd548664a406cc4c36efbbcf286"
+    },
+    {
+      "source": "tests/test_supermimic_schedule.py",
+      "target": "tests/tracking/test_schedule.py",
+      "source_sha256": "bb24d7fe36b1f5761ca14701f034ce6d2e5e58895af14764810d1638d57a9d71",
+      "partial": false
+    },
+    {
+      "source": "tests/test_supermimic_resume.py",
+      "target": "tests/tracking/test_resume.py",
+      "source_sha256": "ae4c388d44ace113737759cace287db0b8183aee9412cd753bbaa52102ec02f1",
+      "partial": false
+    },
+    {
+      "source": "tests/test_supermimic_monitoring.py",
+      "target": "tests/tracking/test_monitoring.py",
+      "source_sha256": "ffdf56e05d959835168c9e5cd5d588bc62d7608124e35367423bb2b07ef0573e",
+      "partial": false
+    },
+    {
+      "source": "tests/test_supermimic_reference.py",
+      "target": "tests/tracking/test_source_reference.py",
+      "source_sha256": "115e47b25edfeb08beb53633960fc4ba81a18c22aee84ed2694d7e5feaa0b4cd",
+      "partial": true
+    },
+    {
+      "source": "tests/test_reference_ppo_math.py",
+      "target": "tests/tracking/test_ppo_math.py",
+      "source_sha256": "1bb760c84291da08714d74a4a3b2190e9399ba0f3ab929a63df93ba651561269",
+      "partial": false
+    },
+    {
+      "source": "holomotion/src/evaluation/reference_tracking/evaluation.py",
+      "target": "rl_infra/validation/evaluation/reference_tracking/scoring.py",
+      "source_sha256": "98fa72fb04a9bbe83c66724f0737f00d1f441f3c71dae1aeb2a58257b236e7fd",
+      "partial": true
+    },
+    {
+      "source": "holomotion/src/algo/supermimic/networks.py",
+      "target": "rl_infra/learning/normalization/reference.py",
+      "source_sha256": "3753b12a835a57adad3af95c4c6ef126a4671d380700906bd8c17f903c90dcca",
+      "partial": true
+    },
+    {
+      "source": "holomotion/src/env/reference_tracking/mdp.py",
+      "target": "rl_infra/learning/reward/reference_tracking.py",
+      "source_sha256": "5cf56da076b78717a3a63e36f21782975ea90c05d04859b960ab4a7f3050b054",
+      "partial": true
+    },
+    {
+      "source": "holomotion/src/env/reference_tracking/mdp.py",
+      "target": "rl_infra/learning/observation/reference_tracking.py",
+      "source_sha256": "5cf56da076b78717a3a63e36f21782975ea90c05d04859b960ab4a7f3050b054",
+      "partial": true
+    },
+    {
+      "source": "holomotion/src/env/reference_tracking/model.py",
+      "target": "rl_infra/environment/task/reference_tracking/model.py",
+      "source_sha256": "0e92c39f2dba66c946f8e5914cc240aca69410acb642e6435323d295dc0e8a9e",
+      "partial": false
+    },
+    {
+      "source": "holomotion/src/env/reference_tracking/warp_backend.py",
+      "target": "rl_infra/backends/mujoco_warp/tracking.py",
+      "source_sha256": "d31c515b807e6834494a3990020aacfefaf681288584ed3c19560c05871dcf44",
+      "partial": false
+    },
+    {
+      "source": "holomotion/src/training/h5_dataloader.py",
+      "target": "rl_infra/environment/motion/reference_hdf5.py",
+      "source_sha256": "4f95cff430ef9ffe49b474a54c99b4463749107ab5df90b0836dc1fd3648bebe",
+      "partial": true
+    },
+    {
+      "source": "holomotion/scripts/training/prepare_supermimic_lafan1.py",
+      "target": "rl_infra/environment/motion/prepare_reference_lafan1.py",
+      "source_sha256": "d799718c3ff5ba6a93d35d0a44621206dacd8c0fbe627d5a94b268a027b1cede"
+    }
+  ],
+  "source_reaudit": {
+    "date": "2026-10-30",
+    "head": "f52dd81ae935a828b0296f5ee0f833beb7378bf0",
+    "git_status": "clean",
+    "asset_difference": "Reference G1 meshes symlink points to an unpopulated HoloMotion_assets submodule. Tests explicitly stage holoretarget mesh files from the same source checkout; production has no fallback."
+  }
+}

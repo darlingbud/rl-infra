@@ -8,6 +8,8 @@
 | [项目首页](../README.md) | 项目范围、环境要求、最短训练与验证链路 |
 | [环境](environment/README.md) | 机器人资产、轨迹格式、导入与预览、任务语义 |
 | [学习](learning/README.md) | 配置组合、Mimic / AMP、观测动作、RSI、恢复训练 |
+| [SuperMimic 接入 Spec（草案）](learning/supermimic-integration-spec.md) | 统一 PPO / SuperMimic 的 Hydra 配置、代码边界、消融及迁移验收 |
+| [SuperMimic 实现进度](learning/supermimic-implementation.md) | 已落地的配置与离线核心、测试及物理集成前置门槛 |
 | [验证](validation/README.md) | 检查点导出、Isaac Lab / MuJoCo 验证、实机与记录 |
 | [基础设施](infrastructure/README.md) | Python 环境、服务器、日志口径、TensorBoard |
 | [网页工作台](infrastructure/workbench.md) | 本地训练看板、TensorBoard 嵌入和轨迹库 |

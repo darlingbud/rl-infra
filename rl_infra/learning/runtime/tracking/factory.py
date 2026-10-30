@@ -1,0 +1,101 @@
+"""Translate strict Hydra ownership into shared kernels and algorithm constructors."""
+from types import SimpleNamespace
+
+
+def network_options(c):
+    n, norm = c.network, c.normalization
+    common = {'eps': norm.epsilon, 'max_count': norm.max_count}
+    return {
+        'actor': {'z_dim': n.latent_dim, 'encoder_hidden': list(n.encoder_hidden),
+                  'decoder_hidden': list(n.decoder_hidden), 'norm_options': common},
+        'critic': {'hidden': list(n.critic_hidden), 'norm_options': common},
+        'world': {'hidden': list(n.world_hidden), 'norm_options': common,
+                  'output_norm_options': {'eps': norm.world_output_epsilon, 'max_count': norm.max_count}},
+    }
+
+
+def make_task(c, kinematics, motion, *, device):
+    import torch
+    from rl_infra.environment.task.reference_tracking.mdp import MDP, RewardCfg
+    from rl_infra.environment.task.reference_tracking.robot import default_joint_pos_list
+    r = c.reward
+    cfg = RewardCfg(**{name: r[name] for name in ('body_pos_std', 'body_ori_std', 'body_linvel_std',
+                                               'body_angvel_std', 'root_pos_std', 'root_ori_std')},
+                    w_action_rate=r.action_rate_weight, w_joint_limit=r.joint_limit_weight,
+                    soft_limit_factor=r.soft_limit_factor, term_height=c.task.height_error_m,
+                    term_tilt=c.task.tilt_error)
+    mdp = MDP(kinematics, motion, torch.tensor(default_joint_pos_list(), device=device), cfg,
+              reference_orientation=c.observation.reference_orientation)
+    if not c.observation.noise:
+        mdp.obs_noise.zero_()
+    return mdp
+
+
+def make_learner(c, motion, mdp, *, device):
+    """Construct offline-testable algorithms; does not initialize a simulator."""
+    a = c.algorithm
+    options = network_options(c)
+    import torch
+    if c.execution.precision == 'bf16' and not str(device).startswith('cuda'):
+        raise ValueError('Source BF16 execution is CUDA-only; select execution.precision=fp32 for CPU tests')
+    for settings in options.values():
+        settings['amp_dtype'] = torch.bfloat16 if c.execution.precision == 'bf16' else None
+    if a.name == 'reference_ppo':
+        from rl_infra.learning.algorithm.reference_ppo.learner import SimulatorPPOLearner
+        # Preserve the source initialization prefix until independent RNG streams
+        # are introduced as an explicitly tested recipe change.
+        from rl_infra.learning.network.reference_tracking import WorldModel
+        initialization_prefix = WorldModel(**options['world'])
+        del initialization_prefix
+        return SimulatorPPOLearner(mdp, motion, device=device, hist=c.observation.history_length,
+            goal_frames=c.observation.future_frames, learning_rate=a.learning_rate,
+            epochs=a.ppo.epochs, minibatches=a.ppo.minibatches, microbatch=c.execution.policy_microbatch,
+            network_options=options, gamma=a.gamma, lam=a.lam, clip=a.ppo.clip,
+            entropy_coefficient=a.ppo.entropy_coefficient, initial_std=a.exploration_std)
+    if a.name != 'supermimic':
+        raise ValueError('Unknown learning algorithm')
+    from rl_infra.learning.algorithm.supermimic.buffer import ReplayBuffer
+    from rl_infra.learning.algorithm.supermimic.learner import ReferenceLearner
+    args = SimpleNamespace(
+        device=device, goal_frames=c.observation.future_frames, hist=c.observation.history_length,
+        horizon=a.imagination.horizon, lr=a.learning_rate, compile=c.execution.compile,
+        wm_window=a.world_model.rollout_window, wm_batch=a.world_model.batch_size,
+        pi_batch=a.imagination.batch_size, pi_microbatch=c.execution.policy_microbatch,
+        gamma=a.gamma, lam=a.lam, no_critic=not a.imagination.use_critic,
+        critic_epochs=a.critic_epochs, critic_minibatches=a.critic_minibatches,
+        height_temperature=a.imagination.height_temperature, tilt_temperature=a.imagination.tilt_temperature,
+    )
+    replay = ReplayBuffer(a.replay.capacity_vector_steps, c.train.num_envs, device)
+    return ReferenceLearner(args, motion, mdp, replay, network_options=options)
+
+
+def make_schedule(c):
+    from rl_infra.learning.algorithm.supermimic.schedule import ScheduleConfig, UpdateSchedule
+    a = c.algorithm
+    if a.name != 'supermimic':
+        raise ValueError('Model update clocks are specific to SuperMimic')
+    return UpdateSchedule(ScheduleConfig(
+        physical_envs=c.train.num_envs, actor_batch_size=a.imagination.batch_size,
+        imagination_horizon=a.imagination.horizon, world_batch_size=a.world_model.batch_size,
+        world_window_length=a.world_model.rollout_window, world_batches_per_update=a.world_model.batches_per_update,
+        actor_updates_per_vector_step=a.schedule.updates_per_vector_step,
+        world_updates_per_vector_step=a.schedule.updates_per_vector_step,
+        warmup_vector_steps=a.schedule.warmup_vector_steps, world_only_updates=a.schedule.world_only_updates,
+    ))
+
+
+def load_task(c, paths, output, *, device):
+    """Build the actual source G1 asset, complete motion clips and shared task."""
+    from pathlib import Path
+    from rl_infra.config.tracking.validate import minimum_motion_frames
+    from rl_infra.environment.task.reference_tracking.model import build_model
+    from rl_infra.environment.task.reference_tracking.kinematics import G1Kinematics
+    from rl_infra.environment.task.reference_tracking.motion import MotionLib
+    model = build_model(paths['robot.urdf'], Path(output)/'g1.xml',
+                        self_collisions=c.sim.self_collisions, physics_dt=c.sim.physics_dt)
+    kin = G1Kinematics(device, model, tracked=list(c.robot.tracked_bodies))
+    motion = MotionLib.from_hdf5(paths['motion.manifest'], kin, device,
+        minimum_frames=minimum_motion_frames(c),
+        normalize_initial_xy=c.motion.normalize_initial_xy,
+        normalize_initial_yaw=c.motion.normalize_initial_yaw)
+    return model, motion, make_task(c, kin, motion, device=device)

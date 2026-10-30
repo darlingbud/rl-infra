@@ -1,0 +1,78 @@
+"""Resource and experiment identity checks, independent of the physics SDK."""
+import hashlib
+import json
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+from omegaconf import OmegaConf
+
+from rl_infra.config.runtime import ComposedExperiment, ConfigurationError, check, project_path
+from .validate import resolved_contract, minimum_motion_frames
+
+
+SHARED_GROUPS = ('robot', 'sim', 'motion', 'task', 'observation', 'action', 'reward', 'network', 'normalization')
+
+
+def shared_configuration(c):
+    return {key: OmegaConf.to_container(c[key], resolve=True) for key in SHARED_GROUPS}
+
+
+def shared_digest(c):
+    payload = json.dumps(shared_configuration(c), sort_keys=True, ensure_ascii=False, allow_nan=False)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def compare_shared(left, right):
+    """Return exact changed shared fields; never silently filter task differences."""
+    differences = []
+    def visit(a, b, path):
+        if isinstance(a, dict) and isinstance(b, dict):
+            for key in sorted(a.keys() | b.keys()):
+                visit(a.get(key), b.get(key), f'{path}.{key}' if path else key)
+        elif a != b:
+            differences.append({'field': path, 'left': a, 'right': b})
+    visit(shared_configuration(left), shared_configuration(right), '')
+    return differences
+
+
+class TrackingComposedExperiment(ComposedExperiment):
+    def paths(self):
+        keys = ('robot.urdf', 'motion.manifest', 'train.checkpoint', 'machine.runs_dir',
+                'machine.imports_dir', 'machine.releases_dir', 'machine.rsl_rl_dir')
+        result = {}
+        for key in keys:
+            value = OmegaConf.select(self.config, key)
+            check(value is None or bool(value.strip()), key, 'empty path is not allowed')
+            result[key] = None if value is None else str(project_path(self.root, value))
+        return result
+
+    def resources(self, strict=False):
+        c, paths, issues = self.config, self.paths(), []
+        for key in ('robot.urdf', 'motion.manifest'):
+            if paths[key] is None:
+                issues.append(key+': not selected')
+            elif not Path(paths[key]).is_file():
+                issues.append(key+': missing '+paths[key])
+        if not issues:
+            try:
+                robot = ET.parse(paths['robot.urdf']).getroot()
+                joint_list = [j.get('name') for j in robot.findall('joint') if j.get('type') != 'fixed']
+                check(len(joint_list) == len(set(joint_list)), 'robot.joint_names', 'URDF duplicate joint names')
+                links = [b.get('name') for b in robot.findall('link')]
+                check(len(links) == len(set(links)), 'robot.tracked_bodies', 'URDF duplicate link names')
+                joints = set(joint_list)
+                check(set(c.robot.joint_names) == joints, 'robot.joint_names', 'URDF joint set mismatch')
+                check(set(c.robot.tracked_bodies) <= {b.get('name') for b in robot.findall('link')}, 'robot.tracked_bodies', 'URDF missing tracked links')
+                for mesh in robot.findall('.//mesh'):
+                    name = mesh.get('filename')
+                    check(bool(name) and (Path(paths['robot.urdf']).parent/name).is_file(), 'robot.mesh', f'missing mesh {name}')
+                from rl_infra.environment.motion.reference_hdf5 import read_manifest
+                read_manifest(paths['motion.manifest'], joint_names=c.robot.joint_names,
+                              minimum_frames=minimum_motion_frames(c))
+            except (ValueError, OSError, KeyError, TypeError, AttributeError, ET.ParseError) as exc:
+                issues.append(str(exc))
+        if strict and issues:
+            raise ConfigurationError('; '.join(issues))
+        return {'issues': issues, 'training_ready': False, 'resolved_contract': resolved_contract(c),
+                'shared_configuration_sha256': shared_digest(c),
+                'note': 'HDF5 and Warp lifecycle are implemented; real-motion, PhysX and Go2 acceptance remain incomplete.'}

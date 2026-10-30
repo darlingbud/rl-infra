@@ -1,0 +1,24 @@
+name: supermimic
+learning_rate: 0.0002
+gamma: 0.99
+lam: 0.95
+exploration_std: 0.1
+critic_epochs: 5
+critic_minibatches: 4
+lr_decay_updates: 250000
+world_model:
+  rollout_window: 8
+  batches_per_update: 10
+  batch_size: 2048
+replay:
+  capacity_vector_steps: 1000
+imagination:
+  horizon: 32
+  batch_size: 4096
+  use_critic: true
+  height_temperature: 0.02
+  tilt_temperature: 0.04
+schedule:
+  updates_per_vector_step: '0.4'
+  warmup_vector_steps: 64
+  world_only_updates: 500

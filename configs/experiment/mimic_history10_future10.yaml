@@ -1,0 +1,7 @@
+# @package _global_
+# Go2 Mimic PPO 输入预设；其余任务、奖励、网络与默认 mimic 共用。
+defaults:
+  - mimic
+  - override /learning/observation@observation: mimic_history10_future10
+  - _self_
+name: mimic_history10_future10

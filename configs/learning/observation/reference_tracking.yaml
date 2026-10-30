@@ -1,0 +1,6 @@
+kind: reference_proprioception
+history_length: 10
+future_frames: 10
+reference_orientation: false
+noise: true
+history_initialization: repeat_first

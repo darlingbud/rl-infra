@@ -1,0 +1,6 @@
+format: holomotion_hdf5
+manifest: null
+fps: 50.0
+quaternion_order: xyzw
+normalize_initial_xy: true
+normalize_initial_yaw: true

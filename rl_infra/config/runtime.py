@@ -383,6 +383,11 @@ def compose_experiment(root=None, overrides=None) -> ComposedExperiment:
         with initialize_config_dir(version_base='1.3', config_dir=str(root / 'configs')):
             raw = compose(config_name='config', overrides=overrides)
         schema, validator, composed_type = Experiment, validate, ComposedExperiment
+        if raw.get('runtime') == 'tracking_shared':
+            from rl_infra.config.tracking.schema import TrackingExperiment
+            from rl_infra.config.tracking.validate import validate as validate_tracking
+            from rl_infra.config.tracking.resolve import TrackingComposedExperiment
+            schema, validator, composed_type = TrackingExperiment, validate_tracking, TrackingComposedExperiment
         if raw.get('runtime') == 'ohmyamp':
             from rl_infra.config.multi_turn import MultiTurnExperiment, MultiTurnComposedExperiment, validate as validate_multi_turn
             schema, validator, composed_type = MultiTurnExperiment, validate_multi_turn, MultiTurnComposedExperiment

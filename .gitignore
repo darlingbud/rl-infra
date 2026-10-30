@@ -50,3 +50,6 @@ log_archive/
 /standalone/deploy.zip
 /standalone/go2_policy_cpp_demo/build-*/
 /standalone/go2-policy-runtime-next/:memory:.ses
+
+# Isolated local SuperMimic validation dependencies.
+/.venv-tracking/

@@ -1,0 +1,92 @@
+"""Learning-state recovery, explicitly restarting physical episodes."""
+import hashlib
+import json
+from pathlib import Path
+import random
+
+
+def file_digest(path):
+    digest = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for chunk in iter(lambda:stream.read(1024*1024),b''): digest.update(chunk)
+    return digest.hexdigest()
+
+
+def make_contract(experiment, runtime):
+    from omegaconf import OmegaConf
+    from rl_infra.config.tracking.resolve import shared_configuration
+    from rl_infra.environment.motion.reference_hdf5 import read_manifest
+    import xml.etree.ElementTree as ET
+    c,paths = experiment.config,experiment.paths()
+    manifest = read_manifest(paths['motion.manifest'],joint_names=c.robot.joint_names,minimum_frames=2)
+    urdf = Path(paths['robot.urdf'])
+    assets = {urdf,Path(paths['motion.manifest']),*manifest.shards}
+    assets.update((urdf.parent/m.get('filename')).resolve() for m in ET.parse(urdf).findall('.//mesh'))
+    code = {}
+    for group in ('config/tracking','environment/task/reference_tracking','learning/runtime/tracking',
+                  'learning/algorithm/supermimic','learning/algorithm/reference_ppo'):
+        for path in sorted((experiment.root/'rl_infra'/group).glob('*.py')):
+            code[str(path.relative_to(experiment.root))] = file_digest(path)
+    for name in ('environment/motion/reference_hdf5.py','backends/mujoco_warp/tracking.py',
+                 'learning/network/reference_tracking.py','learning/normalization/reference.py',
+                 'learning/action/reference_tracking.py','learning/observation/reference_tracking.py',
+                 'learning/reward/reference_tracking.py','policy/reference_tracking.py'):
+        path = experiment.root/'rl_infra'/name
+        code[str(path.relative_to(experiment.root))] = file_digest(path)
+    return {'shared_configuration':shared_configuration(c),
+        'algorithm':OmegaConf.to_container(c.algorithm,resolve=True),'num_envs':c.train.num_envs,
+        'seed':c.train.seed,'runtime':runtime,'precision':c.execution.precision,
+        'compile':c.execution.compile,'capture_graph':c.execution.capture_graph,
+        'input_sha256':{str(p):file_digest(p) for p in sorted(assets)},'source_sha256':code}
+
+
+def restore(bundle, contract, learner, env, schedule, *, mode):
+    """Trusted checkpoint only. Full recovery resets physical state/history.
+
+    Exact simulator continuation is deliberately not claimed. Validation checks
+    recipe, inputs, versions and sources before applying any learning state.
+    """
+    import numpy as np
+    import torch
+    if bundle.get('format') != 'tracking_learning_state_v1':
+        raise ValueError('Unsupported tracking checkpoint format')
+    if mode not in ('weights_only','episode_boundary'):
+        raise ValueError('Unsupported tracking recovery mode')
+    saved = bundle.get('contract')
+    if not isinstance(saved,dict): raise ValueError('Checkpoint lacks an identity contract')
+    keys = ('shared_configuration','input_sha256') if mode == 'weights_only' else contract.keys()
+    changed = [key for key in keys if saved.get(key) != contract[key]]
+    if changed: raise ValueError(f'Checkpoint contract changed: {changed}')
+    # Prevalidate state keys, sizes and numeric values before model mutation.
+    names = ['pi'] if mode == 'weights_only' else ['pi','critic']+(['wm'] if schedule is not None else [])
+    for name in names:
+        target,source = getattr(learner,name).state_dict(),bundle[name]
+        if target.keys() != source.keys(): raise ValueError(f'{name}: incompatible state keys')
+        for key,value in source.items():
+            if target[key].shape != value.shape or target[key].dtype != value.dtype or not torch.isfinite(value).all():
+                raise ValueError(f'{name}.{key}: incompatible/nonfinite state')
+    if mode == 'weights_only':
+        learner.pi.load_state_dict(bundle['pi'],strict=True)
+        return None
+    if schedule is not None:
+        schedule.load_state_dict(bundle['schedule'])
+        learner.buffer.load_state_dict(bundle['replay'])
+    for name in ('bin_G','bin_w_avg'):
+        source,target = bundle['curriculum'][name],getattr(env,name)
+        if source.shape != target.shape or not torch.isfinite(source).all():
+            raise ValueError(f'Invalid curriculum {name}')
+    for name in names: getattr(learner,name).load_state_dict(bundle[name],strict=True)
+    if schedule is not None:
+        for name in ('opt_wm','opt_pi','opt_v'): getattr(learner,name).load_state_dict(bundle[name])
+        learner.buffer.mark_episode_boundary()
+    else:
+        learner.optimizer.load_state_dict(bundle['optimizer'])
+        learner.learning_rate = bundle['learning_rate']
+        with torch.no_grad(): learner.log_std.copy_(bundle['log_std'])
+    for name in ('bin_G','bin_w_avg'): getattr(env,name).copy_(bundle['curriculum'][name])
+    torch.random.set_rng_state(bundle['torch_rng'].cpu())
+    torch.cuda.set_rng_state(bundle['cuda_rng'].cpu(),env.device)
+    random.setstate(bundle['python_rng'])
+    np.random.set_state(bundle['numpy_rng'])
+    env.reset(torch.arange(env.N,device=env.device))
+    return bundle['clock'].copy()

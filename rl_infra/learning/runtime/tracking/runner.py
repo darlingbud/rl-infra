@@ -1,0 +1,305 @@
+"""Shared physical collection with independent reference optimization loops.
+
+The CLI qualification gate remains separate from this executable lifecycle.
+Only MuJoCo Warp is implemented here; no other backend is substituted.
+"""
+import copy
+import hashlib
+from importlib.metadata import version, PackageNotFoundError
+import json
+import math
+from pathlib import Path
+import random
+import time
+
+
+def atomic_json(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    temporary = path.with_suffix(path.suffix+'.tmp')
+    temporary.write_text(json.dumps(value, indent=2, allow_nan=False)+'\n')
+    temporary.replace(path)
+
+
+def check_runtime(c):
+    import torch
+    if c.sim.backend != 'mujoco_warp':
+        try:
+            installed = version('isaacsim')
+        except PackageNotFoundError:
+            installed = 'not installed'
+        raise ValueError(f'Isaac PhysX tracking lifecycle is unqualified: installed Isaac Sim {installed}; source uses 5.0 / Isaac Lab 2.2. No backend fallback is permitted')
+    expected = {'mujoco':'3.16.0','mujoco-warp':'3.16.0','warp-lang':'1.18.0'}
+    for name, required in expected.items():
+        try:
+            installed = version(name)
+        except PackageNotFoundError:
+            raise ValueError(f'{name}=={required} is required in the isolated tracking environment') from None
+        if installed != required:
+            raise ValueError(f'{name} version {installed} is unqualified; source contract requires {required}')
+    if not c.machine.device.startswith('cuda') or not torch.cuda.is_available():
+        raise ValueError('MuJoCo Warp tracking requires an accessible CUDA GPU')
+    return {name:version(name) for name in expected} | {'torch':str(torch.__version__),
+            'device':torch.cuda.get_device_name(c.machine.device)}
+
+
+def _history(history, observation, fresh):
+    import torch
+    return torch.where(fresh[:,None,None],observation[:,None].expand_as(history),
+                       torch.cat((history[:,1:],observation[:,None]),1))
+
+
+def evaluate(c, model, motion, mdp, policy):
+    """Independent physical worlds, complete planned denominators and RNG isolation."""
+    import torch
+    from rl_infra.backends.mujoco_warp.tracking import WarpTrackingBackend
+    from rl_infra.environment.task.reference_tracking.mdp import MAX_STEP_REWARD
+    device = c.machine.device
+    # Include construction and resets inside the fork: these also draw RNG.
+    with torch.random.fork_rng(devices=[torch.device(device).index or 0]), torch.no_grad():
+        torch.manual_seed(c.train.seed+1000003)
+        env = WarpTrackingBackend(model,motion,mdp,len(motion.names),device=device,
+            evaluation=True,gamma=c.algorithm.gamma,capture_graph=c.execution.capture_graph,
+            control_substeps=c.sim.control_substeps,execution_clip=c.action.execution_clip)
+        env.reset(torch.arange(env.N,device=device),frames=motion.clip_start)
+        history = torch.zeros(env.N,c.observation.history_length,mdp.obs_dim,device=device)
+        returns = torch.zeros(env.N,device=device)
+        executed = torch.zeros(env.N,device=device,dtype=torch.long)
+        for _ in range(int(motion.clip_len.max())-1):
+            active = ~env.done_eval
+            if not active.any(): break
+            observation = mdp.obs(env.state(),env.a_prev,env.xi,env.f)
+            history = _history(history,observation,env.ep_step == 0)
+            action = policy(history,motion.goal(env.f,c.observation.future_frames))
+            transition = env.step(action)
+            returns += torch.where(active,transition['r'],0.)
+            executed += active
+        planned = motion.clip_len-1
+        scores = returns/(planned*MAX_STEP_REWARD)
+        result = {'names':motion.names,'normalized_return':float(scores.mean()),
+                  'per_clip_scores':scores.tolist(),'executed_transitions':executed.tolist(),
+                  'planned_transitions':planned.tolist(),'failed_clips':int(env.failed_eval.sum()),
+                  'complete':bool(env.done_eval.all()),'physics_status':env.status_summary()}
+        del env
+        return result
+
+
+def run(experiment, output):
+    """Execute a bounded run; only a successfully finalized run emits success.
+
+    Physical checkpoints save learning state at episode restart boundaries;
+    they do not claim to serialize native contact solver state.
+    """
+    import numpy as np
+    import torch
+    from omegaconf import OmegaConf
+    from rl_infra.backends.mujoco_warp.tracking import WarpTrackingBackend
+    from rl_infra.environment.task.reference_tracking.mdp import unflatten_state,normalize_xi
+    from .factory import load_task,make_learner,make_schedule
+    from .checkpoints import make_contract,restore,file_digest
+    c = experiment.config
+    runtime = check_runtime(c)
+    contract = make_contract(experiment,runtime)
+    experiment.resources(strict=True)
+    output = experiment.snapshot(Path(output))
+    device = c.machine.device
+    torch.cuda.set_device(device)
+    torch.manual_seed(c.train.seed)
+    np.random.seed(c.train.seed)
+    random.seed(c.train.seed)
+    clock = dict(real_vector_steps=0,real_transitions=0,world_updates=0,
+                 world_optimizer_steps=0,policy_optimizer_steps=0,critic_optimizer_steps=0,
+                 algorithm_updates=0,imagined_transitions=0)
+    launched = time.monotonic()
+    evaluation_s = 0.
+    writer = None
+    try:
+        from torch.utils.tensorboard import SummaryWriter
+        writer = SummaryWriter(str(output/'tensorboard'))
+        atomic_json(output/'source_manifest.json',{'source_sha256':contract['source_sha256'],'input_sha256':contract['input_sha256']})
+        atomic_json(output/'runtime_manifest.json',runtime | {
+            'compile':c.execution.compile,'capture_graph':c.execution.capture_graph,
+            'physical_resume':'learning_state_at_episode_boundary','source_motion':'user-selected HDF5 bundle'})
+        model,motion,mdp = load_task(c,experiment.paths(),output,device=device)
+        learner = make_learner(c,motion,mdp,device=device)
+        if c.algorithm.name == 'reference_ppo' and c.execution.compile:
+            learner.pi.forward = torch.compile(learner.pi.forward)
+            learner.critic.forward = torch.compile(learner.critic.forward)
+        env = WarpTrackingBackend(model,motion,mdp,c.train.num_envs,device=device,
+            gamma=c.algorithm.gamma,max_episode_steps=c.task.max_episode_steps,
+            capture_graph=c.execution.capture_graph,control_substeps=c.sim.control_substeps,
+            execution_clip=c.action.execution_clip)
+        atomic_json(output/'task_contract.json',experiment.resources()['resolved_contract'] | {
+            'joint_names':list(c.robot.joint_names),'tracked_bodies':list(c.robot.tracked_bodies),
+            'clip_names':motion.names,'clip_lengths':motion.clip_len.tolist()})
+        preparation_s = time.monotonic()-launched
+        schedule = make_schedule(c) if c.algorithm.name == 'supermimic' else None
+        history = torch.zeros(c.train.num_envs,c.observation.history_length,mdp.obs_dim,device=device)
+        prior = None
+        if c.train.resume_mode != 'none':
+            bundle = torch.load(experiment.paths()['train.checkpoint'],map_location=device,weights_only=False)
+            restored_clock = restore(bundle,contract,learner,env,schedule,mode=c.train.resume_mode)
+            if restored_clock is not None:
+                clock.update(restored_clock)
+                prior = bundle.get('normalization_prior')
+                if prior is not None: prior = {k:v.to(device) for k,v in prior.items()}
+            del bundle
+        next_save,next_eval = c.train.checkpoint_interval_s,c.evaluation.interval_s
+        collection_s,optimization_s = 0.,0.
+        def elapsed(): return time.monotonic()-launched-evaluation_s
+        def save(label):
+            payload = {'format':'tracking_learning_state_v1','algorithm':c.algorithm.name,
+                'resolved_config':OmegaConf.to_container(c,resolve=True),'contract':contract,
+                'physical_resume_supported':False,'episode_boundary_resume_supported':True,'clock':clock.copy(),
+                'pi':learner.pi.state_dict(),'critic':learner.critic.state_dict(),
+                'torch_rng':torch.random.get_rng_state(),'cuda_rng':torch.cuda.get_rng_state(device),
+                'python_rng':random.getstate(),'numpy_rng':np.random.get_state(),
+                'curriculum':{k:getattr(env,k).cpu() for k in ('bin_G','bin_w_avg')}}
+            if schedule is not None:
+                payload.update(wm=learner.wm.state_dict(),opt_wm=learner.opt_wm.state_dict(),
+                    opt_pi=learner.opt_pi.state_dict(),opt_v=learner.opt_v.state_dict(),
+                    replay=learner.buffer.state_dict(),schedule=schedule.state_dict())
+            else:
+                payload.update(log_std=learner.log_std.detach(),optimizer=learner.optimizer.state_dict(),
+                               learning_rate=learner.learning_rate,
+                               normalization_prior=None if prior is None else {k:prior[k].cpu() for k in ('history','goal','critic_input')})
+            directory = output/'checkpoints'
+            directory.mkdir(exist_ok=True)
+            target = directory/f'{label}.pt'
+            temporary = target.with_suffix('.pt.tmp')
+            torch.save(payload,temporary)
+            temporary.replace(target)
+            atomic_json(output/'latest_checkpoint.json',{'path':str(target.relative_to(output)),
+                'sha256':hashlib.sha256(target.read_bytes()).hexdigest(),'clock':clock.copy()})
+            return target
+        def collect():
+            nonlocal history
+            observation = mdp.add_noise(mdp.obs(env.state(),env.a_prev,env.xi,env.f))
+            history = _history(history,observation,env.ep_step == 0)
+            goal = motion.goal(env.f,c.observation.future_frames)
+            return observation,goal
+        starting_clock = clock.copy()
+        save('initial')
+        while (clock['real_vector_steps'] < c.train.budget.real_vector_steps and
+               clock['algorithm_updates'] < c.train.budget.algorithm_updates and
+               elapsed() < c.train.budget.wall_time_s):
+            collection_start = time.monotonic()
+            if schedule is not None:
+                # Never split an exact schedule event group to satisfy a budget.
+                forecast = copy.deepcopy(schedule)
+                world_events,_ = forecast.advance()
+                if clock['algorithm_updates']+world_events > c.train.budget.algorithm_updates: break
+                with torch.no_grad():
+                    observation,goal = collect()
+                    learner.pi.obs_norm.update(observation)
+                    learner.pi.goal_norm.update(goal)
+                    raw = learner.pi(history,goal)+c.algorithm.exploration_std*torch.randn(c.train.num_envs,29,device=device)
+                    transition = env.step(raw)
+                    learner.buffer.add(transition)
+                    state,next_state = unflatten_state(transition['s']),unflatten_state(transition['s1'])
+                    learner.wm.in_norm.update(learner.wm.inputs(state,transition['a'],normalize_xi(transition['xi'])))
+                    learner.wm.out_norm.update(learner.wm.targets(state,next_state))
+                clock['real_vector_steps'] += 1
+                collection_s += time.monotonic()-collection_start
+                update_start = time.monotonic()
+                world_events,actor_events = schedule.advance()
+                rate = c.algorithm.learning_rate*(.03+.97*.5*(1+math.cos(math.pi*min(schedule.world_updates/c.algorithm.lr_decay_updates,1.))))
+                learner.set_learning_rate(rate)
+                metrics = {}
+                for _ in range(world_events):
+                    losses = [learner.wm_update()[0] for _ in range(c.algorithm.world_model.batches_per_update)]
+                    metrics['world_loss'] = float(torch.stack(losses).mean())
+                    schedule.complete_world()
+                    clock['world_optimizer_steps'] += c.algorithm.world_model.batches_per_update
+                for _ in range(actor_events):
+                    values = learner.policy_update()
+                    metrics.update(policy_loss=float(values[0]),critic_loss=float(values[1]))
+                    schedule.complete_actor()
+                    clock['policy_optimizer_steps'] += 1
+                    if c.algorithm.imagination.use_critic:
+                        clock['critic_optimizer_steps'] += c.algorithm.critic_epochs*c.algorithm.critic_minibatches
+                    clock['imagined_transitions'] += c.algorithm.imagination.batch_size*c.algorithm.imagination.horizon
+                clock['algorithm_updates'] = clock['world_updates'] = schedule.world_updates
+                mean_reward = float(transition['r'].mean())
+            else:
+                steps = c.algorithm.ppo.rollout_steps
+                if clock['real_vector_steps']+steps > c.train.budget.real_vector_steps: break
+                # A logical PPO update owns the complete rollout and minibatches.
+                if clock['algorithm_updates']+1 > c.train.budget.algorithm_updates: break
+                with torch.no_grad():
+                    if prior is None:
+                        observation = mdp.obs(env.state(),env.a_prev,env.xi,env.f)
+                        learner.pi.obs_norm.update(observation)
+                        learner.pi.goal_norm.update(motion.goal(env.f,c.observation.future_frames))
+                        learner.critic.norm.update(learner.critic_input(env.state(),env.f,env.xi))
+                    else:
+                        learner.pi.obs_norm.update(prior['history'][:,:,-1])
+                        learner.pi.goal_norm.update(prior['goal'])
+                        learner.critic.norm.update(prior['critic_input'])
+                    records = []
+                    for _ in range(steps):
+                        _,goal = collect()
+                        features = learner.critic_input(env.state(),env.f,env.xi)
+                        distribution = learner.distribution(history,goal)
+                        raw = distribution.sample()
+                        value = learner.critic(features)
+                        transition = env.step(raw)
+                        frame = torch.minimum(transition['f']+1,motion.clip_end[motion.clip_id[transition['f']]])
+                        next_value = learner.critic(learner.critic_input(unflatten_state(transition['s1']),frame,transition['xi']))
+                        records.append(dict(history=history,goal=goal,critic_input=features,
+                            sampled_action=raw,log_probability=distribution.log_prob(raw).sum(-1),
+                            mean=distribution.loc,std=distribution.scale.clone(),value=value,
+                            next_value=next_value,reward=transition['r'],terminated=transition['terminated'],ended=transition['done']))
+                        clock['real_vector_steps'] += 1
+                    prior = {k:torch.stack([row[k] for row in records]) for k in records[0]}
+                    mean_reward = float(prior['reward'].mean())
+                collection_s += time.monotonic()-collection_start
+                update_start = time.monotonic()
+                metrics = learner.update(prior)
+                clock['algorithm_updates'] += 1
+                clock['policy_optimizer_steps'] += metrics['optimizer_steps']
+                clock['critic_optimizer_steps'] += metrics['optimizer_steps']
+            optimization_s += time.monotonic()-update_start
+            clock['real_transitions'] = clock['real_vector_steps']*c.train.num_envs
+            if c.execution.release_phase_cache: torch.cuda.empty_cache()
+            record = clock | {'training_wall_s':elapsed(),'real_mean_step_reward':mean_reward,'metrics':metrics}
+            with (output/'metrics.jsonl').open('a') as stream: stream.write(json.dumps(record,allow_nan=False)+'\n')
+            for key,value in clock.items(): writer.add_scalar('clock/'+key,value,clock['real_vector_steps'])
+            writer.add_scalar('reward/real_mean_step_reward',mean_reward,clock['real_vector_steps'])
+            for key,value in metrics.items(): writer.add_scalar('optimization/'+key,value,clock['real_vector_steps'])
+            if elapsed() >= next_save:
+                save(f'step_{clock["real_vector_steps"]}')
+                next_save = elapsed()+c.train.checkpoint_interval_s
+            if c.evaluation.enabled and elapsed() >= next_eval:
+                before = time.monotonic()
+                result = evaluate(c,model,motion,mdp,learner.pi)
+                evaluation_s += time.monotonic()-before
+                atomic_json(output/f'evaluation/step_{clock["real_vector_steps"]}.json',result)
+                next_eval = elapsed()+c.evaluation.interval_s
+        if clock['policy_optimizer_steps'] == starting_clock['policy_optimizer_steps']:
+            raise RuntimeError('Budget ended without a policy update; run is not training success')
+        checkpoint = save('final')
+        if c.evaluation.enabled:
+            before = time.monotonic()
+            result = evaluate(c,model,motion,mdp,learner.pi)
+            evaluation_s += time.monotonic()-before
+            (output/'evaluation').mkdir(exist_ok=True)
+            atomic_json(output/'evaluation/final.json',result)
+            if not result['complete']: raise RuntimeError('Complete-clip evaluation did not finish')
+        from rl_infra.policy.reference_tracking import export_policy
+        export_policy(learner.pi,c,output/'policy_export')
+        result = clock | {'status':'completed','checkpoint':str(checkpoint.relative_to(output)),
+            'preparation_s':preparation_s,'collection_s':collection_s,'optimization_s':optimization_s,
+            'evaluation_s':evaluation_s,'training_wall_s':elapsed(),'process_wall_s':time.monotonic()-launched,
+            'physics_status':env.status_summary(),'peak_torch_allocated_bytes':torch.cuda.max_memory_allocated(device),
+            'physical_resume_supported':False,'deployment_supported':False,
+            'run_increments':{key:clock[key]-starting_clock[key] for key in clock}}
+        changed = [name for name,sha in contract['source_sha256'].items() if file_digest(experiment.root/name) != sha]
+        if changed: raise RuntimeError(f'Source changed during run: {changed}')
+        atomic_json(output/'training_result.json',result)
+        return result
+    except Exception as exc:
+        atomic_json(output/'training_error.json',{'status':'failed','error':str(exc),'clock':clock})
+        raise
+    finally:
+        if writer is not None: writer.close()
