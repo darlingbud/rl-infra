@@ -17,6 +17,8 @@ GROUPS = (
     'Reference', 'Reset', 'Reward', 'RewardPercent', 'Sampling', 'Task', 'Termination', 'Tracking',
     # rsl_rl 基础 runner 自己的标量
     'PPO', 'Perf', 'Policy', 'Rnd', 'Train',
+    # Go2 shared model-based runtime
+    'WorldModel', 'Imagination', 'Replay', 'Normalization', 'Diagnostics', 'Evaluation',
 )
 
 ALL = 'all'

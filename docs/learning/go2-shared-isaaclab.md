@@ -64,6 +64,7 @@ python -m rl_infra.cli.train --run-name go2-stage1 experiment=supermimic_go2 \
 ```
 
 每次运行保存 resolved config、接口/状态布局、TensorBoard、metrics、结果或失败报告。
+日志选择配置、指标清单与聚合语义见 [Go2 日志说明](go2-logging.md)。
 checkpoint 包含优化器、世界模型、replay、归一化、更新计数、RSI 采样 EMA 和 RNG。
 `train.resume_mode=full train.checkpoint=<checkpoint> train.iterations=<更大的总预算>`
 从新的物理 episode 继续，**不恢复 PhysX 接触缓存，不承诺逐位连续轨迹**。

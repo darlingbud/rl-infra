@@ -85,7 +85,18 @@ def main(argv=None):
             max_reward_parity_error=observer.max_reward_error,max_foot_fk_error_m=observer.max_foot_position_error,
             actor_dimension=obs['policy'].shape[-1],deterministic=True,start_frame=0,backend='isaaclab')
         write_json(args.output/'evaluation_result.json',result)
-        print(json.dumps(result),flush=True)
+        from rl_infra.learning.runtime.go2.logging import RunLogger,evaluation_scalars
+        from torch.utils.tensorboard import SummaryWriter
+        training=json.loads((args.run/'training_result.json').read_text())
+        writer=SummaryWriter(str(args.output/'tensorboard')) if c.logging.tensorboard.enabled else None
+        try:
+            logger=RunLogger(c,args.output,writer)
+            logger.write(evaluation_scalars(result,env.step_dt),
+                iteration=training['completed_iterations'],vector_steps=training['real_vector_steps'],
+                metadata={'clip':clip.identity})
+        finally:
+            if writer is not None: writer.close()
+        if c.logging.console.enabled: print(json.dumps(result),flush=True)
         return 0
     except Exception as exc:
         write_json(args.output/'evaluation_error.json',dict(error=str(exc))); raise

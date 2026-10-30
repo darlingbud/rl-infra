@@ -4,6 +4,7 @@ defaults:
   - /learning/normalization@normalization: go2_shared
   - override /learning/algorithm@algorithm: go2_supermimic
   - override /learning/network@network: go2_shared
+  - override /infrastructure/logging@logging: go2_shared
   - _self_
 runtime: go2_shared
 name: supermimic_go2

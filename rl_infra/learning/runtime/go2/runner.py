@@ -71,12 +71,23 @@ def train(experiment,args):
             observer.check_observations(obs)
         if completed >= c.train.iterations: raise ValueError('Total iteration budget is already exhausted')
         metrics={}; rollout=[]; last_checkpoint=None
+        from rl_infra.learning.runtime.go2.logging import RunLogger
         from torch.utils.tensorboard import SummaryWriter
         writer=SummaryWriter(str(out/'tensorboard')) if c.logging.tensorboard.enabled else None
+        logger=RunLogger(c,out,writer)
+        # reset() contributes initialization-only diagnostics; each logged interval
+        # starts at its first physical transition.
+        env.metrics.drain()
+        training_started=time.perf_counter()
         try:
             for iteration in range(completed,c.train.iterations):
+                if logger.enabled: torch.cuda.reset_peak_memory_stats(c.machine.device)
+                interval_started=time.perf_counter()
+                collection_s=learning_s=checkpoint_s=0.
+                actor_before=learner.actor_updates; world_before=learner.world_updates
                 env.set_training_iteration(iteration)
                 for _ in range(c.train.steps_per_env):
+                    phase_started=time.perf_counter()
                     with torch.no_grad():
                         s0=task.capture(); clock=task.clock(); previous=env.raw.clone()
                         tracking0=env.tracking_rewards.clone()
@@ -90,22 +101,21 @@ def train(experiment,args):
                             tracking0=tracking0,context=terminal['context'],actor=actor,critic=critic,action=action,
                             logp=logp,reward=terminal['reward'],next_critic=terminal['next_critic'],
                             terminated=terminal['terminated'],ended=terminal['ended'])
+                    collection_s+=time.perf_counter()-phase_started
                     vector_steps+=1
+                    phase_started=time.perf_counter()
                     if c.algorithm.name == 'supermimic':
                         metrics=learner.model_step(transition,vector_steps)
                     else: rollout.append(transition)
+                    if c.algorithm.name == 'supermimic': logger.updates(metrics)
+                    learning_s+=time.perf_counter()-phase_started
                 if c.algorithm.name == 'mimic_ppo':
+                    phase_started=time.perf_counter()
                     metrics=learner.ppo(rollout); rollout=[]
-                if writer is not None:
-                    for key,value in metrics.items(): writer.add_scalar('learning/'+key,value,vector_steps)
-                    writer.add_scalar('physics/reward_mean',float(reward.mean()),vector_steps)
-                record=dict(iteration=iteration+1,vector_steps=vector_steps,metrics=metrics,
-                    world_updates=learner.world_updates,actor_updates=learner.actor_updates,
-                    critic_updates=learner.critic_updates)
-                if c.logging.jsonl.enabled:
-                    with (out/'metrics.jsonl').open('a') as f: f.write(json.dumps(record,allow_nan=False)+'\n')
-                if c.logging.console.enabled: print(json.dumps(record,allow_nan=False),flush=True)
+                    learning_s+=time.perf_counter()-phase_started
+                    logger.updates(metrics)
                 if (iteration+1)%c.train.save_interval == 0 or iteration+1 == c.train.iterations:
+                    phase_started=time.perf_counter()
                     last_checkpoint=out/f'checkpoint_{iteration+1}.pt'; temporary=out/'checkpoint.tmp'
                     torch.save(dict(format='go2-shared-v1',runtime=c.runtime,contract_sha256=digest,num_envs=c.train.num_envs,
                         sampler=None if env.adaptive_sampler is None else env.adaptive_sampler.state_dict(),
@@ -115,6 +125,18 @@ def train(experiment,args):
                     os.replace(temporary,last_checkpoint)
                     checkpoints=sorted(out.glob('checkpoint_*.pt'),key=lambda p:int(p.stem.split('_')[-1]))
                     for old in checkpoints[:-c.train.keep_last_checkpoints]: old.unlink()
+                    checkpoint_s=time.perf_counter()-phase_started
+                elapsed=time.perf_counter()-interval_started
+                timing=dict(collection_s=collection_s,learning_s=learning_s,checkpoint_s=checkpoint_s,
+                    interval_s=elapsed,training_wall_time_s=time.perf_counter()-training_started,
+                    real_transitions_per_s=c.train.steps_per_env*c.train.num_envs/max(elapsed,1e-9),
+                    actor_updates_per_s=(learner.actor_updates-actor_before)/max(elapsed,1e-9))
+                if learner.world is not None:
+                    m=c.algorithm.model
+                    timing.update(world_updates_per_s=(learner.world_updates-world_before)/max(elapsed,1e-9),
+                        model_fit_transitions_per_real_transition=(learner.world_updates-world_before)*m.world_batch*m.world_window/(c.train.steps_per_env*c.train.num_envs),
+                        imagined_transitions_per_real_transition=(learner.actor_updates-actor_before)*m.imagination_batch*m.imagination_horizon/(c.train.steps_per_env*c.train.num_envs))
+                logger.emit(env,learner,observer,iteration=iteration+1,vector_steps=vector_steps,timing=timing)
             # Trace deterministic, normalized Actor only. This does not imply
             # acceptance by the real-robot deployment package exporter.
             actor=learner.actor.eval()
@@ -129,7 +151,7 @@ def train(experiment,args):
                 checkpoint=str(last_checkpoint),actor_export='actor.pt',actor_dimension=obs['policy'].shape[-1],
                 max_actor_parity_error=observer.max_actor_error,max_critic_parity_error=observer.max_critic_error,
                 max_reward_parity_error=observer.max_reward_error,max_foot_fk_error_m=observer.max_foot_position_error,
-                metrics=metrics,wall_time_s=time.perf_counter()-start))
+                metrics=metrics,logged_metrics=logger.last_metrics,wall_time_s=time.perf_counter()-start))
         finally:
             if writer is not None: writer.close()
         return 0

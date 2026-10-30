@@ -1,0 +1,24 @@
+# @package logging
+defaults:
+  - default
+  - _self_
+# TensorBoard/JSONL retain all groups. Console prints a concise interval summary;
+# unavailable episode/model/PPO metrics are omitted rather than carried forward.
+console:
+  metrics:
+    - Reward/total_per_step
+    - Tracking/foot_position_rms_m
+    - Tracking/joint_position_rms_rad
+    - Episode/completed_count
+    - Episode/duration_s
+    - Termination/failure_episode_fraction
+    - WorldModel/loss
+    - Loss/actor
+    - Loss/value
+    - Imagination/final_survival
+    - PPO/approx_kl
+    - PPO/clip_fraction
+    - Perf/real_transitions_per_s
+    - Evaluation/tracking_score_with_failure_tail
+    - Evaluation/completion_fraction
+    - Evaluation/failure_fraction

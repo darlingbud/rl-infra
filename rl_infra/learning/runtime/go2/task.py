@@ -207,6 +207,19 @@ class TransitionObserver:
         self.max_foot_position_error=max(self.max_foot_position_error,foot_error)
         if foot_error > 5e-4 or reward_error > 5e-4 or not torch.equal(failed,env._metric_failed):
             raise RuntimeError(f'Go2 FK/task physical parity failed: foot={foot_error}, reward={reward_error}')
+        if env.diagnostics_enabled:
+            ended=env._metric_failed|env._metric_timeout
+            env.metrics.add('Termination/failure_transition_fraction',env._metric_failed)
+            env.metrics.add('Termination/timeout_transition_fraction',env._metric_timeout)
+            env.metrics.add('Episode/success_episode_fraction',(~env._metric_failed)[ended])
+            env.metrics.add('Control/raw_action_abs_mean',env.raw.abs())
+            env.metrics.add('Control/torque_abs_nm',env.robot.data.computed_torque[:,env.joint_ids].abs())
+            env.metrics.add('Control/joint_acceleration_rms_rad_s2',env.robot.data.joint_acc[:,env.joint_ids],mode='rms')
+            for index,clip in enumerate(env.motion.clips):
+                selected=env.clip_ids==index
+                env.metrics.add(f'Motion/{clip.name}/transition_fraction',selected)
+                env.metrics.add(f'Motion/{clip.name}/reward_per_step',reward[selected])
+                env.metrics.add(f'Motion/{clip.name}/tracking_score',env.tracking_rewards[selected].mean(-1))
         self.last=dict(s1=s,clock1=clock,context=context,next_critic=critic,
             terminated=env._metric_failed.clone(),ended=(env._metric_failed|env._metric_timeout).clone(),
             reward=reward.clone(),tracking=env.tracking_rewards.clone())
