@@ -1,0 +1,93 @@
+"""Go2/PhysX shared task, with independent PPO and model-based update loops."""
+from dataclasses import dataclass, field
+import math
+from typing import List, Dict
+from rl_infra.config.schema import Experiment, Algorithm, Network
+from omegaconf import MISSING
+
+
+@dataclass
+class ModelLearning:
+    replay_steps: int = MISSING
+    warmup_steps: int = MISSING
+    world_window: int = MISSING
+    world_batch: int = MISSING
+    world_batches: int = MISSING
+    imagination_horizon: int = MISSING
+    imagination_batch: int = MISSING
+    world_only_updates: int = MISSING
+    termination_temperature: float = MISSING
+
+
+@dataclass
+class Go2Algorithm(Algorithm):
+    model: ModelLearning = field(default_factory=ModelLearning)
+
+
+@dataclass
+class Go2Network(Network):
+    world_hidden_dims: List[int] = MISSING
+
+
+@dataclass
+class Go2Normalization:
+    epsilon: float = MISSING
+    world_output_epsilon: float = MISSING
+    max_count: float = MISSING
+    world_output_floor: Dict[str,float] = MISSING
+
+
+@dataclass
+class Go2Experiment(Experiment):
+    runtime: str = 'go2_shared'
+    algorithm: Go2Algorithm = field(default_factory=Go2Algorithm)
+    network: Go2Network = field(default_factory=Go2Network)
+    normalization: Go2Normalization = field(default_factory=Go2Normalization)
+
+
+def validate(c):
+    from rl_infra.config.runtime import validate as validate_native, check
+    validate_native(c)
+    check(c.runtime == 'go2_shared', 'runtime', 'expected go2_shared')
+    # Explicit first integration contract. Other presets remain available in the
+    # legacy runtime; there is no hidden history truncation here.
+    check(c.observation.history_length == 1 and not c.observation.actor_history_terms
+          and not c.observation.critic_history_terms and not c.observation.future_reference_offsets,
+          'observation', 'go2_shared currently requires single-frame Mimic')
+    check(not c.assistive_wrench.enabled and c.motion.chain == 'none',
+          'task', 'go2_shared does not yet support assistance or clip chaining')
+    check(not c.randomization.enabled, 'randomization.enabled',
+          'first Go2 world-model integration requires nominal physics; DR acceptance is pending')
+    check(c.train.resume_mode in ('none', 'full'), 'train.resume_mode', 'go2_shared supports none/full')
+    check(c.algorithm.schedule == 'fixed', 'algorithm.schedule', 'go2_shared requires fixed learning rate')
+    check(c.network.noise_std_mode == 'fixed', 'network.noise_std_mode', 'shared comparison uses fixed exploration')
+    check(c.observation.normalization == 'running', 'observation.normalization', 'expected running')
+    check(c.action.kind == 'reference_residual', 'action.kind', 'requires reference residual')
+    check(c.reward.zest.torque_source == 'computed', 'reward.zest.torque_source', 'only computed torque is supervised')
+    check(c.robot.actuator_kind == 'ideal_pd', 'robot.actuator_kind',
+          'first Go2 integration supports static-limit IdealPD; dynamic torque envelope needs extra supervision')
+    m=c.algorithm.model
+    for key in ('replay_steps','warmup_steps','world_window','world_batch','world_batches',
+                'imagination_horizon','imagination_batch'):
+        check(type(m[key]) is int and m[key] > 0, 'algorithm.model.'+key, 'positive integer required')
+    check(type(m.world_only_updates) is int and m.world_only_updates >= 0,
+          'algorithm.model.world_only_updates','nonnegative integer required')
+    check(m.replay_steps >= m.warmup_steps >= m.world_window, 'algorithm.model',
+          'requires replay_steps >= warmup_steps >= world_window')
+    check(bool(c.network.world_hidden_dims) and all(type(v) is int and v > 0 for v in c.network.world_hidden_dims),
+          'network.world_hidden_dims', 'positive widths required')
+    check(math.isfinite(m.termination_temperature) and m.termination_temperature > 0,
+          'algorithm.model.termination_temperature','positive finite temperature required')
+    for key in ('epsilon','world_output_epsilon','max_count'):
+        check(math.isfinite(c.normalization[key]) and c.normalization[key] > 0,
+              'normalization.'+key,'positive finite value required')
+    floors=c.normalization.world_output_floor
+    check(set(floors)=={'position','rotation','linear_velocity','angular_velocity','joint_position',
+                       'joint_velocity','joint_acceleration','computed_torque','contact_force'}
+          and all(math.isfinite(v) and v > 0 for v in floors.values()),
+          'normalization.world_output_floor','positive SI-scale floor for every named model output required')
+    # The new loop uses an absolute iteration budget; restoring a checkpoint
+    # starts fresh physical episodes and preserves learning/replay/RNG state.
+    check(c.train.iteration_mode == 'total', 'train.iteration_mode', 'go2_shared uses total iteration budget')
+    check(not c.train.randomize_initial_episode_length, 'train.randomize_initial_episode_length',
+          'start phases are owned by initialization.start_mode')

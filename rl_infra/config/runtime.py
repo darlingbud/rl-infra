@@ -117,7 +117,7 @@ def validate(c: DictConfig) -> None:
         'motion.loop_mode':('repeat','manifest'), 'task.foot_error_frame':('base',), 'task.foot_metric_frame':('base',),
         'action.kind':('reference_residual','default_pose_residual'), 'action.squash':('tanh','none'),
         'network.kind':('actor_critic_mlp',), 'network.activation':('elu','relu','tanh'),
-        'algorithm.name':('mimic_ppo','amp_ppo'), 'algorithm.runner':('on_policy','amp_on_policy'),
+        'algorithm.name':(('mimic_ppo','supermimic') if c.get('runtime') == 'go2_shared' else ('mimic_ppo','amp_ppo')), 'algorithm.runner':('on_policy','amp_on_policy'),
         'algorithm.schedule':('adaptive','fixed'), 'sim.backend':('isaaclab',),
         'train.iteration_mode':('total','additional'), 'train.resume_mode':('none','full','weights_only','finetune'),
         'evaluation.backend':('isaaclab','mujoco'), 'deployment.backend':('unitree',),
@@ -383,6 +383,9 @@ def compose_experiment(root=None, overrides=None) -> ComposedExperiment:
         with initialize_config_dir(version_base='1.3', config_dir=str(root / 'configs')):
             raw = compose(config_name='config', overrides=overrides)
         schema, validator, composed_type = Experiment, validate, ComposedExperiment
+        if raw.get('runtime') == 'go2_shared':
+            from rl_infra.config.go2_shared import Go2Experiment, validate as validate_go2
+            schema, validator = Go2Experiment, validate_go2
         if raw.get('runtime') == 'tracking_shared':
             from rl_infra.config.tracking.schema import TrackingExperiment
             from rl_infra.config.tracking.validate import validate as validate_tracking

@@ -34,6 +34,9 @@ def main(argv=None):
     try:
         experiment = compose_experiment(args.project_root, args.overrides)
         c, paths = experiment.config, experiment.paths()
+        if c.get('runtime') == 'go2_shared':
+            from rl_infra.learning.runtime.go2.runner import train
+            return train(experiment, args)
         if c.get('runtime') == 'tracking_shared':
             from rl_infra.learning.runtime.tracking.entrypoint import train
             return train(experiment, args)

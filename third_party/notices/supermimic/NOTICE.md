@@ -19,7 +19,11 @@ options and CPU tests; and retains the reference update equations. The original
 large HoloMotion HDF5 training loader is replaced by a standalone full-clip
 adapter, checked against the original reader. The G1 model builder and Warp
 backend are migrated; the local lifecycle is validated with synthetic GPU
-smoke tests. PhysX and Go2 acceptance remain unfinished. No robot meshes, datasets or checkpoints are redistributed here.
+smoke tests. A separate Go2/Isaac Lab adapter adds dimension-derived single-frame
+networks, exact reference-residual target conditioning and explicitly supervised
+physical sensor outputs; it does not claim source G1 or paper-result parity.
+Go2 bounded lifecycle acceptance is distinct from convergence/DR/deployment.
+No robot meshes, datasets or checkpoints are redistributed here.
 Their licenses and data permissions must be checked separately before use.
 
 See migration.json for original source file fingerprints and target mappings.

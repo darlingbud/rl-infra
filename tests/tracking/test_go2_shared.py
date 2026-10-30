@@ -1,0 +1,238 @@
+"""Go2 task and optimizer invariants without importing Isaac Sim."""
+from pathlib import Path
+from types import SimpleNamespace
+import pytest
+import torch
+from omegaconf import OmegaConf
+from rl_infra.config.runtime import compose_experiment,ConfigurationError
+from rl_infra.learning.preflight import preflight
+from rl_infra.learning.runtime.go2.task import Go2Task
+from rl_infra.learning.runtime.go2.learner import Learner
+from rl_infra.learning.runtime.go2.replay import Replay
+from rl_infra.learning.runtime.go2.networks import Dynamics
+from rl_infra.config.reward import tracking_names
+
+
+def config(method='supermimic_go2',extra=()):
+    return compose_experiment(overrides=[f'experiment={method}',
+        'motion.bundle=assets/motions/go2_stand_10s','train.num_envs=4','train.steps_per_env=4',
+        'train.iterations=2','network.actor_hidden_dims=[16,16]','network.critic_hidden_dims=[16,16]',
+        'network.world_hidden_dims=[32,32]','algorithm.model.world_batch=4',
+        'algorithm.model.imagination_batch=4','algorithm.model.world_window=2',
+        'algorithm.model.imagination_horizon=3','algorithm.model.warmup_steps=2',
+        'algorithm.model.world_only_updates=0',*extra])
+
+
+@pytest.fixture
+def task():
+    ex=config(); c=ex.config
+    motion,asset,_,_=preflight(ex)
+    e=SimpleNamespace(project_config=c,asset=asset,motion=motion,joint_ids=list(range(12)),
+        step_dt=.02,sample_dt=.02,clip_layout=motion.layout(),base_index=0,
+        reward_config=OmegaConf.to_object(c.reward),tracking_names=tracking_names(c.reward))
+    e.base_index=motion.arrays['body_names'].tolist().index(asset['base_body_name'])
+    e.reference_keybody_ids=[motion.arrays['body_names'].tolist().index(n) for n in c.robot.keybody_names]
+    e.reference_keybody_contact_ids=[motion.arrays['contact_names'].tolist().index(n) for n in c.robot.keybody_names]
+    meta=motion.metadata('cpu')
+    e.clip_starts=meta['clip_starts']; e.clip_periodic=meta['periodic']; e.clip_period_s=meta['period_s']
+    e.clip_frame_counts=meta['frame_counts']
+    e.reference={k:torch.tensor(v.copy(),dtype=torch.float32) for k,v in motion.clips[0].arrays.items()
+                 if k in ('joint_pos','joint_vel','body_pos_w','body_quat_w','body_lin_vel_w','body_ang_vel_w','contact_state')}
+    # Context is injected explicitly, not read from config ranges.
+    e.dr=SimpleNamespace(critic_state=lambda:{'dr_link_masses':torch.ones(4,1),
+        'dr_shape_materials':torch.ones(4,3),'dr_base_com_offset_b':torch.zeros(4,3),
+        'dr_joint_stiffness':torch.ones(4,12)*20,'dr_joint_damping':torch.ones(4,12),
+        'dr_applied_base_delta_v_xy_w':torch.zeros(4,2),'dr_applied_foot_forces_w':torch.zeros(4,12),
+        'dr_observation_noise_std':torch.zeros(4,4),'dr_strength':torch.zeros(4,1)})
+    e.action_lower=torch.tensor([asset['joints'][n]['lower'] for n in motion.arrays['joint_names']])
+    e.action_upper=torch.tensor([asset['joints'][n]['upper'] for n in motion.arrays['joint_names']])
+    e.effort=torch.ones(12)*23.5
+    return Go2Task(e,ex.paths()['robot.asset_manifest'])
+
+
+def physical(task):
+    clock=torch.zeros(4,3)
+    ref=task.references(clock); bi=task.env.base_index
+    state=torch.cat((ref['body_pos_w'][:,bi],ref['body_quat_w'][:,bi],
+        ref['body_lin_vel_w'][:,bi],ref['body_ang_vel_w'][:,bi],ref['joint_pos'],ref['joint_vel'],
+        torch.ones(4,12)*.2,torch.ones(4,12)*.3,torch.zeros(4,3),torch.ones(4,12)*10),-1)
+    return state,clock
+
+
+@pytest.mark.parametrize('override',['randomization.enabled=true','observation=mimic_history10',
+    'assistive_wrench.enabled=true','robot.actuator_kind=unitree_go2',
+    'algorithm.model.world_window=100','normalization.world_output_floor.contact_force=0'])
+def test_unsupported_combinations_fail_before_simulation(override):
+    with pytest.raises(ConfigurationError): config(extra=[override])
+
+
+def test_world_targets_roundtrip_and_zero_error(task):
+    state,clock=physical(task); model=Dynamics(task,task.c)
+    target=state.clone(); target[:,:3]+=.01; target[:,13:25]+=.02
+    target[:,37:49]+=2; target[:,49:61]+=3; target[:,61:]+=4
+    delta=model.targets(state,target)
+    with torch.no_grad(): model.out_norm.mean.copy_(delta[0])
+    result=model.step(state,torch.zeros(4,12),task.context(),clock)
+    torch.testing.assert_close(result,target,atol=2e-6,rtol=1e-5)
+    torch.testing.assert_close(model.error(result,target),torch.zeros(4,75),atol=3e-6,rtol=0)
+    assert torch.isfinite(torch.autograd.grad(model.error(result,target).square().mean(),
+        model.net[-1].weight)[0]).all()
+
+
+def test_observation_dimensions_and_differentiable_physical_task(task):
+    state,clock=physical(task); state.requires_grad_()
+    a=torch.ones(4,12,requires_grad=True)*.01
+    reward,tracking,failed,_=task.reward(state,clock,a,torch.zeros_like(a))
+    actor,critic=task.observations(state,clock,a,task.context(),tracking)
+    assert actor.shape == (4,64)
+    assert critic.shape[-1] > 64 and not failed.any()
+    loss=reward.mean()+task.survival(state,clock).mean()+critic.square().mean()
+    grad=torch.autograd.grad(loss,state)[0]
+    assert torch.isfinite(grad).all()
+    assert grad.abs().sum() > 0
+
+
+def test_replay_windows_and_resume_boundary():
+    r=Replay(5)
+    for t in range(9):
+        r.add(s0=torch.full((2,1),float(t)),ended=torch.tensor([t==6,t==7]))
+    for _ in range(5):
+        b=r.sample(30,2)
+        assert torch.equal(b['s0'][1]-b['s0'][0],torch.ones(30,1))
+        assert not b['ended'][0].any()
+    restored=Replay(5); restored.load_state_dict(r.state_dict())
+    assert restored.data['ended'][(restored.cursor-1)%5].all()
+
+
+def test_model_and_actor_updates_preserve_model_freeze(task):
+    torch.manual_seed(42)
+    s,clock=physical(task); prev=torch.zeros(4,12); ctx=task.context()
+    reward,tracking,terminated,_=task.reward(s,clock,prev,prev)
+    actor,critic=task.observations(s,clock,prev,ctx,tracking)
+    learner=Learner(task,actor.shape[-1],critic.shape[-1],task.c,'cpu')
+    for i in range(3):
+        b=dict(s0=s,s1=s,clock=clock,previous=prev,tracking0=tracking,context=ctx,
+            actor=actor,critic=critic,action=prev,logp=torch.zeros(4),reward=reward,
+            next_critic=critic,terminated=terminated,ended=terminated)
+        learner.replay.add(**b); clock=task.advance(clock)
+    metrics=learner.fit_world()
+    before={k:v.clone() for k,v in learner.world.state_dict().items()}
+    metrics.update(learner.imagine())
+    assert learner.actor_updates == learner.critic_updates == learner.world_updates == 1
+    assert all(torch.isfinite(torch.tensor(v)) for v in metrics.values())
+    assert metrics['actor_grad'] > 0
+    for k,v in learner.world.state_dict().items(): torch.testing.assert_close(v,before[k])
+    state=learner.training_state()
+    restored=Learner(task,64,critic.shape[-1],task.c,'cpu'); restored.restore(state)
+    torch.testing.assert_close(restored.actor(actor),learner.actor(actor))
+    assert restored.world_updates == 1
+
+
+def test_ppo_has_no_world_model(task):
+    c=config('ppo_go2_shared').config
+    s,clock=physical(task); a=torch.zeros(4,12); ctx=task.context()
+    reward,tracking,term,_=task.reward(s,clock,a,a)
+    x,cx=task.observations(s,clock,a,ctx,tracking)
+    learner=Learner(task,64,cx.shape[-1],c,'cpu')
+    assert learner.world is learner.replay is None
+    with torch.no_grad(): action,logp=learner.act(x)
+    rollout=[dict(actor=x,critic=cx,action=action,logp=logp,reward=reward,
+                  next_critic=cx,terminated=term,ended=term) for _ in range(4)]
+    metrics=learner.ppo(rollout)
+    assert all(torch.isfinite(torch.tensor(v)) for v in metrics.values())
+    assert learner.actor_updates > 0
+
+
+def test_shared_clip_and_time_limit_clock(task):
+    # Periodic clips do not truncate on wrapping unless explicitly requested.
+    clock=torch.zeros(4,3); clock[:,1]=task.env.clip_period_s[0]-.02
+    assert not task.truncated(clock).any()
+    from copy import deepcopy
+    mutable=deepcopy(task.c); OmegaConf.set_readonly(mutable,False)
+    task.c=mutable
+    task.c.task.terminate_at_motion_end=True
+    assert task.truncated(clock).all()
+    # Starting on the last frame then wrapping is a new cycle, not an end.
+    assert not task.truncated(task.advance(clock)).any()
+    task.c.task.terminate_at_motion_end=False
+    clock[:,1]=0; clock[:,2]=499
+    assert not task.truncated(clock).any()
+    assert task.truncated(task.advance(clock)).all()
+    task.env.clip_periodic.fill_(False)
+    clock[:,2]=0; clock[:,1]=task.env.clip_period_s[0]
+    assert task.truncated(clock).all()
+
+
+def test_model_ignores_world_xy_and_yaw(task):
+    from rl_infra.environment.robot.quaternion import multiply,rotate
+    s,clock=physical(task); ctx=task.context(); action=torch.zeros(4,12)
+    model=Dynamics(task,task.c)
+    q=torch.tensor([[.9238795,0.,0.,.3826834]]).expand(4,-1)
+    moved=s.clone(); moved[:,:3]=rotate(q,s[:,:3])+torch.tensor([5.,-7.,0.])
+    moved[:,3:7]=multiply(q,s[:,3:7])
+    moved[:,7:10]=rotate(q,s[:,7:10]); moved[:,10:13]=rotate(q,s[:,10:13])
+    moved[:,61:64]=rotate(q,s[:,61:64])
+    moved[:,64:]=rotate(q[:,None].expand(-1,4,-1),s[:,64:].reshape(-1,4,3)).flatten(1)
+    torch.testing.assert_close(model.inputs(s,action,ctx,clock),model.inputs(moved,action,ctx,clock),atol=2e-5,rtol=1e-5)
+
+
+def test_imagined_time_limit_bootstraps_then_cuts_episode(task,monkeypatch):
+    s,clock=physical(task); zero=torch.zeros(4,12); ctx=task.context()
+    _,tracking,term,_=task.reward(s,clock,zero,zero)
+    x,cx=task.observations(s,clock,zero,ctx,tracking)
+    learner=Learner(task,64,cx.shape[-1],task.c,'cpu')
+    with torch.no_grad():
+        for module in (learner.actor.net,learner.critic.net):
+            for p in module.parameters(): p.zero_()
+        learner.critic.net[-1].bias.fill_(2.)
+    learner.replay.add(s0=s,clock=clock,previous=zero,context=ctx,tracking0=tracking,
+                      ended=term)
+    monkeypatch.setattr(task,'truncated',lambda clock:torch.ones(len(clock),dtype=torch.bool))
+    with torch.no_grad():
+        s1=learner.world.step(s,zero,ctx,clock); c1=task.advance(clock)
+        r,_,_,_=task.reward(s1,c1,zero,zero)
+        expected=-(r+task.c.algorithm.gamma*task.survival(s1,c1)*2).mean()
+    metrics=learner.imagine()
+    assert metrics['actor_loss'] == pytest.approx(float(expected),abs=2e-5)
+    assert metrics['imagined_survival'] == 0.
+
+
+def test_model_conditions_on_exact_reference_residual_target(task):
+    from rl_infra.learning.action.tensor import action_target
+    from rl_infra.learning.action.scale import resolve_scale
+    s,clock=physical(task); a=torch.randn(4,12)*.1; ctx=task.context()
+    ref=task.references(task.advance(clock))['joint_pos']
+    expected=action_target(a,ref,task.c.action,task.env.action_lower,task.env.action_upper,
+        scale=a.new_tensor(resolve_scale(task.c.action.scale,task.env.motion.arrays['joint_names'].tolist())))
+    model=Dynamics(task,task.c)
+    features=model.inputs(s,a,ctx,clock)
+    torch.testing.assert_close(features[:,-task.context_dim-12:-task.context_dim],expected)
+    original=task.references
+    def shifted(clock,**kwargs):
+        result=original(clock,**kwargs)
+        result['joint_pos']=result['joint_pos']+.1
+        return result
+    from unittest.mock import patch
+    with patch.object(task,'references',shifted):
+        changed=model.inputs(s,a,ctx,clock)
+    assert not torch.equal(features,changed)
+
+
+def test_algorithms_initialize_identical_policy_and_value(task):
+    s,clock=physical(task); a=torch.zeros(4,12)
+    _,tracking,_,_=task.reward(s,clock,a,a)
+    _,cx=task.observations(s,clock,a,task.context(),tracking)
+    torch.manual_seed(42); sm=Learner(task,64,cx.shape[-1],task.c,'cpu')
+    torch.manual_seed(42); ppo=Learner(task,64,cx.shape[-1],config('ppo_go2_shared').config,'cpu')
+    for kind in ('actor','critic'):
+        for k,v in getattr(sm,kind).state_dict().items():
+            torch.testing.assert_close(v,getattr(ppo,kind).state_dict()[k])
+
+
+def test_normalization_changes_invalidate_full_restore_contract():
+    from rl_infra.learning.preflight import contract_digest
+    first=config(); _,_,policy,_=preflight(first)
+    changed=config(extra=['normalization.epsilon=0.02'])
+    assert contract_digest(first.config,policy) != contract_digest(changed.config,policy)
+    changed=config(extra=['normalization.world_output_floor.contact_force=2.0'])
+    assert contract_digest(first.config,policy) != contract_digest(changed.config,policy)

@@ -1,0 +1,6 @@
+defaults:
+  - mimic
+  - _self_
+# Both algorithms use the same single-frame policy and value networks.
+noise_std_mode: fixed
+world_hidden_dims: [512, 512, 256]

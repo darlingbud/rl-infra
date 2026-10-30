@@ -6,6 +6,7 @@ def train(experiment, args):
     experiment.resources(strict=True)
     raise ConfigurationError(
         'tracking_shared: the physical runner/data adapter passed synthetic MuJoCo Warp smoke tests; '
-        'real G1 motion acceptance, PhysX and Go2 integration remain incomplete. '
+        'source G1 PhysX and training-quality acceptance remain incomplete; '
+        'qualified Go2/Isaac smoke uses experiment=supermimic_go2 or ppo_go2_shared. '
         'No simulation or training was started; --preflight does not bypass this gate.'
     )

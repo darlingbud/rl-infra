@@ -1,7 +1,7 @@
 {
   "repository": "HoloMotion",
   "revision": "f52dd81ae935a828b0296f5ee0f833beb7378bf0",
-  "stage": "offline_core_and_warp_synthetic_lifecycle",
+  "stage": "g1_warp_and_go2_physx_bounded_lifecycle",
   "adaptations": [
     "Relocated imports into rl_infra shared task and learning namespaces",
     "Deferred MuJoCo import until FK construction",
@@ -16,7 +16,8 @@
     "Migrated source G1 MuJoCo model builder and Warp backend; control clock and action transform now consume shared config; boundary flags and raw actions are retained",
     "Added bounded physical lifecycle, independent full-clip evaluation, clocks, TensorBoard, portable two-input inference export and episode-boundary learning recovery",
     "Synthetic GPU smoke is distinct from real-motion, PhysX, Go2 and deployment acceptance; CLI qualification gate remains closed",
-    "Migrated the source 40-clip LAFAN1 CSV-to-HDF5 converter with local namespace imports; preserve whole clips, 30-to-50 Hz interpolation/SLERP and provenance"
+    "Migrated the source 40-clip LAFAN1 CSV-to-HDF5 converter with local namespace imports; preserve whole clips, 30-to-50 Hz interpolation/SLERP and provenance",
+    "Added a separate Go2/Isaac Lab shared task: single-frame actor, native task kernels and FK parity gates, local residual dynamics plus supervised actual acceleration/torque/contact, exact reference-residual PD target conditioning, independent PPO/model-based loops, bounded full-clip evaluation, full learning/RSI recovery and deterministic Actor export; no G1 weight or training-quality parity claim"
   ],
   "files": [
     {

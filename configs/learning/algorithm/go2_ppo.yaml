@@ -1,0 +1,5 @@
+defaults:
+  - go2_supermimic
+  - _self_
+# Model settings are retained for recipe comparison; PPO allocates no model or replay.
+name: mimic_ppo

@@ -6,8 +6,9 @@
 
 已实现配置、共享 G1 张量任务、完整 HDF5 reader、MuJoCo Warp 物理后端及独立的
 SuperMimic / PPO 有界运行器，并执行了本机 GPU 的合成轨迹闭环。
-**整体任务尚未完成**：真实 G1 数据短闭环已补充通过，PhysX、Go2、跟踪质量和训练服务 adapter 仍未完成。
-CLI 资格 gate 保留，不把合成片段通过当作所有能力可用。
+已新增 [Go2 + Isaac Lab 共享任务入口](go2-shared-isaaclab.md)，完成有界物理训练、独立评测、
+checkpoint 恢复和单帧 Actor 导出。**整体任务尚未完成**：来源 G1 PhysX、DR、跟踪收敛和训练服务 adapter 仍未验收。
+G1 CLI 资格 gate 保留；Go2 使用独立 `go2_shared` 入口，不把 smoke 当作策略已学会。
 
 两个 Hydra 入口 `supermimic_g1_reference` / `ppo_g1_reference` 继承同一份
 `configs/experiment/_base/reference_g1.yaml`。旧 Mimic / AMP 组合保持原语义。

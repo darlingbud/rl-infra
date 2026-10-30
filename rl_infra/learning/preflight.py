@@ -101,6 +101,8 @@ def preflight(experiment):
 def contract_digest(c, policy):
     sections = ['task','robot','action','observation','reward','network','algorithm','sim','motion',
                 'randomization','initialization','assistive_wrench']
+    if c.get('runtime') == 'go2_shared':
+        sections.append('normalization')
     if c.algorithm.name == 'amp_ppo':
         # AMP 影响奖励语义（任务奖励与判别奖励混合），只在选择该算法时纳入契约：
         # mimic 的契约因此保持逐位不变。

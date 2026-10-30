@@ -22,3 +22,11 @@ PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider
 验证阶段划分见 [验证指南](../docs/validation/README.md)。
 
 旧测试与旧文档备份是本地历史材料，不应自动恢复到默认测试发现路径。
+
+Go2 / Isaac Lab 共享任务的有界 GPU smoke：
+
+```bash
+python tools/validation/go2_shared_smoke.py --tag my-go2-smoke
+```
+
+使用 Isaac Lab 环境的 Python；参数、输出与当前范围见 [Go2 说明](../docs/learning/go2-shared-isaaclab.md)。

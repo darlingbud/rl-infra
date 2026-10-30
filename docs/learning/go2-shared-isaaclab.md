@@ -1,0 +1,75 @@
+# Go2 + Isaac Lab：共享任务训练
+
+2026-10-30。入口 `supermimic_go2` / `ppo_go2_shared` 使用独立的
+`runtime=go2_shared`；保留旧 `mimic` / AMP / G1 运行时。
+
+## 配置与输入
+
+两个算法共用 Go2 资产、Isaac Lab / PhysX、50 Hz 控制、参考残差动作、Mimic 奖励、
+自适应 RSI、Actor/Critic 网络与评测。学习循环独立实现，不经过 RSL Runner。
+
+- Actor 仍为原 Mimic **64 维单帧**：42 维本体和上一动作 + 22 维下一控制步参考。
+  没有历史输入，没有未来多帧，也没有新增轨迹编码器。
+- Critic 沿用原生无噪声特权项，维度由实际 PhysX 拓扑和奖励项确定；本机资产为 276 维。
+- 世界模型的 76 维状态包含根位姿/速度、12 关节位置/速度，以及实际关节加速度、
+  computed PD torque、基座与四足接触力。后三类是额外监督的绝对传感器输出；
+  不用控制步有限差分替代 PhysX 加速度，也不在想象时补零。
+- 世界模型输入使用高度、去 yaw 的倾斜、局部速度/力、关节/传感器状态、raw action、
+  **共享动作变换算出的下一步 PD 目标**及实际物理参数。参考残差的基准随轨迹变化，
+  因而不能只用状态和残差预测下一步。上述额外信息只给世界模型/Critic。
+- 根/关节预测使用局部增量；通过同一 URDF 可微 FK 还原足端位置、姿态和绝对速度。
+  真实/想象调用同一奖励与硬终止函数；想象把相同阈值软化为 survival。
+  时间/片段截断从 reset 前的下一状态 bootstrap，并切断跨集递推。
+
+| 配置 | 所有者 |
+| --- | --- |
+| `learning/algorithm/go2_supermimic.yaml` | replay、模型窗口、想象长度、批量、预热 |
+| `learning/algorithm/go2_ppo.yaml` | PPO 更新；不创建世界模型/replay |
+| `learning/network/go2_shared.yaml` | 共用 Actor/Critic、独立世界模型宽度、固定探索标准差 |
+| `learning/normalization/go2_shared.yaml` | 归一化 epsilon/count、按物理量命名的输出标准差下限 |
+| `experiment/{supermimic_go2,ppo_go2_shared}.yaml` | 共享组合与当前验收范围 |
+
+首个支持范围明确限定：单帧、FP32、静态限幅 IdealPD、无 DR、无助力、无跨轨迹接续。
+不支持的组合启动仿真前报错；既有历史/未来档位继续保存在旧入口。
+这套 Go2 网络/传感器扩展是适配版本，不能宣称与来源 G1 权重或论文结果一致。
+
+## 运行
+
+使用安装了 Isaac Lab 的 Python，**不要用仅为 MuJoCo/Warp 验证创建的 `.venv-tracking` 启动 Isaac**。
+本机为 `/home/donquiheto/miniconda3/envs/env_isaaclab/bin/python`；服务器路径见
+`configs/infrastructure/servers.yaml`。无需 G1 HDF5、RSL fork 或外部 HoloMotion checkout。
+
+```bash
+# 只检查配置/已有 Go2 轨迹资产，不启动仿真。
+python -m rl_infra.cli.train --preflight experiment=supermimic_go2 \
+  motion.bundle=assets/motions/dstudio/dstudio_diagonal_foot_taps
+
+# 有界 GPU 验收：四环境、小网络，站立/动态 × 两算法。
+python tools/validation/go2_shared_smoke.py --tag my-go2-smoke
+```
+
+smoke 脚本每组训练 32 个向量控制步，再启动独立进程从第 0 帧评测完整计划片段，
+最后恢复 checkpoint 并训练额外 16 步；单个子进程超时 180 秒。
+评测的 episode 时钟至少覆盖所选完整片段，保持原数值失败阈值。
+失败后的尾部按零分保留在完整片段分母中，不把自动 reset 当作继续同一次评测。
+`runs/go2-isaac-<tag>/acceptance.json` 汇总结果；日志和模型保存在对应 run 目录。
+
+普通训练仍由 `train.num_envs / steps_per_env / iterations` 控制；
+`iterations` 是总预算，SM 在满足预热后每真实向量步更新，PPO 在 rollout 边界更新。
+更换轨迹只覆盖 `motion.bundle`，两算法保持相同任务配置。
+
+```bash
+python -m rl_infra.cli.train --run-name go2-stage1 experiment=supermimic_go2 \
+  motion.bundle=assets/motions/dstudio/dstudio_diagonal_foot_taps
+```
+
+每次运行保存 resolved config、接口/状态布局、TensorBoard、metrics、结果或失败报告。
+checkpoint 包含优化器、世界模型、replay、归一化、更新计数、RSI 采样 EMA 和 RNG。
+`train.resume_mode=full train.checkpoint=<checkpoint> train.iterations=<更大的总预算>`
+从新的物理 episode 继续，**不恢复 PhysX 接触缓存，不承诺逐位连续轨迹**。
+`actor.pt` 是含归一化的确定性 TorchScript，已检查与训练 Actor 数值一致；
+实机部署包和已有 `cli.play` 并未因此自动获得该新 checkpoint 格式的支持。
+
+本地结果见 [2026-10-30 验收记录](go2-isaaclab-validation-20261030.md)。
+GPU smoke 证明物理、学习、保存/恢复与导出链路可运行；短训练的策略仍会提前失败，
+不代表动作已学会，也不代表 DR、长训练收敛或真机部署已验收。

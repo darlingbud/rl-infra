@@ -47,16 +47,16 @@ class FootKinematics:
     def numpy(self, q, dq):
         return self._evaluate(np.asarray(q), np.asarray(dq), self.steps, np)
 
-    def torch(self, q, dq):
+    def torch(self, q, dq, *, full=False):
         import torch
         key = (q.device, q.dtype)
         if key not in self._torch:
             self._torch[key] = [tuple(torch.as_tensor(x, device=q.device,
                 dtype=torch.long if i == 3 else q.dtype) for i,x in enumerate(step)) for step in self.steps]
-        return self._evaluate(q, dq, self._torch[key], torch)
+        return self._evaluate(q, dq, self._torch[key], torch, full=full)
 
     @staticmethod
-    def _evaluate(q, dq, steps, xp):
+    def _evaluate(q, dq, steps, xp, *, full=False):
         # Batch over environments and all four legs; only chain depth is a loop.
         is_numpy = xp is np
         zeros = (lambda shape: np.zeros(shape, dtype=q.dtype)) if is_numpy else (lambda shape: q.new_zeros(shape))
@@ -75,4 +75,6 @@ class FootKinematics:
             angle = q[...,indices]*movable
             turn = eye+xp.sin(angle)[...,None,None]*skew+(1-xp.cos(angle))[...,None,None]*skew2
             R = R@turn
+        if full:
+            return p, R, v, w
         return p.reshape(q.shape[:-1]+(12,)),v.reshape(q.shape[:-1]+(12,))
