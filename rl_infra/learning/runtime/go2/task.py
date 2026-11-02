@@ -4,6 +4,8 @@ State contains link-root p/quat/v/w, policy-order q/dq, actual PhysX joint
 acceleration, computed torque, base contact force and four foot contact forces.
 All world positions are environment-origin local. Auxiliary sensors are learned
 outputs of the world model, never filled with zero during imagination.
+Before the first physical step of an episode these measurements are unavailable
+and captured as zero; subsequent imagined steps keep their predicted sensors.
 """
 from pathlib import Path
 import torch
@@ -11,6 +13,7 @@ from rl_infra.environment.robot.quaternion import conjugate, rotate, orientation
 from rl_infra.environment.task.reference_tracking.rotations import quat_to_mat, mat_to_quat
 from rl_infra.environment.robot.foot_kinematics import FootKinematics
 from rl_infra.environment.robot.robot_asset import contained
+from rl_infra.environment.robot.auxiliary import episode_measurement
 from rl_infra.learning.observation.assembler import (reference_state, sample_motion_state,
     reference_times, relative_rotation_6d, motion_end_mask)
 from rl_infra.learning.reward.tracking import TrackingState, evaluate
@@ -52,11 +55,12 @@ class Go2Task:
 
     def capture(self):
         e=self.env; d=e.robot.data
+        measured=lambda value: episode_measurement(value,e.metric_steps)
         return torch.cat((d.root_link_pos_w-e.scene.env_origins,d.root_link_quat_w,
             d.root_link_lin_vel_w,d.root_link_ang_vel_w,d.joint_pos[:,e.joint_ids],
-            d.joint_vel[:,e.joint_ids],d.joint_acc[:,e.joint_ids],
-            d.computed_torque[:,e.joint_ids],e.base_contact.data.net_forces_w.sum(1),
-            e.foot_contact.data.net_forces_w[:,e.reward_contact_ids].flatten(1)), -1).clone()
+            d.joint_vel[:,e.joint_ids],measured(d.joint_acc[:,e.joint_ids]),
+            measured(d.computed_torque[:,e.joint_ids]),measured(e.base_contact.data.net_forces_w.sum(1)),
+            measured(e.foot_contact.data.net_forces_w[:,e.reward_contact_ids].flatten(1))), -1).clone()
 
     def context(self):
         return torch.cat([self.env.dr.critic_state()[k] for k in self.context_names],-1).clone()
@@ -171,6 +175,8 @@ class Go2Task:
     def observations(self,s,clock,last,context,tracking):
         e=self.env
         p,q,v,w,j,dj,acc,tau,bf,ff=self.unpack(s)
+        # Also applies when restoring replay recorded before reset validity was fixed.
+        bf=episode_measurement(bf,clock[:,2]); ff=episode_measurement(ff,clock[:,2])
         inverse=conjugate(q); qi=inverse[:,None].expand(-1,4,-1)
         fp,fq,fv=self.bodies(s)
         gravity=torch.zeros_like(p); gravity[:,2]=-1

@@ -21,6 +21,7 @@ from rl_infra.learning.reward.tracking import TrackingState, evaluate as zest_re
 from rl_infra.environment.motion.loop import effective_loop, runtime_reference_arrays
 from rl_infra.learning.metrics.tracking import RolloutMetrics
 from rl_infra.environment.robot.quaternion import orientation_error_squared
+from rl_infra.environment.robot.auxiliary import episode_measurement
 from rl_infra.config.reward import tracking_names
 from rl_infra.learning.initialization.sampling import episode_similarity
 
@@ -557,9 +558,9 @@ class JointReferenceEnv(DirectRLEnv):
                          command_anchor_displacement_b=local_displacement,
                          base_lin_vel=data.root_link_lin_vel_b,
                          base_height=(data.root_link_pos_w[:,2]-self.scene.env_origins[:,2])[:,None],
-                         base_contact_force_b=rotate(inverse,self.base_contact.data.net_forces_w.sum(dim=1)),
+                         base_contact_force_b=rotate(inverse,episode_measurement(self.base_contact.data.net_forces_w.sum(dim=1),self.metric_steps)),
                          keybody_contact_forces_b=rotate(body_inverse,
-                            self.foot_contact.data.net_forces_w[:,self.reward_contact_ids]).flatten(1),
+                            episode_measurement(self.foot_contact.data.net_forces_w[:,self.reward_contact_ids],self.metric_steps)).flatten(1),
                          keybody_positions_b=rotate(body_inverse,
                             data.body_link_pos_w[:,self.keybody_ids]-data.root_link_pos_w[:,None,:]).flatten(1),
                          keybody_linear_velocities_b=rotate(body_inverse,
@@ -589,9 +590,9 @@ class JointReferenceEnv(DirectRLEnv):
         state.update({
             'base_lin_vel':data.root_link_lin_vel_b,
             'base_height':(data.root_link_pos_w[:,2]-self.scene.env_origins[:,2])[:,None],
-            'base_contact_force_b':rotate(inverse,self.base_contact.data.net_forces_w.sum(dim=1)),
+            'base_contact_force_b':rotate(inverse,episode_measurement(self.base_contact.data.net_forces_w.sum(dim=1),self.metric_steps)),
             'keybody_contact_forces_b':rotate(body_inverse,
-                self.foot_contact.data.net_forces_w[:,self.reward_contact_ids]).flatten(1),
+                episode_measurement(self.foot_contact.data.net_forces_w[:,self.reward_contact_ids],self.metric_steps)).flatten(1),
             'keybody_positions_b':rotate(body_inverse,
                 data.body_link_pos_w[:,self.keybody_ids]-data.root_link_pos_w[:,None,:]).flatten(1),
             # Absolute velocity expressed in base, not velocity relative to base.
@@ -681,6 +682,9 @@ class JointReferenceEnv(DirectRLEnv):
             self.target[env_ids]=action_target(self.raw[env_ids],baseline,self.project_config.action,
                                                self.action_lower,self.action_upper,scale=self.action_scale)
             self._reset_yaw_command(env_ids,root_pos=root[:,:3],root_quat=root[:,3:7])
+        # reset() writes commands before the next action. Its PD target must
+        # belong to the new pose, rather than startup defaults/the last episode.
+        self.robot.set_joint_position_target(self.target[env_ids],joint_ids=self.joint_ids,env_ids=env_ids)
         self.dr.reset(env_ids)
         if self.assistance is not None:
             self.assistance.reset(env_ids)

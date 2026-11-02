@@ -6,6 +6,7 @@ from rl_infra.learning.network.reference_tracking import mlp
 from rl_infra.environment.task.reference_tracking.rotations import (quat_to_mat,mat_to_quat,
     so3_exp,so3_log,yaw_mat)
 from rl_infra.learning.network.initialization import apply_init
+from rl_infra.environment.robot.auxiliary import episode_measurement
 
 
 class ScalarNet(nn.Module):
@@ -43,6 +44,9 @@ class Dynamics(nn.Module):
 
     def inputs(self,s,a,ctx,clock):
         p,q,v,w,j,dj,acc,tau,bf,ff=self.task.unpack(s)
+        # Read-time validity covers fresh capture and legacy replay alike. Do not
+        # mask outputs/targets: s1 has already completed its physical step.
+        acc,tau,bf,ff=(episode_measurement(value,clock[:,2]) for value in (acc,tau,bf,ff))
         R=quat_to_mat(q); inv=R.transpose(-1,-2)
         local=lambda x:(inv@x[...,None])[...,0]
         tilt=yaw_mat(R).transpose(-1,-2)@R

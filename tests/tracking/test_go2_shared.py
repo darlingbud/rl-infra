@@ -60,6 +60,50 @@ def physical(task):
     return state,clock
 
 
+def test_capture_excludes_reset_caches_and_preserves_first_physical_step(task):
+    s,_=physical(task)
+    e=task.env
+    e.metric_steps=torch.tensor([0,1,0,5])
+    e.scene=SimpleNamespace(env_origins=torch.zeros(4,3))
+    e.reward_contact_ids=list(range(4))
+    d=SimpleNamespace(root_link_pos_w=s[:,:3],root_link_quat_w=s[:,3:7],
+        root_link_lin_vel_w=s[:,7:10],root_link_ang_vel_w=s[:,10:13],
+        joint_pos=s[:,13:25],joint_vel=s[:,25:37],
+        joint_acc=torch.full((4,12),123.),computed_torque=torch.full((4,12),98.))
+    e.robot=SimpleNamespace(data=d)
+    base=torch.full((4,1,3),13878.)
+    feet=torch.full((4,4,3),999.)
+    e.base_contact=SimpleNamespace(data=SimpleNamespace(net_forces_w=base))
+    e.foot_contact=SimpleNamespace(data=SimpleNamespace(net_forces_w=feet))
+    reset=torch.tensor([True,False,True,False])
+    captured=task.capture()
+    torch.testing.assert_close(captured[:,:37],s[:,:37])
+    assert (captured[reset,37:]==0).all()
+    assert (captured[~reset,37:49]==123.).all()
+    assert (captured[~reset,49:61]==98.).all()
+    assert (captured[~reset,61:64]==13878.).all()
+    assert (captured[~reset,64:]==999.).all()
+    # Readout must not overwrite PhysX caches, including other environments.
+    assert (d.computed_torque==98.).all() and (base==13878.).all()
+    e.metric_steps[0]=1
+    assert (task.capture()[0,49:61]==98.).all()
+
+
+def test_legacy_replay_reset_auxiliaries_cannot_enter_model_or_critic(task):
+    s,clock=physical(task);clock[:,2]=torch.tensor([0,1,0,5])
+    s[:,37:]=13878.
+    clean=s.clone();clean[clock[:,2]==0,37:]=0
+    action=torch.zeros(4,12);ctx=task.context();model=Dynamics(task,task.c)
+    torch.testing.assert_close(model.inputs(s,action,ctx,clock),model.inputs(clean,action,ctx,clock))
+    actor,critic=task.observations(s,clock,action,ctx,torch.ones(4,4))
+    clean_actor,clean_critic=task.observations(clean,clock,action,ctx,torch.ones(4,4))
+    torch.testing.assert_close(actor,clean_actor)
+    torch.testing.assert_close(critic,clean_critic)
+    # A measured high force in a real transition must remain visible.
+    measured_clock=clock.clone();measured_clock[:,2]=1
+    assert not torch.equal(model.inputs(s,action,ctx,measured_clock),model.inputs(clean,action,ctx,measured_clock))
+
+
 @pytest.mark.parametrize('override',['randomization.enabled=true','observation=mimic_history10',
     'assistive_wrench.enabled=true','robot.actuator_kind=unitree_go2',
     'algorithm.model.world_window=100','normalization.world_output_floor.contact_force=0'])
@@ -178,7 +222,7 @@ def test_shared_clip_and_time_limit_clock(task):
 
 def test_model_ignores_world_xy_and_yaw(task):
     from rl_infra.environment.robot.quaternion import multiply,rotate
-    s,clock=physical(task); ctx=task.context(); action=torch.zeros(4,12)
+    s,clock=physical(task); clock[:,2]=1; ctx=task.context(); action=torch.zeros(4,12)
     model=Dynamics(task,task.c)
     q=torch.tensor([[.9238795,0.,0.,.3826834]]).expand(4,-1)
     moved=s.clone(); moved[:,:3]=rotate(q,s[:,:3])+torch.tensor([5.,-7.,0.])

@@ -53,7 +53,9 @@ def train(experiment,args):
             state_fields=dict(zip(('root_position','root_quaternion_wxyz','root_linear_velocity_world',
                 'root_angular_velocity_world','joint_position','joint_velocity','joint_acceleration_physx',
                 'computed_torque','base_contact_force_world','feet_contact_force_world'),task.widths)),
-            precision='fp32',backend='isaaclab',resume_physics='fresh episodes; learning/replay/RNG restored'))
+            precision='fp32',backend='isaaclab',
+            auxiliary_reset_policy='zero before first physical control step; measured thereafter; legacy replay masked on read',
+            resume_physics='fresh episodes; learning/replay/RNG restored'))
         completed=vector_steps=0
         if c.train.resume_mode == 'full':
             saved=torch.load(paths['train.checkpoint'],map_location=c.machine.device,weights_only=False)
