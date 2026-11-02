@@ -16,6 +16,34 @@ def op(name, **params):
     return {'op_id': name, 'version': 1, 'params': params}
 
 
+def mimic_parameters(frame_count):
+    """Generate frontend defaults and runtime consumers from the same definition."""
+    definitions = [
+        ('start', 2, 'frame', 0, 'reference.playback.start_frame',
+         '参考片段起始帧，0 表示首帧；须满足 0 <= start < end <= frame_count'),
+        ('end', 2, 'frame', frame_count, 'reference.playback.end_frame',
+         '参考片段右侧开边界，不包含该帧；默认使用参考资产帧数 frame_count'),
+        ('duration', 3, 's', 0.0, 'execution.duration_s',
+         '目标总执行时长；0 自动取片段时长×loop；正值须至少覆盖一次片段，播放结束后保持末尾参考补足'),
+        ('loop', 2, '1', 1, 'reference.playback.repeat_count',
+         '片段计划播放次数，整数且至少为 1；循环接缝不自动平滑')]
+    parameters, bindings = [], []
+    for name, kind, unit, default, target, description in definitions:
+        value_key = 'integer_value' if kind == 2 else 'double_value'
+        parameter = {'name': name, 'type': kind, 'unit': unit, 'description': description,
+                     'required': False, 'has_default': True,
+                     'default_value': {'type': kind, value_key: default}}
+        if name in ('start', 'end', 'loop'):
+            lower, upper = {'start': (0, frame_count - 1), 'end': (1, frame_count),
+                            'loop': (1, 10000)}[name]
+            parameter['integer_range'] = {'from_value': lower, 'to_value': upper, 'step': 1}
+        else:
+            parameter['floating_point_range'] = {'from_value': 0.0, 'to_value': 3600.0, 'step': 0.0}
+        parameters.append(parameter)
+        bindings.append({'name': name, 'type': kind, 'target': target})
+    return parameters, bindings
+
+
 def target_bounds(robot, names, factor):
     """Match training's soft joint limits, including when target clipping is disabled."""
     import numpy as np
@@ -248,10 +276,14 @@ def export_package(args):
                                    'base_body_name': motion.manifest['base_body_name'], 'component_order': 'wxyz',
                                    'rotation_direction': 'local_to_world', 'fields': frontend}}}
     if not args.static_standby:
-        # Preserve the existing no-parameter, full-horizon, one-shot contract.
-        # Dynamic slicing/looping is not silently added by a schema migration.
+        # Defaults preserve full-reference one-shot playback; the upper layer
+        # fills them from motion.json before sending a complete runtime request.
+        frame_count = len(reference['joint_pos'])
+        motion_json['reference'] = {'fps': fps, 'frame_count': frame_count}
+        motion_json['parameters'], runtime['parameter_bindings'] = mimic_parameters(frame_count)
         runtime['policy_type'] = 'mimic'
-        runtime['reference']['playback'] = {'start_s': 0., 'end_s': duration, 'repeat_count': 1}
+        # A bound slot cannot also contain an internal literal/default.
+        del runtime['execution']['duration_s']
     if args.static_standby:
         # Repeated static training reference and an explicitly held reference
         # give identical observations/targets, including after episode horizon.

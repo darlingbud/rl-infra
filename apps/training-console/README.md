@@ -215,8 +215,11 @@ worker 或训练进程。部署端需支持 package.v3，旧版 runtime 不支�
 motion.json 面向上层与离线工具；执行身份、策略类型、结束条件和参数绑定进入 runtime.json。
 源模型样本推理、训练语义、资产摘要和全轨迹时长检查保持不变。
 
-普通动作固定全轨迹播放一次，parameter_bindings=[]、Goal parameters=[]；起止时间、次数和0额外时限
-写成内部固定值，不新增用户必须填写的参数。站立包仍为 continuous、显式 hold，不写 policy_type。
+此处为 10 月 29 日历史行为。11 月 2 日导出器已对齐 1f44641 的帧区间与默认值约定：
+普通动作声明 start=0、end=实际帧数 N、duration=0.0 秒、loop=1，以及各自类型、单位、范围与绑定；
+motion.reference 提供实际 fps/frame_count。前端/上层读取声明补齐参数后发送完整 Goal，runtime 不补默认。
+区间为 [start,end)，默认仍全轨迹播放一次；不再导出旧 start_s/end_s 固定槽位。
+站立包仍为 continuous、显式 hold，无播放参数，不写 policy_type。
 当前不导出 AMP。历史 v2/v3 包只保留工具读取/重试兼容，不宣称可被新普通动作加载器执行。
 
 服务器部署状态以各机 maintenance 备份与验收记录为准；同步导出器不要求重启服务，也不批量重导历史动作包。已有任务重试继续复用校验通过的旧制品；

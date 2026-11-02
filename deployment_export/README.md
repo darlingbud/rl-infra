@@ -1,7 +1,7 @@
 # 部署包导出
 
 独立于训练和实机控制循环的离线交付工具。最初由 runtime 导出示例适配，现对齐
-`lowlevel-runtime` 提交 `5ed1958` 的 package.v4 / motion.v3 / runtime.v2，
+`lowlevel-runtime` 提交 `1f44641` 的 package.v4 / motion.v3 / runtime.v2 帧区间与默认值约定，
 已适配本仓库当前模块布局；运行时不导入服务仓库、ROS2、Unitree SDK 或 MuJoCo。
 这是 rl-infra 的导出适配器，不是适配任意训练框架的通用转换器。
 
@@ -71,11 +71,22 @@ runtime.json 的大小和 SHA256，不覆盖 motion.json 自身、ONNX、NPY 或
 这不代表新 runtime 能执行旧普通动作。新版普通动作加载器要求 runtime.v2，站立槽位有旧格式兼容例外。
 部署端须先使用支持新协议的实现；不能只升级接口包或复制协议文档。
 
-本次升级保持现有无启动参数行为：motion.parameters=[]、runtime.parameter_bindings=[]，
-普通动作 policy_type=mimic，reference.playback 内固定 start_s=0、end_s=训练时长、repeat_count=1；
-execution.kind=finite、end_condition=reference_or_duration、duration_s=0。上层仍发送 parameters: []，
-不会因缺少动态 end 参数而失败。显式使用内部固定值符合新绑定协议，不同时给同一槽位声明绑定。
-需要动态切片、循环时应另行扩展导出选项，不能只向当前包发送未绑定参数并期待它生效。
+普通动作 policy_type=mimic，motion.reference 从实际参考数组生成 fps 和 frame_count=N。
+motion.parameters 声明四个可选参数，均为 required=false、has_default=true：
+
+| 参数 | ROS 类型 | 默认值 | 内部绑定 |
+| --- | --- | --- | --- |
+| start | INTEGER (2)，帧 | 0 | reference.playback.start_frame |
+| end | INTEGER (2)，帧 | N | reference.playback.end_frame |
+| duration | DOUBLE (3)，秒 | 0.0 | execution.duration_s |
+| loop | INTEGER (2)，次数 | 1 | reference.playback.repeat_count |
+
+前端/上层从 default_value 补齐完整请求，再发送给 runtime；runtime 不读取 motion.json 或补默认值。
+区间为 [start,end)，须满足 0 <= start < end <= N；end=N 不能作为数组下标。
+duration=0 自动采用所选片段时长×loop；正值须至少覆盖一次片段，不改变播放速度。
+loop 至少为 1，循环接缝不自动平滑。独立数值范围随声明导出，组合约束由上层与 runtime 检查。
+execution.kind=finite、end_condition=reference_or_duration；绑定的槽位不同时写入内部固定值。
+默认请求仍为全轨迹播放一次。旧版固定秒数包不会被自动修改，需使用新 action_version 重新导出。
 
 站立包不写 policy_type，execution 使用 continuous/none、duration_s=0，保留显式 hold 和 startup_pose。
 两类包都在 runtime.identity 写入与 motion.identity 一致的 action_id/action_version/role；
@@ -87,10 +98,12 @@ execution 不再放入 motion.json。AMP 仅有协议设计，当前导出器和
 完整协议以 `lowlevel-runtime/contracts/SPEC.md` 和 native 加载器为准。交付后仍需在 runtime 环境执行：
 
 ```bash
-ros2 run motion_runtime motion_policy_check /absolute/package_root my_action v1
+ros2 run motion_runtime motion_policy_check /absolute/package_root my_action v1 \
+  --int=start=0 --int=end=813 --param=duration=0 --int=loop=1
 # 站立包追加 --standby
 ```
 
+上例 end=813 应替换为本包 motion.json 声明的默认帧数。站立包无需这四项参数。
 新版 motion_policy_check 检查 runtime.json、模型和资产能否加载，不自动执行包内 parity 样本。
 旧加载器的旧包检查行为不代表新版兼容性。离线加载通过不等于数值 parity、MuJoCo 或实机验收通过。
 

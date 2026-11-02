@@ -70,8 +70,6 @@ def test_export_package_and_archive(source_factory, standby):
     assert runtime['schema_version'] == 'go2.policy.runtime.v2'
     assert runtime['identity'] == {k: motion['identity'][k] for k in ('action_id','action_version','role')}
     assert 'execution' not in motion
-    assert motion['parameters'] == runtime['parameter_bindings'] == []
-    assert runtime['execution']['duration_s'] == 0
     assert [entry['path'] for entry in motion['files']] == ['runtime.json']
     assert result['motion_sha256'] == sha(args.output / 'motion.json')
     assert not (args.output / 'manifest.json').exists()
@@ -80,6 +78,8 @@ def test_export_package_and_archive(source_factory, standby):
     assert motion['identity']['role'] == ('standby' if standby else 'motion')
     assert runtime['model']['input']['shape'] == [1, 64]
     if standby:
+        assert motion['parameters'] == runtime['parameter_bindings'] == []
+        assert runtime['execution']['duration_s'] == 0
         assert 'policy_type' not in runtime
         assert 'playback' not in runtime['reference']
         assert runtime['execution']['kind'] == 'continuous'
@@ -90,8 +90,28 @@ def test_export_package_and_archive(source_factory, standby):
         assert runtime['policy_type'] == 'mimic'
         assert runtime['execution']['kind'] == 'finite'
         assert runtime['execution']['end_condition'] == 'reference_or_duration'
-        assert runtime['reference']['playback'] == {
-            'start_s': 0., 'end_s': runtime['reference']['time']['duration_s'], 'repeat_count': 1}
+        assert 'playback' not in runtime['reference']
+        assert 'duration_s' not in runtime['execution']
+        frames = len(np.load(args.output / 'assets/joint_pos.npy', allow_pickle=False))
+        assert motion['reference'] == {'fps': runtime['reference']['time']['fps'], 'frame_count': frames}
+        declarations = {p['name']: p for p in motion['parameters']}
+        expected = {'start': (2, 'integer_value', 0, 'reference.playback.start_frame'),
+                    'end': (2, 'integer_value', frames, 'reference.playback.end_frame'),
+                    'duration': (3, 'double_value', 0.0, 'execution.duration_s'),
+                    'loop': (2, 'integer_value', 1, 'reference.playback.repeat_count')}
+        assert set(declarations) == set(expected)
+        assert runtime['parameter_bindings'] == [
+            {'name': name, 'type': kind, 'target': target}
+            for name, (kind, _, _, target) in expected.items()]
+        for name, (kind, value_key, default, _) in expected.items():
+            declaration = declarations[name]
+            assert declaration['required'] is False and declaration['has_default'] is True
+            assert declaration['default_value'] == {'type': kind, value_key: default}
+            bounds = declaration['integer_range' if kind == 2 else 'floating_point_range']
+            assert bounds['from_value'] <= default <= bounds['to_value']
+        assert declarations['start']['integer_range']['to_value'] == frames - 1
+        assert declarations['end']['integer_range']['to_value'] == frames
+        assert frames / motion['reference']['fps'] == pytest.approx(runtime['reference']['time']['duration_s'])
     with zipfile.ZipFile(result['archive']) as archive:
         assert archive.testzip() is None
         assert 'test_motion/v1/manifest.json' not in archive.namelist()
@@ -114,10 +134,11 @@ def test_reject_tampered_source(source_factory):
     assert not args.output.exists()
 
 
-@pytest.mark.parametrize('standby', [False, True])
-def test_export_matches_pinned_runtime_schemas(source_factory, standby):
+def test_standby_matches_historical_runtime_schemas(source_factory):
+    # The upstream removed JSON schemas after 5ed1958. These frozen schemas
+    # predate frame selection and motion.reference; they only cover standby.
     jsonschema = pytest.importorskip('jsonschema')
-    args = source_factory(standby=standby)
+    args = source_factory(standby=True)
     export_package(args)
     for name in ('motion', 'runtime'):
         schema = read_json(Path(__file__).parent / 'schemas' / (name + '.schema.json'))

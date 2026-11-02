@@ -4,5 +4,7 @@
 contracts/schema/motion.schema.json 和 runtime.schema.json，保持原文件字节。
 分别对应 motion.v3 / runtime.v2，包格式为 package.v4。
 
-仅供导出回归，不作为第二份协议源；更新协议时需核对 runtime 实现并同步更新快照。
+这是历史快照：上游 1f44641 已不提供 JSON Schema，新增的 motion.reference 与帧号绑定
+不在该快照内。目前仅用它回归未改变的站立包；普通动作通过实际资产、声明默认值与绑定
+一致性回归，并单独使用新版 native 加载器验收。不要把历史 Schema 当作当前协议源。
 JSON Schema 检查不代替 C++ 加载、训练数值一致性或实机验收。
