@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field
 import math
 from typing import List, Dict
-from rl_infra.config.schema import Experiment, Algorithm, Network
+from rl_infra.config.schema import Experiment, Algorithm, Network, Evaluation
 from omegaconf import MISSING
 
 
@@ -38,16 +38,37 @@ class Go2Normalization:
 
 
 @dataclass
+class ParallelEvaluation:
+    enabled: bool = True
+    every_n_checkpoints: int = 1
+    poll_interval_s: float = 30.0
+    seed: int = 1000045
+
+
+@dataclass
+class Go2Evaluation(Evaluation):
+    parallel: ParallelEvaluation = field(default_factory=ParallelEvaluation)
+
+
+@dataclass
 class Go2Experiment(Experiment):
     runtime: str = 'go2_shared'
     algorithm: Go2Algorithm = field(default_factory=Go2Algorithm)
     network: Go2Network = field(default_factory=Go2Network)
     normalization: Go2Normalization = field(default_factory=Go2Normalization)
+    evaluation: Go2Evaluation = field(default_factory=Go2Evaluation)
 
 
 def validate(c):
     from rl_infra.config.runtime import validate as validate_native, check
     validate_native(c)
+    e=c.evaluation.parallel
+    check(type(e.enabled) is bool,'evaluation.parallel.enabled','boolean required')
+    check(type(e.every_n_checkpoints) is int and e.every_n_checkpoints > 0,
+          'evaluation.parallel.every_n_checkpoints','positive integer required')
+    check(math.isfinite(e.poll_interval_s) and e.poll_interval_s > 0,
+          'evaluation.parallel.poll_interval_s','positive finite value required')
+    check(type(e.seed) is int and 0 <= e.seed < 2**32,'evaluation.parallel.seed','uint32 required')
     check(c.runtime == 'go2_shared', 'runtime', 'expected go2_shared')
     # Explicit first integration contract. Other presets remain available in the
     # legacy runtime; there is no hidden history truncation here.

@@ -100,3 +100,9 @@ TensorBoard 标量标签，PPO 写出 133 个；两轮的 JSONL 和事件步数�
 
 独立评测写出 19 个标量标签；相关回归 **222 passed、20 skipped**，
 日志为 `runs/go2-logging-20261030/regression.{log,xml}`。
+
+## Checkpoint 并行评估
+
+默认后台评估现在会把 `Evaluation/normalized_return`、失败/完成比例和每条轨迹得分
+写入训练 run 的同一 TensorBoard。配置、完整分母及调度方式见
+[Go2 checkpoint 并行评估](go2-evaluation.md)。

@@ -75,6 +75,8 @@ def train(experiment,args):
         from torch.utils.tensorboard import SummaryWriter
         writer=SummaryWriter(str(out/'tensorboard')) if c.logging.tensorboard.enabled else None
         logger=RunLogger(c,out,writer)
+        from rl_infra.learning.runtime.go2.watch import start_parallel_evaluation
+        start_parallel_evaluation(out,c,experiment.root)
         # reset() contributes initialization-only diagnostics; each logged interval
         # starts at its first physical transition.
         env.metrics.drain()

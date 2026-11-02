@@ -20,5 +20,6 @@ console:
     - PPO/clip_fraction
     - Perf/real_transitions_per_s
     - Evaluation/tracking_score_with_failure_tail
+    - Evaluation/normalized_return
     - Evaluation/completion_fraction
     - Evaluation/failure_fraction

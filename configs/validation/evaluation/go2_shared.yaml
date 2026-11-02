@@ -1,0 +1,10 @@
+defaults:
+  - default
+  - _self_
+# num_envs is the number of trials per clip; all clips run in parallel.
+num_envs: 1
+parallel:
+  enabled: true
+  every_n_checkpoints: 1
+  poll_interval_s: 30.0
+  seed: 1000045

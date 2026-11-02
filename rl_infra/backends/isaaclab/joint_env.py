@@ -105,7 +105,7 @@ class JointReferenceEnv(DirectRLEnv):
         self.cfg.state_space = layout(c.observation,'critic',self.observation_sizes)['dimension']
         super()._configure_gym_env_spaces()
 
-    def __init__(self, cfg, project_config, motion, asset, rerun_options=None):
+    def __init__(self, cfg, project_config, motion, asset, rerun_options=None, *, evaluation_start_frames=None):
         self.project_config, self.motion, self.asset = project_config, motion, asset
         self.is_yaw_turn = project_config.task.provider == 'commanded_yaw_turn'
         self.training_iteration = 0
@@ -128,6 +128,14 @@ class JointReferenceEnv(DirectRLEnv):
         self.library = motion
         self.clip_layout = motion.layout()
         self.total_frames = motion.frame_count
+        self.evaluation_start_frames = None
+        if evaluation_start_frames is not None:
+            if c.initialization.start_mode != 'first':
+                raise ValueError('Fixed evaluation starts require start_mode=first')
+            starts=torch.as_tensor(evaluation_start_frames,device=self.device,dtype=torch.long)
+            if starts.shape != (self.num_envs,) or not bool(((starts >= 0)&(starts < self.total_frames)).all()):
+                raise ValueError('One valid reference frame per evaluation environment required')
+            self.evaluation_start_frames=starts
         self.reference = {key: torch.cat([torch.tensor(np.array(clip.arrays[key]), device=self.device,
                                                        dtype=torch.float32)
                                           for clip in motion.clips], dim=0)
@@ -629,7 +637,9 @@ class JointReferenceEnv(DirectRLEnv):
             self.metric_worst_foot[env_ids] = 0
         if self.foot_amplitude is not None:
             self.foot_amplitude.reset(env_ids)
-        if self.adaptive_sampler is not None:
+        if self.evaluation_start_frames is not None:
+            sampled = self.evaluation_start_frames[env_ids]
+        elif self.adaptive_sampler is not None:
             sampled = self.adaptive_sampler.sample(len(env_ids))
         elif self.rsi.start_mode == 'random':
             sampled = torch.randint(self.total_frames, (len(env_ids),), device=self.device)
