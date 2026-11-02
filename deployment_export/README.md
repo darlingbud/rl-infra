@@ -5,6 +5,9 @@
 已适配本仓库当前模块布局；运行时不导入服务仓库、ROS2、Unitree SDK 或 MuJoCo。
 这是 rl-infra 的导出适配器，不是适配任意训练框架的通用转换器。
 
+改动说明、前端默认值规则、完整真实示例与最新 runtime 版本对应关系见
+[Go2 RL 动作包导出改动说明与交付规范](../docs/infrastructure/go2-export-v4-20261102.md)。
+
 源模型与 ONNX 的样本一致性检查与 MuJoCo 验证共用
 `rl_infra.policy.parity`：`rtol=1e-4, atol=1e-4`。
 仅放宽 float32 数值比较的绝对容差；非有限值、形状错误、哈希错误和动作验收规则不变。
