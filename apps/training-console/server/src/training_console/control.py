@@ -280,9 +280,11 @@ class ControlStore:
                     frozen['motion_asset'] = asset
                     self.db.execute('UPDATE previews SET payload=? WHERE preview_id=?',
                                     (json.dumps(frozen), preview_id))
+                from .package_version import package_version
+                version = package_version(frozen.get('summary', {}).get('iterations', 7000), time.time())
                 job, attempt = str(uuid4()), str(uuid4())
                 self.db.execute('INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, 1, ?, ?, ?)',
-                                (job, source, action, preview['trajectory_revision'], attempt, 'v-' + attempt,
+                                (job, source, action, preview['trajectory_revision'], attempt, version,
                                  'queued', 'queued', preview_id, stamp(), stamp()))
             self.db.execute('INSERT INTO idempotency VALUES (?, ?, ?, ?, ?)', (source, operation, key, digest, job))
             return self.job(job, source, public_url) | {'deduplicated': bool(active)}

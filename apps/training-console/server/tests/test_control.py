@@ -40,6 +40,17 @@ class ControlTests(unittest.TestCase):
         preview = self.store.save_preview(source, action, revision, 'a'*64, {'config_hash': 'b'*64})
         return self.store.create_job(source, action, {'preview_id': preview['preview_id']}, key or str(uuid4()), self.settings.public_url)
 
+    def test_package_version_frozen_from_training_plan_and_survives_retry(self):
+        preview = self.store.save_preview('board', 'a', '1', 'a'*64,
+                                         {'summary': {'iterations': 1200}})
+        body = {'preview_id': preview['preview_id']}
+        with patch('training_console.control.time.time', return_value=time.time()):
+            first = self.store.create_job('board', 'a', body, 'version-test', self.settings.public_url)
+        self.assertRegex(first['action_version'], r'^\d{8}\.model1199$')
+        with patch('training_console.control.time.time', return_value=time.time() + 86400):
+            repeated = self.store.create_job('board', 'a', body, 'version-test', self.settings.public_url)
+        self.assertEqual(first['action_version'], repeated['action_version'])
+
     def test_reboot_keeps_stable_id_and_fences_old_process(self):
         first, old_body = self.node()
         new_boot = str(uuid4())

@@ -160,6 +160,8 @@ class Pipeline:
         expected=self.assignment['preview']['summary']['iterations']
         if result['status']!='completed' or result['completed_iterations']!=expected or not checkpoint.is_file():
             raise ValueError('Training result, completed iterations and checkpoint disagree')
+        from .package_version import validate_checkpoint_version
+        validate_checkpoint_version(self.assignment['action_version'], checkpoint)
         self.progress={'iteration':expected-1,'completed_iterations':expected,'total_iterations':expected}
         self.run([train,'-m','rl_infra.cli.export',str(checkpoint),'--output',str(self.work/'torchscript'),'--project-root',str(self.root)],'exporting',600)
         self.run([train,'-m','rl_infra.cli.export_onnx',str(self.work/'torchscript'),'--output',str(self.work/'onnx')],'exporting',600)
