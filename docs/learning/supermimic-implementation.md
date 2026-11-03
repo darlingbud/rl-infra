@@ -13,6 +13,31 @@ G1 CLI 资格 gate 保留；Go2 使用独立 `go2_shared` 入口，不把 smoke 
 两个 Hydra 入口 `supermimic_g1_reference` / `ppo_g1_reference` 继承同一份
 `configs/experiment/_base/reference_g1.yaml`。旧 Mimic / AMP 组合保持原语义。
 
+2026-11-03 新增两套显式 HoloMotion G1 配方，对照源为 `f52dd81`，均使用 29 自由度
+G1、10 帧本体历史、10 帧未来参考、32 维轨迹 latent、原版 Encoder/Decoder/Critic/WM：
+
+| 配置入口 | 学习率 | 想象长度 | Actor microbatch | 训练预算 |
+| --- | --- | --- | --- | --- |
+| `supermimic_g1_holomotion` | 0.0002 | 32 | 512 | 2 小时 |
+| `supermimic_g1_holomotion_30min` | 0.0004 | 24 | 4096 | 30 分钟 |
+
+二者均为 4096 环境、1000 向量步 Replay、64 步收集预热、UTD=0.4、
+500 次世界模型逻辑预训练（每次 10 批）、WM batch=2048/window=8、
+Actor batch=4096、Critic 5 轮×4 minibatch、BF16 MLP、compile 与 Warp 图捕获。
+默认配方每 15 分钟保存、每 30 分钟评测；30 分钟配方按来源每 60 分钟触发周期任务，
+结束时仍有 final checkpoint/完整片段评测。任务、奖励和动作映射继承原 G1 共享契约。
+
+配置检查（不启动训练）：
+
+```bash
+.venv-tracking/bin/python -m rl_infra.cli.config experiment=supermimic_g1_holomotion
+.venv-tracking/bin/python -m rl_infra.cli.config experiment=supermimic_g1_holomotion_30min
+```
+
+`robot.urdf` 与 `motion.manifest` 必须显式选择真实 G1 URDF/网格和 HDF5 manifest；
+不绑定本机外部 checkout，不用 Go2 54 条轨迹替代。以上仅补齐来源配方，
+保留以下 G1 CLI 资格 gate；没有自动启动训练，也没有修改正在运行的 Go2 配置。
+
 ```bash
 .venv-tracking/bin/python -m rl_infra.cli.config experiment=supermimic_g1_reference
 .venv-tracking/bin/python -m rl_infra.cli.config experiment=ppo_g1_reference

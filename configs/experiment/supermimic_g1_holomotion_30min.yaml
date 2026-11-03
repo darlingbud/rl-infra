@@ -1,0 +1,18 @@
+# @package _global_
+# HoloMotion training/motion_tracking/supermimic_30min.yaml selected recipe.
+defaults:
+  - supermimic_g1_holomotion
+  - _self_
+name: supermimic_g1_holomotion_30min
+algorithm:
+  learning_rate: 0.0004
+  imagination:
+    horizon: 24
+train:
+  budget:
+    wall_time_s: 1800.0
+  checkpoint_interval_s: 3600.0
+execution:
+  policy_microbatch: 4096
+evaluation:
+  interval_s: 3600.0

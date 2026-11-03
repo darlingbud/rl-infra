@@ -1,0 +1,61 @@
+# @package _global_
+# HoloMotion f52dd81: holomotion/config/algo/supermimic.yaml, paper profile.
+# Assets are deliberately explicit: select robot.urdf and motion.manifest.
+defaults:
+  - supermimic_g1_reference
+  - _self_
+name: supermimic_g1_holomotion
+
+observation:
+  history_length: 10
+  future_frames: 10
+  reference_orientation: false
+  noise: true
+network:
+  encoder_hidden: [2048, 1024, 512, 256]
+  decoder_hidden: [2048, 1024, 512, 256]
+  critic_hidden: [256, 128]
+  world_hidden: [2048, 2048, 2048]
+  latent_dim: 32
+algorithm:
+  learning_rate: 0.0002
+  gamma: 0.99
+  lam: 0.95
+  exploration_std: 0.1
+  critic_epochs: 5
+  critic_minibatches: 4
+  lr_decay_updates: 250000
+  world_model:
+    rollout_window: 8
+    batches_per_update: 10
+    batch_size: 2048
+  replay:
+    capacity_vector_steps: 1000
+  imagination:
+    horizon: 32
+    batch_size: 4096
+    use_critic: true
+    height_temperature: 0.02
+    tilt_temperature: 0.04
+  schedule:
+    updates_per_vector_step: '0.4'
+    warmup_vector_steps: 64
+    # Logical world events; each event contains 10 optimizer batches.
+    world_only_updates: 500
+train:
+  num_envs: 4096
+  seed: 0
+  budget:
+    wall_time_s: 7200.0
+    real_vector_steps: 800064
+    algorithm_updates: 320000
+  checkpoint_interval_s: 900.0
+execution:
+  precision: bf16
+  compile: true
+  capture_graph: true
+  release_phase_cache: true
+  policy_microbatch: 512
+evaluation:
+  enabled: true
+  interval_s: 1800.0
