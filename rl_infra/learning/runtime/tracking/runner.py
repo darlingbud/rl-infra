@@ -54,6 +54,7 @@ def evaluate(c, model, motion, mdp, policy):
     import torch
     from rl_infra.backends.mujoco_warp.tracking import WarpTrackingBackend
     from rl_infra.environment.task.reference_tracking.mdp import MAX_STEP_REWARD
+    from rl_infra.environment.task.reference_tracking.mdp import unflatten_state
     device = c.machine.device
     # Include construction and resets inside the fork: these also draw RNG.
     with torch.random.fork_rng(devices=[torch.device(device).index or 0]), torch.no_grad():
@@ -65,6 +66,8 @@ def evaluate(c, model, motion, mdp, policy):
         history = torch.zeros(env.N,c.observation.history_length,mdp.obs_dim,device=device)
         returns = torch.zeros(env.N,device=device)
         executed = torch.zeros(env.N,device=device,dtype=torch.long)
+        root_error_sum = torch.zeros_like(returns)
+        body_error_sum = torch.zeros_like(returns)
         for _ in range(int(motion.clip_len.max())-1):
             active = ~env.done_eval
             if not active.any(): break
@@ -74,6 +77,11 @@ def evaluate(c, model, motion, mdp, policy):
             transition = env.step(action)
             returns += torch.where(active,transition['r'],0.)
             executed += active
+            state = unflatten_state(transition['s1'])
+            root_error = (state[0]-motion.root_p[env.f]).norm(dim=-1)
+            body_error = (mdp.kin.forward(*state)[0]-motion.body_p[env.f]).norm(dim=-1).mean(-1)
+            root_error_sum += torch.where(active,root_error,0.)
+            body_error_sum += torch.where(active,body_error,0.)
         planned = motion.clip_len-1
         scores = returns/(planned*MAX_STEP_REWARD)
         completed = (executed == planned) & ~env.failed_eval
@@ -82,6 +90,21 @@ def evaluate(c, model, motion, mdp, policy):
                   'per_clip_scores':scores.tolist(),'executed_transitions':executed.tolist(),
                   'planned_transitions':planned.tolist(),'failed_clips':int(env.failed_eval.sum()),
                   'complete':bool(env.done_eval.all()),'physics_status':env.status_summary()}
+        result.update(
+            scope='Training-set benchmark; deterministic complete clips starting at frame zero',
+            evaluation_protocol={'mode':'rl_infra_g1_warp_execution_clip_v1',
+                                 'action_clip':float(c.action.execution_clip),
+                                 'holomotion_native_action_clip':None},
+            reward_denominator='0.1 multiplied by full planned transitions, including unexecuted failure tails',
+            frame_weighted_normalized_return=float(returns.sum()/(MAX_STEP_REWARD*planned.sum())),
+            evaluated_clips=env.N,observation_noise=False,reset_noise=False,
+            domain_randomization=False,foot_friction=1.0,control_interval_s=float(c.sim.control_dt),
+            clips=[dict(name=name,normalized_return=float(scores[i]),total_reward=float(returns[i]),
+                        failed=bool(env.failed_eval[i]),planned_steps=int(planned[i]),
+                        executed_steps=int(executed[i]),
+                        mean_root_position_error_mm=float(1000*root_error_sum[i]/executed[i].clamp_min(1)),
+                        mean_global_tracked_body_error_mm=float(1000*body_error_sum[i]/executed[i].clamp_min(1)))
+                   for i,name in enumerate(motion.names)])
         del env
         return result
 
@@ -199,11 +222,22 @@ def run(experiment, output):
             return observation,goal
         def log_evaluation(result):
             step = clock['real_vector_steps']
-            for key in ('normalized_return', 'completed_clip_fraction'):
+            for key in ('normalized_return', 'completed_clip_fraction', 'frame_weighted_normalized_return'):
                 writer.add_scalar('Evaluation/'+key,result[key],step)
             writer.flush()
+        def run_evaluation(label):
+            nonlocal evaluation_s
+            before = time.monotonic()
+            result = evaluate(c,model,motion,mdp,learner.pi)
+            evaluation_s += time.monotonic()-before
+            atomic_json(output/f'evaluation/{label}.json',result)
+            log_evaluation(result)
+            if not result['complete']:
+                raise RuntimeError('Complete-clip evaluation did not finish')
         starting_clock = clock.copy()
         save('initial')
+        if c.evaluation.enabled:
+            run_evaluation('resumed' if c.train.resume_mode != 'none' else 'initial')
         while (clock['real_vector_steps'] < c.train.budget.real_vector_steps and
                clock['algorithm_updates'] < c.train.budget.algorithm_updates and
                elapsed() < c.train.budget.wall_time_s):
@@ -303,23 +337,13 @@ def run(experiment, output):
                 save(f'step_{clock["real_vector_steps"]}')
                 next_save = elapsed()+c.train.checkpoint_interval_s
             if c.evaluation.enabled and elapsed() >= next_eval:
-                before = time.monotonic()
-                result = evaluate(c,model,motion,mdp,learner.pi)
-                evaluation_s += time.monotonic()-before
-                atomic_json(output/f'evaluation/step_{clock["real_vector_steps"]}.json',result)
-                log_evaluation(result)
+                run_evaluation(f'step_{clock["real_vector_steps"]}')
                 next_eval = elapsed()+c.evaluation.interval_s
         if clock['policy_optimizer_steps'] == starting_clock['policy_optimizer_steps']:
             raise RuntimeError('Budget ended without a policy update; run is not training success')
         checkpoint = save('final')
         if c.evaluation.enabled:
-            before = time.monotonic()
-            result = evaluate(c,model,motion,mdp,learner.pi)
-            evaluation_s += time.monotonic()-before
-            (output/'evaluation').mkdir(exist_ok=True)
-            atomic_json(output/'evaluation/final.json',result)
-            log_evaluation(result)
-            if not result['complete']: raise RuntimeError('Complete-clip evaluation did not finish')
+            run_evaluation('final')
         from rl_infra.policy.reference_tracking import export_policy
         export_policy(learner.pi,c,output/'policy_export')
         result = clock | {'status':'completed','checkpoint':str(checkpoint.relative_to(output)),

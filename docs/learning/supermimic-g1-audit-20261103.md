@@ -141,3 +141,32 @@ CLI smoke，2 环境、10 向量步、2 次 Actor/40 次 Critic 更新，通过�
 表明显存余量充足时不会强制清缓存；压力触发与指定设备释放由来源迁移的 5 项 CPU 测试覆盖。
 GPU smoke 产物：`runs/tracking-g1-cache-20261103/`。本轮 smoke 为 FP32 eager，不替代默认
 BF16/compile/graph 的规模与性能验收。
+
+## 完整片段评测协议复核
+
+对照 HoloMotion `src/evaluation/reference_tracking/evaluation.py::FullClipEvaluator` 的 native
+协议（不声称对齐 canonical_gpu_v1）。双方各片段从参考首帧的完整状态开始，重复首帧建立历史，
+上一动作=0；关闭观测噪声、动作探索噪声、重置扰动和域随机化，摩擦=1，关节目标/质心偏移=0。
+每片段独立物理世界，取消训练 500 步回合限制；失败或到片段末尾才结束，不自动开始新回合。
+
+片段长度 L 帧对应 L-1 次转移。累计奖励不折扣，分数为 reward_sum/[0.1*(L-1)]，包括终止
+那一步，失败后未执行的尾部按零回报保留在分母。主指标为各片段分数等权平均；另补来源的
+frame_weighted_normalized_return，避免混淆长片段加权口径。负奖励可能导致负分，不强行裁到0。
+completed_clip_fraction 要求执行完整计划长度且未触发失败；complete 仅表示评测任务完成。
+高度误差>0.25m 或 |R_ref[2,2]-R[2,2]|>0.8 触发失败；不等同于严格跟踪合格。
+
+本轮补齐：训练前 initial（恢复时 resumed）评测及 step=0 的 TensorBoard 基线；周期/最终
+评测共用同一入口、验证 complete；逐片段 total_reward、normalized_return、failed、计划/执行步数，
+根部和全局跟踪刚体位置平均误差（mm），以及帧数加权回报。误差仅统计实际执行部分，不把未执行
+尾部伪造为零误差。保留已有输出字段，同时添加噪声/随机化/控制周期/动作边界协议元数据。
+独立评测使用 fork_rng 保持训练随机序列，耗时单独累计并从训练墙钟预算中排除。
+
+保留的显式差异：当前物理后端裁剪动作到 ±execution_clip，HoloMotion native evaluator 不裁剪；
+输出协议命名为 rl_infra_g1_warp_execution_clip_v1 并记录双方边界，不能冒充完全一致的 native
+协议。原仓库完整逐步 rollout trace 尚未在 G1 评测输出中补齐；此处新增的是标量和逐片段汇总。
+
+验证：真实数据 SuperMimic CLI（initial/final 40 片段）通过，真实数据 reference PPO 有界回归
+通过，独立 GPU 评测隔离测试通过：同进程调用前后的 CPU/CUDA RNG、策略权重及统计量逐位不变。
+跨独立 smoke 的最终权重仍有浮点差异，不宣称两次训练逐位等价。产物分别位于
+`runs/tracking-g1-evaluation-20261103/` 和 `runs/tracking-g1-evaluation-ppo-20261103/`。
+G1 当前评测与训练同步串行，片段在独立世界中并行；尚未实现 Go2 那种独立进程异步评测。

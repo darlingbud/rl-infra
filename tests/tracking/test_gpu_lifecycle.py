@@ -132,3 +132,21 @@ def test_physical_transition_preserves_pre_reset_next_state_and_all_boundaries(t
     reward = mdp.reward(unflatten_state(transition['s1']),frame+1,expected_action,transition['a_prev'])
     torch.testing.assert_close(transition['r'],reward)
     assert (env.f < motion.clip_end[motion.clip_id[env.f]]).all()
+
+
+def test_evaluation_preserves_training_rng_and_policy(tmp_path):
+    from rl_infra.learning.runtime.tracking.factory import load_task, make_learner
+    from rl_infra.learning.runtime.tracking.runner import evaluate
+    experiment = prepare(tmp_path, algorithm='supermimic')
+    c = experiment.config
+    model, motion, mdp = load_task(c, experiment.paths(), tmp_path/'model', device=c.machine.device)
+    learner = make_learner(c, motion, mdp, device=c.machine.device)
+    before = {key:value.clone() for key,value in learner.pi.state_dict().items()}
+    cpu_rng = torch.random.get_rng_state().clone()
+    gpu_rng = torch.cuda.get_rng_state(c.machine.device).clone()
+    result = evaluate(c, model, motion, mdp, learner.pi)
+    assert result['complete']
+    assert torch.equal(cpu_rng, torch.random.get_rng_state())
+    assert torch.equal(gpu_rng, torch.cuda.get_rng_state(c.machine.device))
+    for key, value in learner.pi.state_dict().items():
+        torch.testing.assert_close(value, before[key], rtol=0, atol=0)

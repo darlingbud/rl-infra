@@ -110,7 +110,18 @@ def test_g1_cli_real_motion_history_and_source_critic_updates(tmp_path):
     evaluation = json.loads((directory/'evaluation/final.json').read_text())
     assert evaluation['complete'] and len(evaluation['names']) == 40
     assert 0 <= evaluation['completed_clip_fraction'] <= 1
+    assert len(evaluation['clips']) == 40
+    clips = evaluation['clips']
+    assert evaluation['normalized_return'] == pytest.approx(sum(v['normalized_return'] for v in clips)/40)
+    assert evaluation['frame_weighted_normalized_return'] == pytest.approx(
+        sum(v['total_reward'] for v in clips)/(.1*sum(v['planned_steps'] for v in clips)))
+    assert all(v['mean_root_position_error_mm'] >= 0 and v['mean_global_tracked_body_error_mm'] >= 0 for v in clips)
+    assert evaluation['evaluation_protocol']['action_clip'] == 20
+    assert evaluation['evaluation_protocol']['holomotion_native_action_clip'] is None
+    initial_evaluation = json.loads((directory/'evaluation/initial.json').read_text())
+    assert initial_evaluation['complete'] and len(initial_evaluation['clips']) == 40
     events = EventAccumulator(str(directory/'tensorboard')).Reload()
+    assert events.Scalars('Evaluation/normalized_return')[0].step == 0
     assert events.Scalars('Evaluation/normalized_return')[-1].step == 10
     assert events.Scalars('Evaluation/completed_clip_fraction')[-1].value == pytest.approx(evaluation['completed_clip_fraction'])
     assert events.Scalars('clock/critic_optimizer_steps')[-1].value == 40
