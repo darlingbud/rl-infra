@@ -23,10 +23,13 @@ FIELDS = {
 
 
 class ReplayBuffer:
-    def __init__(self, T: int, N: int, device: str):
+    def __init__(self, T: int, N: int, device: str, *, num_joints=29):
         self.T, self.N, self.device = T, N, device
         self.data = {}
-        for k, (shape, dt) in FIELDS.items():
+        fields = FIELDS | {'s':(13+2*num_joints, torch.float32), 's1':(13+2*num_joints, torch.float32),
+                           'a':(num_joints, torch.float32), 'a_prev':(num_joints, torch.float32),
+                           'xi':(num_joints+4, torch.float32)}
+        for k, (shape, dt) in fields.items():
             shp = (T, N) + ((shape,) if isinstance(shape, int) else shape)
             self.data[k] = torch.zeros(shp, dtype=dt, device=device)
         self.ptr, self.size = 0, 0

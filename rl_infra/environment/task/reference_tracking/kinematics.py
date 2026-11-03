@@ -1,7 +1,7 @@
 # Adapted from zita-ch/supermimic_vibed, commit a1508d42c9d1699a52e8233ab16d08c488441ab9.
 # Copyright (c) 2026 ETH Zurich, Chong Zhang. MIT; see third_party/notices/supermimic/LICENSE.vibed.
 
-"""Differentiable forward kinematics of the G1 in torch, built from the compiled MJCF.
+"""Differentiable reference-robot forward kinematics in torch, built from the compiled MJCF.
 
 The same FK computes tracked-body poses and velocities for the reference motion, for logged
 simulator states, and for world-model predictions, so the analytic reward head matches the
@@ -19,13 +19,14 @@ from .rotations import axis_angle_to_mat, quat_to_mat
 
 class G1Kinematics:
     def __init__(
-        self, device: str, model, tracked: list[str] = TRACKED_BODIES
+        self, device: str, model, tracked: list[str] = TRACKED_BODIES, *, joint_names=None, include_fixed=False
     ):
         import mujoco
 
         m = model
         self.device = device
-        jname_to_idx = {n: i for i, n in enumerate(G1_JOINT_NAMES)}
+        self.joint_names = list(G1_JOINT_NAMES if joint_names is None else joint_names)
+        jname_to_idx = {n: i for i, n in enumerate(self.joint_names)}
         # moving bodies in tree order (mujoco orders parents before children)
         bodies, parent, joint_idx, axes, offs_p, offs_R = (
             [],
@@ -38,12 +39,12 @@ class G1Kinematics:
         mj_to_local = {}
         for b in range(1, m.nbody):
             name = m.body(b).name
-            if m.body_jntnum[b] == 0:
-                continue  # fixed links are merged visually only; none are tracked
+            if m.body_jntnum[b] == 0 and not include_fixed:
+                continue  # Preserve the legacy G1 tree; Go2 retains its fixed feet.
             jid = m.body_jntadr[b]
             mj_to_local[b] = len(bodies)
             bodies.append(name)
-            if m.jnt_type[jid] == mujoco.mjtJoint.mjJNT_FREE:
+            if m.body_jntnum[b] and m.jnt_type[jid] == mujoco.mjtJoint.mjJNT_FREE:
                 parent.append(-1)
                 joint_idx.append(-1)
             else:
@@ -51,8 +52,8 @@ class G1Kinematics:
                 while pb not in mj_to_local:  # skip fixed parents
                     raise RuntimeError(f"fixed parent for {name}")
                 parent.append(mj_to_local[pb])
-                joint_idx.append(jname_to_idx[m.joint(jid).name])
-            axes.append(m.jnt_axis[jid].copy())
+                joint_idx.append(jname_to_idx[m.joint(jid).name] if m.body_jntnum[b] else -1)
+            axes.append(m.jnt_axis[jid].copy() if m.body_jntnum[b] else np.zeros(3))
             offs_p.append(m.body_pos[b].copy())
             offs_R.append(m.body_quat[b].copy())
         self.body_names = bodies
@@ -70,7 +71,7 @@ class G1Kinematics:
         self.tracked_idx = [bodies.index(n) for n in tracked]
         self.num_bodies = len(bodies)
         # joint limits (in G1_JOINT_NAMES order)
-        lo, hi = np.zeros(29), np.zeros(29)
+        lo, hi = np.zeros(len(self.joint_names)), np.zeros(len(self.joint_names))
         for j in range(m.njnt):
             n = m.joint(j).name
             if n in jname_to_idx:
@@ -100,9 +101,9 @@ class G1Kinematics:
             Rp = Rs[par]
             pi = P[par] + (Rp @ self.off_p[i].unsqueeze(-1)).squeeze(-1)
             R_off = Rp @ self.off_R[i]
-            Ri = R_off @ axis_angle_to_mat(self.axes[i], q[..., j])
+            Ri = R_off if j < 0 else R_off @ axis_angle_to_mat(self.axes[i], q[..., j])
             axis_w = (R_off @ self.axes[i].unsqueeze(-1)).squeeze(-1)
-            wi = W[par] + axis_w * qd[..., j : j + 1]
+            wi = W[par] if j < 0 else W[par] + axis_w * qd[..., j : j + 1]
             vi = V[par] + torch.cross(W[par], pi - P[par], dim=-1)
             P[i], Rs[i], V[i], W[i] = pi, Ri, vi, wi
         idx = range(self.num_bodies) if all_bodies else self.tracked_idx

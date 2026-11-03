@@ -1,0 +1,54 @@
+# Go2 Warp SuperMimic 配置与验证
+
+`supermimic_go2_warp54` 将已核对 HoloMotion 的 G1 学习流程适配到 Go2，使用用户确认的 Board54 参考轨迹、MuJoCo Warp、10 帧历史和 10 帧未来参考。旧的 `supermimic_go2_expert54` 仍是 Isaac Lab 单帧配置。
+
+## 配置与数据
+
+- 正式入口：`configs/experiment/supermimic_go2_warp54.yaml`。
+- 有界 smoke：`configs/experiment/supermimic_go2_warp54_smoke.yaml`。
+- 数据：`assets/motions/board_actions54/dataset_manifest.json`，54 条完整动作、18,477 帧、50 Hz。
+- 机器人：`assets/robots/go2/isaaclab/urdf/go2_description.urdf`。MuJoCo 读取其惯性、关节、固定足端和碰撞几何；移除 ROS package 路径的 DAE 视觉网格，不替换为另一套 MJCF 的物理参数。
+
+参考库按关节名从原始 FR/FL/RR/RL 顺序重排到模型的 FL/FR/RL/RR。保留原始关节位置、关节速度和基座速度；仅进行配置声明的初始 XY 与 yaw 归一化，同时旋转世界系速度。参考刚体位姿与速度使用同一机器人 FK 计算。没有拼接、插值、裁帧或循环跨越片段；四足接触估计不作为实测接触力监督。世界模型的动作和状态转移来自真实物理 rollout。
+
+## 网络与更新
+
+| 项目 | Go2 配置 |
+| --- | --- |
+| Actor 单帧观测 | 42 维：q−q_default−offset、qd、机体系角速度、投影重力、上一执行动作 |
+| 历史 | 10×42＝420 维，reset 重复首帧 |
+| 未来参考 | 10×39＝390 维；每帧 dp3、旋转6、线速度3、角速度3、q12、qd12 |
+| 编码器 | 390 → 2048 → 1024 → 512 → 256 → 32，latent 用 tanh |
+| 解码器 | 452 → 2048 → 1024 → 512 → 256 → 12 |
+| 世界模型 | 65 → 2048 → 2048 → 2048 → 36，LayerNorm＋SiLU |
+| 世界模型输入 | 不变状态37＋动作12＋物理上下文16 |
+| 世界模型输出 | dp3、d旋转3、dv3、dw3、dq12、dqd12 |
+| Critic | 479 → 256 → 128 → 1，包含基座／四足跟踪误差与未来参考 |
+
+其余网络宽度、归一化、优化器和学习节奏继承 `supermimic_g1_holomotion`：4096 环境，Replay 1000 向量步，先采样64步，再500次仅世界模型事件；UTD 0.4，每事件10批×2048段×8步；Actor4096起点×32步、microbatch512、每事件更新一次；Critic5epoch×4minibatch。LR0.0002、gamma0.99、lambda0.95。BF16 MLP、torch.compile 和 Warp 图捕获均启用。默认训练预算7200秒，checkpoint每900秒、完整片段评测每1800秒。
+
+## Go2 物理与奖励选择
+
+名义 PD 按 hip/thigh/calf 分别为 Kp20/20/40、Kd1/1/2；力矩上限23.5/23.5/45 Nm，armature0.01/0.01/0.02。库仑摩擦力矩0.25/0.15/0.90 Nm，与 `go2_default.yaml` 的 MuJoCo 参数一致。
+
+默认关节姿态每腿为0/0.8/−1.5 rad；残差尺度0.125/0.25/0.25 rad，与旧 Go2 默认姿态残差配置的尺度一致。执行公式为 `q_default + offset + scale * clip(raw_action, -20, 20)`，沿用 G1 的原始动作语义，不施加旧配置的 tanh。想象动作保持源实现的无裁剪路径。
+
+跟踪刚体为 base 与四足。考虑 Go2 尺寸，身体位置奖励尺度从 G1 的0.3m改为0.1m，根位置尺度从0.3m改为0.15m，高度误差终止阈值从0.25m改为0.15m。其他奖励项、动作变化和软关节限位正则保持源公式。当前继承源实现的 reset 噪声、摩擦／关节零偏／COM 随机化范围，尚未用 Go2 长训练校准。
+
+## 运行
+
+```bash
+.venv-tracking/bin/python -m rl_infra.cli.train --preflight experiment=supermimic_go2_warp54
+.venv-tracking/bin/python -m rl_infra.cli.train --run-name go2-warp54-smoke experiment=supermimic_go2_warp54_smoke
+.venv-tracking/bin/python -m rl_infra.cli.train --run-name go2-warp54-2h experiment=supermimic_go2_warp54
+```
+
+smoke 保留完整网络、BF16、图捕获、历史10、未来10和H32；仅将环境数／WM批量／Actor批量减为8，microbatch4、Replay64、预热12、仅WM事件2，总算法事件4。默认关闭 torch.compile；覆盖 `execution.compile=true` 可验证编译路径。
+
+## 2026年11月3日验证
+
+本地 RTX4060 8GB 使用54条真实参考完成非编译物理 smoke：22向量步、176真实transition、40次WM优化、2次Actor优化、40次Critic优化。物理容量溢出和求解迭代限制计数均为0；初始与最终54片段评测完成，checkpoint、世界模型诊断、TensorBoard及TorchScript导出均生成。Torch峰值分配约1.19GiB，不含Warp独立分配。
+
+初始随机策略即有100%片段完成率、归一化回报约0.608，说明这套Go2动作在当前高度／倾斜终止条件下可以靠站立运行到片段结束。完成率不能作为动作跟踪成功率；应结合归一化回报、基座／足端误差和回放判断。两次Actor更新不构成收敛验证。正式4096环境规模和长期收敛尚未验收。
+
+CPU 配置、算法、数据与独立 HoloMotion 源码对照共166项通过，22项 opt-in 测试跳过；另显式执行 G1 SuperMimic／PPO 两项真实 GPU 生命周期回归，均通过。启用 torch.compile 的 Go2 smoke 同样完成40次WM、2次Actor、40次Critic更新，物理容量溢出与求解迭代限制均为0，TorchScript CPU 对齐最大误差为0。episode-boundary 恢复后继续5向量步，新增20次WM、2次Actor、40次Critic更新；Replay旧尾部切断标记和Actor观测归一化计数216均核验通过。首次WM编译更新36.5秒、首次Actor／Critic编译更新43.2秒；该小规模测试不能作为4096环境吞吐基准。既有服务器 G1 长训练使用独立源码快照，不受本地修改影响。新导出仍是双输入 TorchScript 推理接口，尚非 lowlevel-runtime 的 Go2 动作部署包。

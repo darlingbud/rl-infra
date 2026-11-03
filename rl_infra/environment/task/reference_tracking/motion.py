@@ -69,7 +69,31 @@ class MotionLib:
         result._initialize(ps, qs, js, lengths, kin, device)
         return result
 
-    def _initialize(self, ps, qs, js, lens, kin, device):
+    @classmethod
+    def from_board(cls, manifest, kin, device, *, minimum_frames,
+                   normalize_initial_xy, normalize_initial_yaw):
+        from rl_infra.environment.motion.reference_board import read_board_arrays
+        from .rotations import mat_to_quat
+        names, ps, qs, js, lens, velocities = [], [], [], [], [], []
+        for name, a in read_board_arrays(manifest, joint_names=kin.joint_names, minimum_frames=minimum_frames):
+            p, quat = a['body_pos_w'][:,0].clone(), a['body_quat_w'][:,0]
+            v, w = a['body_lin_vel_w'][:,0], a['body_ang_vel_w'][:,0]
+            if normalize_initial_xy:
+                p[:,:2] -= p[0,:2].clone()
+            if normalize_initial_yaw:
+                Ht = yaw_mat(quat_to_mat(quat[:1])).transpose(-1,-2)
+                p = (Ht @ p.unsqueeze(-1)).squeeze(-1)
+                quat = mat_to_quat(Ht @ quat_to_mat(quat))
+                v = (Ht @ v.unsqueeze(-1)).squeeze(-1)
+                w = (Ht @ w.unsqueeze(-1)).squeeze(-1)
+            names.append(name); ps.append(p); qs.append(quat); js.append(a['joint_pos']); lens.append(len(p))
+            velocities.append((v,w,a['joint_vel']))
+        result = cls.__new__(cls)
+        result.device, result.names = device, names
+        result._initialize(ps, qs, js, lens, kin, device, velocities=velocities)
+        return result
+
+    def _initialize(self, ps, qs, js, lens, kin, device, velocities=None):
         if not lens or not (len(ps) == len(qs) == len(js) == len(lens)) or any(n < 2 for n in lens):
             raise ValueError('Motion library requires complete clips of at least two frames')
         self.clip_len = torch.tensor(lens, device=device)
@@ -91,7 +115,7 @@ class MotionLib:
         ).to(device)
 
         root_p, root_R, root_v, root_w, jq, jqd = [], [], [], [], [], []
-        for p, quat, j in zip(ps, qs, js, strict=False):
+        for clip_i, (p, quat, j) in enumerate(zip(ps, qs, js, strict=False)):
             R = quat_to_mat(quat)
             v = _gradient(p, CONTROL_DT)
             qd = _gradient(j, CONTROL_DT)
@@ -102,6 +126,8 @@ class MotionLib:
             )
             w[0] = so3_log(R[1] @ R[0].T) / CONTROL_DT
             w[-1] = so3_log(R[-1] @ R[-2].T) / CONTROL_DT
+            if velocities is not None:
+                v, w, qd = velocities[clip_i]
             (
                 root_p.append(p),
                 root_R.append(R),

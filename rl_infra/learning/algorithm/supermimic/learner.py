@@ -33,11 +33,12 @@ class ReferenceLearner:
         )
         self.dev = args.device
         self.K, self.Hh, self.HZ = args.goal_frames, args.hist, args.horizon
-        goal_dim = 73 * self.K
+        self.num_joints = mdp.num_joints
+        goal_dim = mdp.goal_frame_dim * self.K
         options = network_options or {}
         self.wm = WorldModel(**options.get('world', {})).to(self.dev)
         self.pi = Policy(mdp.obs_dim, goal_dim, hist=self.Hh, **options.get('actor', {})).to(self.dev)
-        self.critic = Critic(INV_DIM + CRITIC_EXTRA + goal_dim, **options.get('critic', {})).to(self.dev)
+        self.critic = Critic(mdp.critic_feature_dim + goal_dim, **options.get('critic', {})).to(self.dev)
         self.opt_wm = torch.optim.Adam(self.wm.parameters(), lr=args.lr)
         self.opt_pi = torch.optim.Adam(
             self.pi.parameters(), lr=args.lr, betas=(0.9, 0.95)
@@ -48,8 +49,8 @@ class ReferenceLearner:
             + [0.005] * 3
             + [0.02] * 3
             + [0.05] * 3
-            + [0.003] * 29
-            + [0.05] * 29,
+            + [0.003] * self.num_joints
+            + [0.05] * self.num_joints,
             device=self.dev,
         )
         self.PROFILE = False

@@ -92,7 +92,7 @@ def evaluate(c, model, motion, mdp, policy):
                   'complete':bool(env.done_eval.all()),'physics_status':env.status_summary()}
         result.update(
             scope='Training-set benchmark; deterministic complete clips starting at frame zero',
-            evaluation_protocol={'mode':'rl_infra_g1_warp_execution_clip_v1',
+            evaluation_protocol={'mode':('rl_infra_go2_warp_execution_clip_v1' if c.robot.name == 'go2_12dof_reference' else 'rl_infra_g1_warp_execution_clip_v1'),
                                  'action_clip':float(c.action.execution_clip),
                                  'holomotion_native_action_clip':None},
             reward_denominator='0.1 multiplied by full planned transitions, including unexecuted failure tails',
@@ -259,7 +259,7 @@ def run(experiment, output):
                     observation,goal = collect()
                     learner.pi.obs_norm.update(observation)
                     learner.pi.goal_norm.update(goal)
-                    raw = learner.pi(history,goal)+c.algorithm.exploration_std*torch.randn(c.train.num_envs,29,device=device)
+                    raw = learner.pi(history,goal)+c.algorithm.exploration_std*torch.randn(c.train.num_envs,mdp.num_joints,device=device)
                     pressure.before_launch()
                     transition = env.step(raw)
                     learner.buffer.add(transition)

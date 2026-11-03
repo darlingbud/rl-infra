@@ -117,7 +117,7 @@ def test_actor_and_critic_initialization_match_the_model_based_control():
     from rl_infra.learning.algorithm.supermimic.learner import ReferenceLearner
     from rl_infra.learning.network.reference_tracking import WorldModel
 
-    mdp = SimpleNamespace(obs_dim=93)
+    mdp = SimpleNamespace(obs_dim=93, num_joints=29, goal_frame_dim=73, critic_feature_dim=184)
     args = SimpleNamespace(
         device="cpu",
         goal_frames=10,

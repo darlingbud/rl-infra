@@ -5,11 +5,12 @@ from types import SimpleNamespace
 def network_options(c):
     n, norm = c.network, c.normalization
     common = {'eps': norm.epsilon, 'max_count': norm.max_count}
+    nj = len(c.robot.joint_names)
     return {
-        'actor': {'z_dim': n.latent_dim, 'encoder_hidden': list(n.encoder_hidden),
+        'actor': {'num_joints':nj, 'z_dim': n.latent_dim, 'encoder_hidden': list(n.encoder_hidden),
                   'decoder_hidden': list(n.decoder_hidden), 'norm_options': common},
         'critic': {'hidden': list(n.critic_hidden), 'norm_options': common},
-        'world': {'hidden': list(n.world_hidden), 'norm_options': common,
+        'world': {'num_joints':nj, 'hidden': list(n.world_hidden), 'norm_options': common,
                   'output_norm_options': {'eps': norm.world_output_epsilon, 'max_count': norm.max_count}},
     }
 
@@ -17,15 +18,16 @@ def network_options(c):
 def make_task(c, kinematics, motion, *, device):
     import torch
     from rl_infra.environment.task.reference_tracking.mdp import MDP, RewardCfg
-    from rl_infra.environment.task.reference_tracking.robot import default_joint_pos_list
+    from rl_infra.environment.task.reference_tracking.robot import reference_robot
     r = c.reward
     cfg = RewardCfg(**{name: r[name] for name in ('body_pos_std', 'body_ori_std', 'body_linvel_std',
                                                'body_angvel_std', 'root_pos_std', 'root_ori_std')},
                     w_action_rate=r.action_rate_weight, w_joint_limit=r.joint_limit_weight,
                     soft_limit_factor=r.soft_limit_factor, term_height=c.task.height_error_m,
                     term_tilt=c.task.tilt_error)
-    mdp = MDP(kinematics, motion, torch.tensor(default_joint_pos_list(), device=device), cfg,
+    mdp = MDP(kinematics, motion, torch.tensor(reference_robot(c.robot.name)["default_q"], device=device), cfg,
               reference_orientation=c.observation.reference_orientation)
+    mdp.robot_name = c.robot.name
     if not c.observation.noise:
         mdp.obs_noise.zero_()
     return mdp
@@ -65,7 +67,7 @@ def make_learner(c, motion, mdp, *, device):
         critic_epochs=a.critic_epochs, critic_minibatches=a.critic_minibatches,
         height_temperature=a.imagination.height_temperature, tilt_temperature=a.imagination.tilt_temperature,
     )
-    replay = ReplayBuffer(a.replay.capacity_vector_steps, c.train.num_envs, device)
+    replay = ReplayBuffer(a.replay.capacity_vector_steps, c.train.num_envs, device, num_joints=len(c.robot.joint_names))
     return ReferenceLearner(args, motion, mdp, replay, network_options=options)
 
 
@@ -85,16 +87,18 @@ def make_schedule(c):
 
 
 def load_task(c, paths, output, *, device):
-    """Build the actual source G1 asset, complete motion clips and shared task."""
+    """Build the selected robot asset, complete motion clips and shared task."""
     from pathlib import Path
     from rl_infra.config.tracking.validate import minimum_motion_frames
     from rl_infra.environment.task.reference_tracking.model import build_model
     from rl_infra.environment.task.reference_tracking.kinematics import G1Kinematics
     from rl_infra.environment.task.reference_tracking.motion import MotionLib
-    model = build_model(paths['robot.urdf'], Path(output)/'g1.xml',
-                        self_collisions=c.sim.self_collisions, physics_dt=c.sim.physics_dt)
-    kin = G1Kinematics(device, model, tracked=list(c.robot.tracked_bodies))
-    motion = MotionLib.from_hdf5(paths['motion.manifest'], kin, device,
+    model = build_model(paths['robot.urdf'], Path(output)/('go2.xml' if c.robot.name == 'go2_12dof_reference' else 'g1.xml'),
+                        self_collisions=c.sim.self_collisions, physics_dt=c.sim.physics_dt, robot_name=c.robot.name)
+    kin = G1Kinematics(device, model, tracked=list(c.robot.tracked_bodies),
+                       joint_names=list(c.robot.joint_names), include_fixed=c.robot.name == "go2_12dof_reference")
+    loader = MotionLib.from_board if c.motion.format == "board_npz" else MotionLib.from_hdf5
+    motion = loader(paths['motion.manifest'], kin, device,
         minimum_frames=minimum_motion_frames(c),
         normalize_initial_xy=c.motion.normalize_initial_xy,
         normalize_initial_yaw=c.motion.normalize_initial_yaw)

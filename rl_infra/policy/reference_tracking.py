@@ -13,7 +13,8 @@ def export_policy(policy, config, output):
     import torch
     from omegaconf import OmegaConf
     from rl_infra.config.tracking.validate import resolved_contract
-    from rl_infra.environment.task.reference_tracking.robot import action_scale,default_joint_pos_list
+    from rl_infra.environment.task.reference_tracking.robot import reference_robot
+    profile = reference_robot(config.robot.name)
     output = Path(output)
     if output.exists(): raise FileExistsError(output)
     contract = resolved_contract(config)
@@ -22,7 +23,7 @@ def export_policy(policy, config, output):
     # Preserve training RNG even though construction initializes temporary weights.
     with torch.random.fork_rng(devices=[]):
         actor = Policy(contract['actor_observation_dim'],contract['goal_dim'],
-            hist=config.observation.history_length,z_dim=config.network.latent_dim,
+            hist=config.observation.history_length,num_joints=contract['joint_count'],z_dim=config.network.latent_dim,
             encoder_hidden=list(config.network.encoder_hidden),decoder_hidden=list(config.network.decoder_hidden),
             norm_options={'eps':config.normalization.epsilon,'max_count':config.normalization.max_count})
     actor.load_state_dict({k:v.detach().cpu() for k,v in policy.state_dict().items()},strict=True)
@@ -46,8 +47,8 @@ def export_policy(policy, config, output):
             'history':{'shape':[None,config.observation.history_length,contract['actor_observation_dim']],
                        'order':'oldest_to_newest','reset':'repeat_first','owner':'caller'},
             'goal':{'shape':[None,contract['goal_dim']],'offsets':list(range(1,config.observation.future_frames+1)),
-                    'clip_boundary':'clamp_to_last','frame_width':73},
-            'output':{'name':'raw_action_mean','shape':[None,29]},
+                    'clip_boundary':'clamp_to_last','frame_width':15+2*contract['joint_count']},
+            'output':{'name':'raw_action_mean','shape':[None,contract['joint_count']]},
             'joint_names':list(config.robot.joint_names),'tracked_bodies':list(config.robot.tracked_bodies),
             'observation_reference_orientation':config.observation.reference_orientation,
             'control_dt':config.sim.control_dt,'normalization':'embedded_frozen_running_moments',
@@ -55,8 +56,8 @@ def export_policy(policy, config, output):
             'normalization_metadata':{name:{'count':float(getattr(actor,name).count),
                 'max_count':getattr(actor,name).max_count,'epsilon':getattr(actor,name).eps,
                 'statistics_frozen_in_export':True} for name in ('obs_norm','goal_norm')},
-            'action':{'clip':config.action.execution_clip,'default_q':default_joint_pos_list(),
-                      'scale':[action_scale(n) for n in config.robot.joint_names],
+            'action':{'clip':config.action.execution_clip,'default_q':profile['default_q'],
+                      'scale':profile['action_scale'],
                       'pd_target':'default_q + context_dq + scale * clipped_raw_action'},
             'lowlevel_runtime_compatible':False,'real_robot_validated':False}
         (output/'policy_interface.json').write_text(json.dumps(interface,indent=2)+'\n')

@@ -8,7 +8,7 @@ def observe(task, S, a_prev, xi, f) -> torch.Tensor:
     """Noise-free proprioceptive observation (+ reference-relative root orientation)."""
     p, R, v, w, q, qd = S
     Rt = R.transpose(-1, -2)
-    dq0 = xi[..., 1:30]
+    dq0 = xi[..., 1:1+q.shape[-1]]
     g_b = -R[..., 2, :]  # R^T (0,0,-1)
     parts = (
         q - task.default_q - dq0,

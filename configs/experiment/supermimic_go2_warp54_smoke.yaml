@@ -1,0 +1,25 @@
+# @package _global_
+# Full-size networks and 10-history/10-future/H32; bounded integration only.
+defaults:
+  - supermimic_go2_warp54
+  - _self_
+name: supermimic_go2_warp54_smoke
+train:
+  num_envs: 8
+  budget:
+    wall_time_s: 600.0
+    real_vector_steps: 24
+    algorithm_updates: 4
+algorithm:
+  world_model:
+    batch_size: 8
+  replay:
+    capacity_vector_steps: 64
+  imagination:
+    batch_size: 8
+  schedule:
+    warmup_vector_steps: 12
+    world_only_updates: 2
+execution:
+  compile: false
+  policy_microbatch: 4

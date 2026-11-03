@@ -46,11 +46,16 @@ class WarpTrackingBackend:
         self.reset_noise = not evaluation
         wp.init()
         self.stream = wp.stream_from_torch(torch.cuda.current_stream(device))
-        self.default_q = torch.tensor(default_joint_pos_list(), device=device)
+        from rl_infra.environment.task.reference_tracking.robot import reference_robot
+        self.robot_name = getattr(mdp, 'robot_name', 'g1_29dof_reference')
+        profile = reference_robot(self.robot_name)
+        self.num_joints = len(profile['joint_names'])
+        n = self.num_joints
+        self.default_q = torch.tensor(profile['default_q'], device=device)
         self.alpha = torch.tensor(
-            [action_scale(name) for name in G1_JOINT_NAMES], device=device
+            profile["action_scale"], device=device
         )
-        self._torso_id = model.body("torso_link").id
+        self._torso_id = model.body(profile["com_body"]).id
         self._ground_id = model.geom("floor").id
         with wp.ScopedDevice(device), wp.ScopedStream(self.stream):
             self.model = mjw.put_model(
@@ -72,17 +77,17 @@ class WarpTrackingBackend:
         self._friction = wp.to_torch(self.model.geom_friction)
         self._com = wp.to_torch(self.model.body_ipos)
         self._nominal_com = self._com[:, self._torso_id].clone()
-        self.xi = torch.zeros(num_envs, 33, device=device)
+        self.xi = torch.zeros(num_envs, n+4, device=device)
         if not evaluation:
-            self.xi[:, 30:33] = torch.rand(
+            self.xi[:, n+1:] = torch.rand(
                 num_envs, 3, device=device
             ) * torch.tensor([0.05, 0.1, 0.1], device=device) - torch.tensor(
                 [0.025, 0.05, 0.05], device=device
             )
-        self._com[:, self._torso_id] = self._nominal_com + self.xi[:, 30:33]
+        self._com[:, self._torso_id] = self._nominal_com + self.xi[:, n+1:]
         self.f = torch.zeros(num_envs, dtype=torch.long, device=device)
         self.ep_step = torch.zeros_like(self.f)
-        self.a_prev = torch.zeros(num_envs, 29, device=device)
+        self.a_prev = torch.zeros(num_envs, n, device=device)
         self.start_bin = torch.zeros_like(self.f)
         self.ep_disc_ret = torch.zeros(num_envs, device=device)
         self.ep_ret = torch.zeros_like(self.ep_disc_ret)
@@ -185,7 +190,7 @@ class WarpTrackingBackend:
             rotation = so3_exp(uniform([0.1, 0.1, 0.2])) @ rotation
             v += uniform([0.5, 0.5, 0.2])
             w += uniform([0.52, 0.52, 0.78])
-            q += uniform([0.1] * 29)
+            q += uniform([0.1] * self.num_joints)
         q = q.clamp(self.mdp.kin.q_lo, self.mdp.kin.q_hi)
         mask = torch.zeros(self.N, dtype=torch.bool, device=self.device)
         mask[ids] = True
@@ -205,14 +210,14 @@ class WarpTrackingBackend:
         self.start_bin[ids] = bins
         self.ep_disc_ret[ids], self.ep_ret[ids] = 0.0, 0.0
         if self.eval_mode:
-            self.xi[ids, :30] = 0.0
+            self.xi[ids, :1+self.num_joints] = 0.0
             self.xi[ids, 0] = 1.0
         else:
             self.xi[ids, 0] = torch.empty(
                 len(ids), device=self.device
             ).uniform_(0.3, 1.2)
-            self.xi[ids, 1:30] = torch.empty(
-                len(ids), 29, device=self.device
+            self.xi[ids, 1:1+self.num_joints] = torch.empty(
+                len(ids), self.num_joints, device=self.device
             ).uniform_(-0.01, 0.01)
         self._friction[ids, :, 0] = self.xi[ids, :1]
         self._friction[ids, self._ground_id, 0] = (
@@ -242,7 +247,7 @@ class WarpTrackingBackend:
         )
         from rl_infra.learning.action.reference_tracking import transform
         raw_action = action.clone()
-        action, target = transform(raw_action, context, execution_clip=self.execution_clip)
+        action, target = transform(raw_action, context, execution_clip=self.execution_clip, robot_name=self.robot_name)
         self.ctrl.copy_(target)
         with wp.ScopedDevice(self.device), wp.ScopedStream(self.stream):
             if self.graph is None:

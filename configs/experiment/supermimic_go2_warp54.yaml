@@ -1,0 +1,13 @@
+# @package _global_
+# Preserve the audited G1 learning recipe; adapt robot/data/geometry explicitly.
+defaults:
+  - supermimic_g1_holomotion
+  - override /environment/robot@robot: go2_reference
+  - override /environment/motion@motion: board54_reference
+  - _self_
+name: supermimic_go2_warp54
+task:
+  height_error_m: 0.15
+reward:
+  body_pos_std: 0.1
+  root_pos_std: 0.15

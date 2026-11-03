@@ -47,17 +47,18 @@ def run_mlp(net: nn.Module, x: torch.Tensor, amp_dtype=None) -> torch.Tensor:
 class WorldModel(nn.Module):
     """Deterministic dynamics s_{t+1} = f(s_t, a_t, xi) predicting frame-local state increments."""
 
-    def __init__(self, hidden=(2048, 2048, 2048), *, norm_options=None, output_norm_options=None, amp_dtype=None):
+    def __init__(self, hidden=(2048, 2048, 2048), *, norm_options=None, output_norm_options=None, amp_dtype=None, num_joints=29):
         super().__init__()
         self.amp_dtype = amp_dtype
-        self.in_dim = INV_DIM + NUM_J + XI_DIM
+        self.num_joints = num_joints
+        self.in_dim = (13 + 2*num_joints) + num_joints + (num_joints + 4)
         self.net = mlp(
-            self.in_dim, list(hidden), WM_OUT, act=nn.SiLU, layer_norm=True
+            self.in_dim, list(hidden), 12 + 2*num_joints, act=nn.SiLU, layer_norm=True
         )
         nn.init.zeros_(self.net[-1].weight)
         nn.init.zeros_(self.net[-1].bias)
         self.in_norm = RunningNorm(self.in_dim, **(norm_options or {}))
-        self.out_norm = RunningNorm(WM_OUT, **({'eps': 1e-4} | (output_norm_options or {})))
+        self.out_norm = RunningNorm(12 + 2*num_joints, **({'eps': 1e-4} | (output_norm_options or {})))
 
     def inputs(self, S, a, xi_n):
         return torch.cat((invariant_features(S), a, xi_n), -1)
@@ -88,7 +89,7 @@ class WorldModel(nn.Module):
         y = run_mlp(self.net, self.in_norm(self.inputs(S, a, xi_n)), self.amp_dtype)
         d = y * self.out_norm.std() + self.out_norm.mean
         H = yaw_mat(R)
-        dp, dth, dv, dw, dq, dqd = d.split((3, 3, 3, 3, NUM_J, NUM_J), -1)
+        dp, dth, dv, dw, dq, dqd = d.split((3, 3, 3, 3, self.num_joints, self.num_joints), -1)
         p1 = p + (H @ dp.unsqueeze(-1)).squeeze(-1)
         R1 = R @ so3_exp(dth)
         v1 = v + (R @ dv.unsqueeze(-1)).squeeze(-1)
@@ -123,13 +124,13 @@ class Policy(nn.Module):
     def __init__(
         self, obs_dim: int, goal_dim: int, hist: int = 10, z_dim: int = 32,
         *, encoder_hidden=(2048, 1024, 512, 256), decoder_hidden=(2048, 1024, 512, 256),
-        norm_options=None, amp_dtype=None,
+        norm_options=None, amp_dtype=None, num_joints=29,
     ):
         super().__init__()
         self.amp_dtype = amp_dtype
         self.hist = hist
         self.enc = mlp(goal_dim, list(encoder_hidden), z_dim)
-        self.dec = mlp(z_dim + obs_dim * hist, list(decoder_hidden), NUM_J)
+        self.dec = mlp(z_dim + obs_dim * hist, list(decoder_hidden), num_joints)
         with torch.no_grad():
             self.dec[-1].weight.mul_(0.01)
             self.dec[-1].bias.zero_()

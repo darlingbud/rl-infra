@@ -63,17 +63,21 @@ class TrackingComposedExperiment(ComposedExperiment):
                 joints = set(joint_list)
                 check(set(c.robot.joint_names) == joints, 'robot.joint_names', 'URDF joint set mismatch')
                 check(set(c.robot.tracked_bodies) <= {b.get('name') for b in robot.findall('link')}, 'robot.tracked_bodies', 'URDF missing tracked links')
-                for mesh in robot.findall('.//mesh'):
+                for mesh in (robot.findall('.//mesh') if c.robot.name == 'g1_29dof_reference' else []):
                     name = mesh.get('filename')
                     check(bool(name) and (Path(paths['robot.urdf']).parent/name).is_file(), 'robot.mesh', f'missing mesh {name}')
-                from rl_infra.environment.motion.reference_hdf5 import read_manifest
-                read_manifest(paths['motion.manifest'], joint_names=c.robot.joint_names,
-                              minimum_frames=minimum_motion_frames(c))
+                if c.motion.format == 'board_npz':
+                    from rl_infra.environment.motion.reference_board import read_board_manifest
+                    read_board_manifest(paths['motion.manifest'], joint_names=c.robot.joint_names, minimum_frames=minimum_motion_frames(c))
+                else:
+                    from rl_infra.environment.motion.reference_hdf5 import read_manifest
+                    read_manifest(paths['motion.manifest'], joint_names=c.robot.joint_names,
+                                  minimum_frames=minimum_motion_frames(c))
             except (ValueError, OSError, KeyError, TypeError, AttributeError, ET.ParseError) as exc:
                 issues.append(str(exc))
         if strict and issues:
             raise ConfigurationError('; '.join(issues))
         return {'issues': issues, 'training_ready': False, 'resolved_contract': resolved_contract(c),
                 'shared_configuration_sha256': shared_digest(c),
-                'note': 'Resource metadata only: training validates HDF5 arrays, pinned runtime and CUDA separately. '
-                        'G1 MuJoCo Warp supports bounded real-motion training; convergence and PhysX remain unverified.'}
+                'note': 'Resource metadata only: training validates reference arrays, pinned runtime and CUDA separately. '
+                        'Physical verification is run-specific; preflight does not certify training quality.'}

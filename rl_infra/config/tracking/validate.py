@@ -27,16 +27,19 @@ def validate(c):
     check(math.isclose(c.sim.control_dt, c.sim.physics_dt*c.sim.control_substeps, rel_tol=1e-10), 'sim.control_dt', 'inconsistent physics and control clocks')
     check(math.isclose(c.sim.control_dt*c.motion.fps, 1., rel_tol=1e-10), 'motion.fps', 'requires one reference frame per control step')
     check(math.isclose(c.sim.control_dt, .02, rel_tol=1e-10), 'sim.control_dt', 'source reference kernels currently require 50 Hz control')
-    # Initial migration is a faithful source recipe, not an arbitrary-robot claim.
-    check(c.robot.name == 'g1_29dof_reference', 'robot.name', 'only the source G1 reference contract has been migrated')
-    check(len(c.robot.joint_names) == 29 and len(set(c.robot.joint_names)) == 29, 'robot.joint_names', 'expected 29 unique source joints')
-    check(len(c.robot.tracked_bodies) == 14 and len(set(c.robot.tracked_bodies)) == 14, 'robot.tracked_bodies', 'expected 14 unique source bodies')
-    from rl_infra.environment.task.reference_tracking.robot import G1_JOINT_NAMES, TRACKED_BODIES
-    check(list(c.robot.joint_names) == G1_JOINT_NAMES, 'robot.joint_names', 'migration requires the exact source SDK order')
-    check(list(c.robot.tracked_bodies) == TRACKED_BODIES, 'robot.tracked_bodies', 'migration requires source tracked-body order')
+    from rl_infra.environment.task.reference_tracking.robot import reference_robot
+    check(c.robot.name in ('g1_29dof_reference', 'go2_12dof_reference'), 'robot.name', 'unknown reference robot')
+    profile = reference_robot(c.robot.name)
+    check(list(c.robot.joint_names) == profile['joint_names'], 'robot.joint_names', 'reference robot SDK order mismatch')
+    check(list(c.robot.tracked_bodies) == profile['tracked_bodies'], 'robot.tracked_bodies', 'reference tracked-body order mismatch')
+    if c.robot.name == 'go2_12dof_reference':
+        check(c.algorithm.name == 'supermimic' and c.sim.backend == 'mujoco_warp' and c.motion.format == 'board_npz',
+              'robot.name', 'Go2 reference adaptation requires SuperMimic, Warp and board_npz')
+    else:
+        check(c.motion.format == 'holomotion_hdf5', 'motion.format', 'G1 requires source HDF5')
     for key, allowed in {
         'sim.backend': ('mujoco_warp', 'isaac_physx'),
-        'motion.format': ('holomotion_hdf5',), 'motion.quaternion_order': ('xyzw',),
+        'motion.format': ('holomotion_hdf5', 'board_npz'), 'motion.quaternion_order': ('xyzw', 'wxyz'),
         'task.kind': ('reference_tracking',), 'observation.kind': ('reference_proprioception',),
         'observation.history_initialization': ('repeat_first',),
         'action.kind': ('default_pose_scaled_residual',), 'action.previous_action': ('executed',),
@@ -47,6 +50,7 @@ def validate(c):
         'execution.precision': ('fp32', 'bf16'), 'evaluation.kind': ('full_clip',),
     }.items():
         check(OmegaConf.select(c, key) in allowed, key, 'unsupported value in source migration')
+    check(c.motion.quaternion_order == ('wxyz' if c.motion.format == 'board_npz' else 'xyzw'), 'motion.quaternion_order', 'format quaternion order mismatch')
     check((c.train.checkpoint is None) == (c.train.resume_mode == 'none'), 'train.checkpoint', 'checkpoint must be selected exactly when a recovery mode is requested')
     check(c.train.resume_mode == 'none' or c.sim.backend == 'mujoco_warp', 'train.resume_mode', 'PhysX recovery is not supported')
     for key in ('encoder_hidden', 'decoder_hidden', 'critic_hidden', 'world_hidden'):
@@ -95,11 +99,12 @@ def validate(c):
 
 def resolved_contract(c):
     """Expose actual layout and normalization differences instead of hiding them."""
+    n = len(c.robot.joint_names)
     return {
         'joint_count': len(c.robot.joint_names),
-        'actor_observation_dim': 93 + 6*int(c.observation.reference_orientation),
+        'actor_observation_dim': 3*n + 6 + 6*int(c.observation.reference_orientation),
         'history_length': c.observation.history_length,
-        'goal_dim': 73*c.observation.future_frames,
+        'goal_dim': (15+2*n)*c.observation.future_frames,
         'action_dim': len(c.robot.joint_names),
         'control_dt': c.sim.control_dt,
         'actor_statistics_boundary': 'real_vector_step' if c.algorithm.name == 'supermimic' else 'rollout_boundary',

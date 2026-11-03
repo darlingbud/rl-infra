@@ -73,13 +73,14 @@ def flatten_state(S) -> torch.Tensor:
 
 
 def unflatten_state(x: torch.Tensor):
+    n = (x.shape[-1] - 13) // 2
     return (
         x[..., 0:3],
         quat_to_mat(x[..., 3:7]),
         x[..., 7:10],
         x[..., 10:13],
-        x[..., 13:42],
-        x[..., 42:71],
+        x[..., 13:13+n],
+        x[..., 13+n:],
     )
 
 
@@ -116,7 +117,12 @@ class MDP:
     ):
         self.kin, self.motion, self.cfg = kin, motion, cfg
         self.reference_orientation = reference_orientation
-        self.obs_dim = OBS_DIM if reference_orientation else OBS_DIM - 6
+        self.num_joints = default_q.numel()
+        self.inv_dim = 13 + 2*self.num_joints
+        self.xi_dim = self.num_joints + 4
+        self.goal_frame_dim = 15 + 2*self.num_joints
+        self.critic_feature_dim = self.inv_dim + self.num_joints + motion.body_p.shape[-2]*3 + 9 + self.xi_dim
+        self.obs_dim = 3*self.num_joints + 6 + 6*int(reference_orientation)
         self.default_q = default_q
         mid, half = (kin.q_lo + kin.q_hi) / 2, (kin.q_hi - kin.q_lo) / 2
         self.soft_lo, self.soft_hi = (
@@ -124,8 +130,9 @@ class MDP:
             mid + half * cfg.soft_limit_factor,
         )
         dev = default_q.device
-        self.obs_noise = OBS_NOISE[: self.obs_dim].to(dev).clone()
-        self.obs_scale = OBS_SCALE[: self.obs_dim].to(dev).clone()
+        n = self.num_joints
+        self.obs_noise = torch.tensor([.01]*n + [.5]*n + [.2]*3 + [.05]*3 + [0.]*n + [.05]*6, device=dev)[:self.obs_dim]
+        self.obs_scale = torch.tensor([1.]*n + [.1]*n + [.25]*3 + [1.]*3 + [1.]*n + [1.]*6, device=dev)[:self.obs_dim]
 
     # ---------------- observation ----------------
     def obs(self, S, a_prev, xi, f):
@@ -192,11 +199,12 @@ CRITIC_EXTRA = 29 + 14 * 3 + 3 + 6 + XI_DIM
 
 
 def normalize_xi(xi: torch.Tensor) -> torch.Tensor:
+    n = xi.shape[-1] - 4
     return torch.cat(
         (
             (xi[..., :1] - 0.75) / 0.45,
-            xi[..., 1:30] / 0.01,
-            xi[..., 30:33] / 0.05,
+            xi[..., 1:1+n] / 0.01,
+            xi[..., 1+n:] / 0.05,
         ),
         -1,
     )

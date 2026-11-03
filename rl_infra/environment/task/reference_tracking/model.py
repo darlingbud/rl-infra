@@ -1,7 +1,7 @@
 # Copyright (c) 2024-2026 Horizon Robotics. Apache-2.0.
 # Adapted from HoloMotion f52dd81; see third_party/notices/supermimic/LICENSE.HoloMotion.
 
-"""Build a reference G1 MuJoCo model without changing the source robot asset."""
+"""Build a reference robot MuJoCo model without changing the source robot asset."""
 
 import math
 import xml.etree.ElementTree as ET
@@ -12,9 +12,12 @@ import mujoco
 from .robot import G1_JOINT_NAMES, _kd, _kp, motor_of
 
 
-def build_model(urdf, output, *, self_collisions, physics_dt):
+def build_model(urdf, output, *, self_collisions, physics_dt, robot_name="g1_29dof_reference"):
     if not math.isfinite(physics_dt) or physics_dt <= 0:
         raise ValueError('physics_dt must be positive and finite')
+    from .robot import reference_robot
+    profile = reference_robot(robot_name)
+    names = profile['joint_names']
     urdf, output = Path(urdf).resolve(), Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     robot = ET.parse(urdf).getroot()
@@ -30,6 +33,12 @@ def build_model(urdf, output, *, self_collisions, physics_dt):
         fusestatic="false",
         strippath="false",
     )
+    if robot_name == 'go2_12dof_reference':
+        # DAE visuals use ROS package:// paths, unsupported by MuJoCo's URDF
+        # reader. Keep original inertials/collision geometry and fixed feet.
+        for link in robot.findall('link'):
+            for visual in link.findall('visual'):
+                link.remove(visual)
     for mesh in robot.findall(".//mesh"):
         name = mesh.get("filename")
         if not name or not (urdf.parent / name).is_file():
@@ -41,9 +50,9 @@ def build_model(urdf, output, *, self_collisions, physics_dt):
     intermediate = output.with_suffix(".compiled.xml")
     mujoco.mj_saveLastXML(str(intermediate), compiled)
     root = ET.parse(intermediate).getroot()
-    pelvis = root.find('.//body[@name="pelvis"]')
+    pelvis = root.find(f'.//body[@name="{profile["root_body"]}"]')
     if pelvis is None:
-        raise ValueError("URDF conversion did not retain the pelvis link")
+        raise ValueError("URDF conversion did not retain the root link")
     ET.SubElement(pelvis, "freejoint", name="floating_base_joint")
     option = root.find("option")
     if option is None:
@@ -59,22 +68,23 @@ def build_model(urdf, output, *, self_collisions, physics_dt):
     if actuator is not None:
         root.remove(actuator)
     actuator = ET.SubElement(root, "actuator")
-    for name in G1_JOINT_NAMES:
-        effort, _, armature = motor_of(name)
+    for i, name in enumerate(names):
+        effort, armature = profile['effort'][i], profile['armature'][i]
+        kp, kd = profile['kp'][i], profile['kd'][i]
         joint = root.find(f'.//joint[@name="{name}"]')
         if joint is None:
             raise ValueError(f"URDF conversion lost joint {name}")
         joint.attrib.update(
-            armature=str(armature), damping="0", frictionloss="0"
+            armature=str(armature), damping="0", frictionloss=str(profile["friction"][i])
         )
         ET.SubElement(
             actuator,
             "general",
             name=name + "_drive",
             joint=name,
-            gainprm=str(_kp(armature)),
+            gainprm=str(kp),
             biastype="affine",
-            biasprm=f"0 {-_kp(armature)} {-_kd(armature)}",
+            biasprm=f"0 {-kp} {-kd}",
             forcelimited="true",
             forcerange=f"{-effort} {effort}",
         )
@@ -102,11 +112,11 @@ def build_model(urdf, output, *, self_collisions, physics_dt):
     ET.indent(root)
     output.write_text(ET.tostring(root, encoding="unicode"))
     model = mujoco.MjModel.from_xml_path(str(output))
-    if (model.nq, model.nv, model.nu) != (36, 35, 29):
+    if (model.nq, model.nv, model.nu) != (7+len(names), 6+len(names), len(names)):
         raise ValueError(
-            f"Unexpected G1 model dimensions: {model.nq}/{model.nv}/{model.nu}"
+            f"Unexpected reference model dimensions: {model.nq}/{model.nv}/{model.nu}"
         )
-    if [model.joint(i).name for i in range(1, model.njnt)] != G1_JOINT_NAMES:
+    if [model.joint(i).name for i in range(1, model.njnt)] != names:
         raise ValueError(
             "MuJoCo joint order differs from the declared reference data order"
         )

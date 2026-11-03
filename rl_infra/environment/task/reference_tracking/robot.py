@@ -99,3 +99,32 @@ def default_joint_pos_list() -> list[float]:
                 val = v
         out.append(val)
     return out
+
+
+# Go2 reference adaptation. PD/armature/friction match go2_default.yaml;
+# action residual scales follow the existing Go2 default-pose action contract.
+GO2_JOINT_NAMES = [f"{leg}_{joint}_joint" for leg in ("FL", "FR", "RL", "RR")
+                   for joint in ("hip", "thigh", "calf")]
+GO2_TRACKED_BODIES = ["base", "FL_foot", "FR_foot", "RL_foot", "RR_foot"]
+
+
+def reference_robot(name='g1_29dof_reference'):
+    if name == 'g1_29dof_reference':
+        return dict(joint_names=G1_JOINT_NAMES, tracked_bodies=TRACKED_BODIES,
+                    root_body='pelvis', com_body='torso_link',
+                    default_q=default_joint_pos_list(),
+                    action_scale=[action_scale(n) for n in G1_JOINT_NAMES],
+                    kp=[_kp(motor_of(n)[2]) for n in G1_JOINT_NAMES],
+                    kd=[_kd(motor_of(n)[2]) for n in G1_JOINT_NAMES],
+                    effort=[motor_of(n)[0] for n in G1_JOINT_NAMES],
+                    armature=[motor_of(n)[2] for n in G1_JOINT_NAMES],
+                    friction=[0.] * 29)
+    if name == 'go2_12dof_reference':
+        return dict(joint_names=GO2_JOINT_NAMES, tracked_bodies=GO2_TRACKED_BODIES,
+                    root_body='base', com_body='base',
+                    default_q=[0., .8, -1.5] * 4,
+                    action_scale=[.125, .25, .25] * 4,
+                    kp=[20., 20., 40.] * 4, kd=[1., 1., 2.] * 4,
+                    effort=[23.5, 23.5, 45.] * 4, armature=[.01, .01, .02] * 4,
+                    friction=[.25, .15, .90] * 4)
+    raise ValueError(f'Unknown reference robot {name!r}')

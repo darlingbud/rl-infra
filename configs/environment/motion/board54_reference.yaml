@@ -1,0 +1,6 @@
+format: board_npz
+manifest: assets/motions/board_actions54/dataset_manifest.json
+fps: 50.0
+quaternion_order: wxyz
+normalize_initial_xy: true
+normalize_initial_yaw: true
