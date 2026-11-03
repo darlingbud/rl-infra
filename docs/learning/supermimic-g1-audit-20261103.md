@@ -74,7 +74,8 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
   -q -p no:cacheprovider
 ```
 
-未完成项：G1 PhysX 后端、默认 4096 环境规模实测、完整来源 DR/评测协议对齐、长训练收敛和实机部署。
+补充：默认 H32/microbatch512 的4096环境规模已通过服务器完整闭环，见[服务器验收](supermimic-g1-server-validation-20261103.md)。
+未完成项：G1 PhysX 后端、H24/microbatch4096单独规模验收、完整来源 DR/评测协议对齐、长训练收敛和实机部署。
 本次只是打通并验证训练链路，没有宣称论文复现或部署可用。
 
 ## 想象轨迹可信范围复核
@@ -255,3 +256,8 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
   --robot-urdf runs/tracking-lafan1-20261030/supermimic-inputs/g1.urdf \
   --output runs/tracking-g1-action-validation-new
 ```
+
+## 服务器正式规模验收补充
+
+server2已完成4096环境、大网络、BF16/compile/CUDA graph、原版预热下的完整有界训练、恢复、评测和导出，
+并补做求解器数值敏感性检查。详细计数、显存、耗时和边界见[服务器验收报告](supermimic-g1-server-validation-20261103.md)。

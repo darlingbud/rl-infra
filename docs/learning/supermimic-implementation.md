@@ -154,9 +154,9 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
 
 ## 未完成工作与资源缺口
 
-1. 公开 G1 LAFAN1 数据已自行获取，真实片段短训练/评测链路已通过；跟踪质量、默认大规模 recipe 和完整资产 bundle 验收仍未完成。
+1. 公开 G1 LAFAN1 数据已自行获取，真实片段短训练/评测链路已通过；默认 H32/microbatch512 的4096环境训练闭环已通过[服务器验收](supermimic-g1-server-validation-20261103.md)；跟踪收敛、其他规模配方和完整资产 bundle 验收仍未完成。
 2. PhysX 状态/动作适配与独立 runner/evaluator 仍需实现；需独立来源兼容环境，不能覆盖现有 5.1。
 3. Go2 名称化/维度通用化、真实/想象奖励输入与梯度表仍需实现。接触力、applied torque 等缺项不得补零。
 4. 现有任务服务与结果页面 adapter 尚未接入；当前仅有运行器产物/TensorBoard。
 5. ONNX、Go2 部署包与 lowlevel-runtime 协议不在已验证能力内，外部协议扩展仍需用户确认。
-6. G1 Warp CLI 已接通且通过有界真实数据闭环；默认规模训练和收敛仍需独立验收，不能由 smoke 推断。
+6. G1 Warp CLI 已接通且通过有界真实数据闭环；默认 H32/microbatch512 的4096环境训练闭环已实测通过；长训练收敛仍需独立验收，不能由有界测试推断。
