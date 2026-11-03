@@ -113,18 +113,21 @@ class Learner(nn.Module):
                 state=self.world.step(state,b['action'][t],b['context'][t],b['clock'][t])
                 physical_error=self.world.error(state,b['s1'][t])
                 error=physical_error/self.world.scale()
-                loss=loss+error.square().mean()/m.world_window
+                # Source _wm_err sums valid horizons and averages over batch
+                # and coordinates. Only the logged loss is divided by window.
+                valid=b['mask'][t]
+                loss=loss+(error.square().mean(-1)*valid).mean()
                 if enabled:
-                    record(diagnostics,f'WorldModel/horizon_{t+1}/normalized_rmse',error,mode='rms')
+                    record(diagnostics,f'WorldModel/horizon_{t+1}/normalized_rmse',error[valid.bool()],mode='rms')
                     widths=(3,3,3,3,self.task.n,self.task.n,self.task.n,self.task.n,3,12)
                     names=('position_m','rotation_rad','linear_velocity_m_s','angular_velocity_rad_s',
                            'joint_position_rad','joint_velocity_rad_s','joint_acceleration_rad_s2',
                            'computed_torque_nm','base_contact_force_n','foot_contact_force_n')
                     for name,part in zip(names,physical_error.detach().split(widths,-1)):
-                        record(diagnostics,'WorldModel/error_rms/'+name,part,mode='rms')
+                        record(diagnostics,'WorldModel/error_rms/'+name,part[valid.bool()],mode='rms')
             grad=optimize(loss,self.opt_w,self.world.parameters(),a.max_grad_norm)
             self.world_updates+=1
-            record(diagnostics,'world_loss',loss,enabled=enabled)
+            record(diagnostics,'world_loss',loss/m.world_window,enabled=enabled)
             record(diagnostics,'world_grad',grad,enabled=enabled)
             if enabled: record(diagnostics,'WorldModel/grad_clip_fraction',grad>a.max_grad_norm)
         return diagnostics.drain()

@@ -1,4 +1,4 @@
-"""Bounded vector-step ring; model windows never cross an auto-reset boundary."""
+"""Bounded vector-step ring; masks retain valid prefixes of short episodes."""
 import torch
 
 
@@ -19,15 +19,18 @@ class Replay:
         if self.size < window: return None
         device=self.data['s0'].device
         oldest=self.cursor if self.size == self.capacity else 0
-        starts=torch.arange(self.size-window+1,device=device)
-        indices=(starts[:,None]+torch.arange(window,device=device)[None]+oldest)%self.capacity
-        # For each start/env, all but the last transition must remain in episode.
-        valid=~self.data['ended'][indices[:,:-1]].any(1)
-        choices=valid.nonzero()
-        if not len(choices): return None
-        selected=choices[torch.randint(len(choices),(batch,),device=device)]
-        idx=indices[selected[:,0]].T; env=selected[:,1][None].expand(window,-1)
-        return {k:v[idx,env] for k,v in self.data.items()}
+        # HoloMotion ReplayBuffer.sample_windows: sample time and environment
+        # uniformly, including episodes shorter than the requested window.
+        starts=torch.randint(self.size-window+1,(batch,),device=device)
+        lanes=torch.randint(self.data['s0'].shape[1],(batch,),device=device)
+        idx=(starts[None]+torch.arange(window,device=device)[:,None]+oldest)%self.capacity
+        env=lanes[None].expand(window,-1)
+        out={k:v[idx,env] for k,v in self.data.items()}
+        # The terminal transition is valid. Only steps AFTER it belong to a
+        # different physical episode, and must contribute no model loss.
+        out['mask']=torch.cat((torch.ones(1,batch,device=device),
+                              (~out['ended'][:-1]).float()),0).cumprod(0)
+        return out
 
     def state_dict(self):
         return dict(capacity=self.capacity,data=self.data,size=self.size,cursor=self.cursor)

@@ -144,7 +144,7 @@ def test_replay_windows_and_resume_boundary():
     for _ in range(5):
         b=r.sample(30,2)
         assert torch.equal(b['s0'][1]-b['s0'][0],torch.ones(30,1))
-        assert not b['ended'][0].any()
+        torch.testing.assert_close(b['mask'][1],(~b['ended'][0]).float())
     restored=Replay(5); restored.load_state_dict(r.state_dict())
     assert restored.data['ended'][(restored.cursor-1)%5].all()
 
@@ -183,6 +183,32 @@ def test_model_and_actor_updates_preserve_model_freeze(task):
     restored=Learner(task,64,critic.shape[-1],task.c,'cpu'); restored.restore(state)
     torch.testing.assert_close(restored.actor(actor),learner.actor(actor))
     assert restored.world_updates == 1
+
+
+def test_world_update_ignores_targets_after_episode_end(task,monkeypatch):
+    s,clock=physical(task); prev=torch.zeros(4,12); ctx=task.context()
+    _,tracking,_,_=task.reward(s,clock,prev,prev)
+    actor,critic=task.observations(s,clock,prev,ctx,tracking)
+    first=Learner(task,64,critic.shape[-1],task.c,'cpu')
+    # Hold calibration fixed to isolate the valid-prefix loss and its gradient.
+    for norm in (first.world.in_norm,first.world.out_norm):
+        norm.count.fill_(norm.max_count)
+    second=Learner(task,64,critic.shape[-1],task.c,'cpu')
+    second.load_state_dict(first.state_dict())
+    target=s.clone(); target[:,13]+=.005
+    batch=dict(s0=s[None].expand(2,-1,-1).clone(),
+               s1=target[None].expand(2,-1,-1).clone(),
+               action=prev[None].expand(2,-1,-1),context=ctx[None].expand(2,-1,-1),
+               clock=torch.stack((clock,task.advance(clock))),mask=torch.tensor([[1.]*4,[0.]*4]))
+    changed={k:v.clone() for k,v in batch.items()}
+    changed['s1'][1,:,13:25]+=10  # New-episode targets must not steer this rollout.
+    monkeypatch.setattr(first.replay,'sample',lambda *args:batch)
+    monkeypatch.setattr(second.replay,'sample',lambda *args:changed)
+    a=first.fit_world(); b=second.fit_world()
+    assert a['world_loss']>0
+    assert a['world_loss']==b['world_loss']
+    for x,y in zip(first.world.parameters(),second.world.parameters()):
+        torch.testing.assert_close(x,y,rtol=0,atol=0)
 
 
 def test_ppo_has_no_world_model(task):
