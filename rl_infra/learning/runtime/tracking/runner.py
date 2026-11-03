@@ -175,8 +175,14 @@ def run(experiment, output):
             del bundle
         next_save,next_eval = c.train.checkpoint_interval_s,c.evaluation.interval_s
         collection_s,optimization_s = 0.,0.
+        checkpoint_s = 0.
+        phase_totals = dict(world_update_host_s=0.,actor_critic_update_host_s=0.,
+                           actor_host_s=0.,critic_host_s=0.)
+        first_calls = {}
         def elapsed(): return time.monotonic()-launched-evaluation_s
         def save(label):
+            nonlocal checkpoint_s
+            checkpoint_started = time.monotonic()
             if schedule is not None:
                 from rl_infra.learning.algorithm.supermimic.diagnostics import dynamics_diagnostics
                 diagnostic = dynamics_diagnostics(learner,seed=c.train.seed+997,
@@ -213,6 +219,7 @@ def run(experiment, output):
             temporary.replace(target)
             atomic_json(output/'latest_checkpoint.json',{'path':str(target.relative_to(output)),
                 'sha256':hashlib.sha256(target.read_bytes()).hexdigest(),'clock':clock.copy()})
+            checkpoint_s += time.monotonic()-checkpoint_started
             return target
         def collect():
             nonlocal history
@@ -229,9 +236,9 @@ def run(experiment, output):
             nonlocal evaluation_s
             before = time.monotonic()
             result = evaluate(c,model,motion,mdp,learner.pi)
-            evaluation_s += time.monotonic()-before
             atomic_json(output/f'evaluation/{label}.json',result)
             log_evaluation(result)
+            evaluation_s += time.monotonic()-before
             if not result['complete']:
                 raise RuntimeError('Complete-clip evaluation did not finish')
         starting_clock = clock.copy()
@@ -242,6 +249,7 @@ def run(experiment, output):
                clock['algorithm_updates'] < c.train.budget.algorithm_updates and
                elapsed() < c.train.budget.wall_time_s):
             collection_start = time.monotonic()
+            step_timing = {key:0. for key in phase_totals}
             if schedule is not None:
                 # Never split an exact schedule event group to satisfy a budget.
                 forecast = copy.deepcopy(schedule)
@@ -259,25 +267,36 @@ def run(experiment, output):
                     learner.wm.in_norm.update(learner.wm.inputs(state,transition['a'],normalize_xi(transition['xi'])))
                     learner.wm.out_norm.update(learner.wm.targets(state,next_state))
                 clock['real_vector_steps'] += 1
-                collection_s += time.monotonic()-collection_start
+                step_timing['collection_host_s'] = time.monotonic()-collection_start
+                collection_s += step_timing['collection_host_s']
                 update_start = time.monotonic()
                 world_events,actor_events = schedule.advance()
                 rate = c.algorithm.learning_rate*(.03+.97*.5*(1+math.cos(math.pi*min(schedule.world_updates/c.algorithm.lr_decay_updates,1.))))
                 learner.set_learning_rate(rate)
                 metrics = {'learning_rate':rate}
                 for _ in range(world_events):
+                    world_started = time.monotonic()
                     batches = [learner.wm_update() for _ in range(c.algorithm.world_model.batches_per_update)]
                     metrics['world_loss'] = float(torch.stack([v[0] for v in batches]).mean())
                     metrics['world_last_step_normalized_mse'] = float(torch.stack([v[1] for v in batches]).mean())
                     metrics['world_gradient_norm_before_clipping'] = float(learner.last_world_gradient_norm)
                     schedule.complete_world()
                     clock['world_optimizer_steps'] += c.algorithm.world_model.batches_per_update
+                    duration = time.monotonic()-world_started
+                    step_timing['world_update_host_s'] += duration
+                    first_calls.setdefault('world_update_host_s',duration)
                 for _ in range(actor_events):
+                    policy_started = time.monotonic()
                     values = learner.policy_update()
                     metrics.update(policy_loss=float(values[0]),critic_loss=float(values[1]),
                         imagined_normalized_step_reward=float(values[2]),
                         actor_gradient_norm_before_clipping=float(values[3]),
                         imagined_survival=float(values[4]))
+                    duration = time.monotonic()-policy_started
+                    step_timing['actor_critic_update_host_s'] += duration
+                    for key,value in learner.last_policy_timing.items():
+                        step_timing[key] += value
+                    first_calls.setdefault('actor_critic_update_host_s',duration)
                     schedule.complete_actor()
                     clock['policy_optimizer_steps'] += 1
                     if c.algorithm.imagination.use_critic:
@@ -317,22 +336,32 @@ def run(experiment, output):
                         clock['real_vector_steps'] += 1
                     prior = {k:torch.stack([row[k] for row in records]) for k in records[0]}
                     mean_reward = float(prior['reward'].mean())
-                collection_s += time.monotonic()-collection_start
+                step_timing['collection_host_s'] = time.monotonic()-collection_start
+                collection_s += step_timing['collection_host_s']
                 update_start = time.monotonic()
                 metrics = learner.update(prior)
                 clock['algorithm_updates'] += 1
                 clock['policy_optimizer_steps'] += metrics['optimizer_steps']
                 clock['critic_optimizer_steps'] += metrics['optimizer_steps']
-            optimization_s += time.monotonic()-update_start
+            step_timing['optimization_host_s'] = time.monotonic()-update_start
+            optimization_s += step_timing['optimization_host_s']
+            for key in phase_totals:
+                phase_totals[key] += step_timing[key]
             clock['real_transitions'] = clock['real_vector_steps']*c.train.num_envs
             if schedule is None and c.execution.release_phase_cache: torch.cuda.empty_cache()
-            record = clock | {'training_wall_s':elapsed(),'real_mean_step_reward':mean_reward,'metrics':metrics}
+            phase = ('ppo' if schedule is None else
+                     'replay_warmup' if clock['real_vector_steps'] <= c.algorithm.schedule.warmup_vector_steps else
+                     'world_only' if schedule.actor_eligible_steps == 0 else
+                     'joint_learning')
+            record = clock | {'training_wall_s':elapsed(),'real_mean_step_reward':mean_reward,'metrics':metrics,
+                              'phase':phase,'phase_timings':step_timing}
             if pressure is not None:
                 record['cache_pressure'] = pressure.summary()
             with (output/'metrics.jsonl').open('a') as stream: stream.write(json.dumps(record,allow_nan=False)+'\n')
             for key,value in clock.items(): writer.add_scalar('clock/'+key,value,clock['real_vector_steps'])
             writer.add_scalar('reward/real_mean_step_reward',mean_reward,clock['real_vector_steps'])
             for key,value in metrics.items(): writer.add_scalar('optimization/'+key,value,clock['real_vector_steps'])
+            for key,value in step_timing.items(): writer.add_scalar('Timing/'+key,value,clock['real_vector_steps'])
             if elapsed() >= next_save:
                 save(f'step_{clock["real_vector_steps"]}')
                 next_save = elapsed()+c.train.checkpoint_interval_s
@@ -345,13 +374,22 @@ def run(experiment, output):
         if c.evaluation.enabled:
             run_evaluation('final')
         from rl_infra.policy.reference_tracking import export_policy
+        export_started = time.monotonic()
         export_policy(learner.pi,c,output/'policy_export')
+        export_s = time.monotonic()-export_started
         result = clock | {'status':'completed','checkpoint':str(checkpoint.relative_to(output)),
             'preparation_s':preparation_s,'collection_s':collection_s,'optimization_s':optimization_s,
             'evaluation_s':evaluation_s,'training_wall_s':elapsed(),'process_wall_s':time.monotonic()-launched,
             'physics_status':env.status_summary(),'peak_torch_allocated_bytes':torch.cuda.max_memory_allocated(device),
             'physical_resume_supported':False,'deployment_supported':False,
             'run_increments':{key:clock[key]-starting_clock[key] for key in clock}}
+        result.update(checkpoint_and_diagnostics_s=checkpoint_s,export_s=export_s,
+            phase_host_totals=phase_totals,first_call_host_s=first_calls,
+            timing_scope='Host wall time without extra CUDA synchronization; phase attribution is approximate. '
+                         'Runner clock starts after runtime checks, input hashing and config snapshot. '
+                         'Preparation and lazy compilation count toward training budget; evaluation is excluded. '
+                         'Actor/critic totals subdivide actor_critic_update_host_s; do not sum both levels. '
+                         'PPO optimizer is joint and is not split into actor/critic totals.')
         if pressure is not None:
             result['cache_pressure'] = pressure.summary()
         changed = [name for name,sha in contract['source_sha256'].items() if file_digest(experiment.root/name) != sha]

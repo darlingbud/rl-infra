@@ -106,6 +106,15 @@ def test_g1_cli_real_motion_history_and_source_critic_updates(tmp_path):
     assert report['policy_optimizer_steps'] == 2
     assert report['critic_optimizer_steps'] == 40
     assert report['imagined_transitions'] == 2*8*24
+    assert report['phase_host_totals']['world_update_host_s'] > 0
+    assert report['phase_host_totals']['actor_host_s'] > 0
+    assert report['phase_host_totals']['critic_host_s'] > 0
+    assert report['first_call_host_s']['actor_critic_update_host_s'] > 0
+    assert report['checkpoint_and_diagnostics_s'] > 0 and report['export_s'] > 0
+    rows = [json.loads(row) for row in (directory/'metrics.jsonl').read_text().splitlines()]
+    assert rows[0]['phase'] == 'replay_warmup' and rows[-1]['phase'] == 'joint_learning'
+    assert sum(row['phase_timings']['world_update_host_s'] for row in rows) == pytest.approx(
+        report['phase_host_totals']['world_update_host_s'])
     assert report['physics_status']['capacity_overflow_worlds_seen'] == 0
     evaluation = json.loads((directory/'evaluation/final.json').read_text())
     assert evaluation['complete'] and len(evaluation['names']) == 40
@@ -125,6 +134,7 @@ def test_g1_cli_real_motion_history_and_source_critic_updates(tmp_path):
     assert events.Scalars('Evaluation/normalized_return')[-1].step == 10
     assert events.Scalars('Evaluation/completed_clip_fraction')[-1].value == pytest.approx(evaluation['completed_clip_fraction'])
     assert events.Scalars('clock/critic_optimizer_steps')[-1].value == 40
+    assert events.Scalars('Timing/critic_host_s')[-1].value > 0
     initial_diagnostic = json.loads((directory/'world_diagnostic_initial.json').read_text())
     assert not initial_diagnostic['available']
     diagnostic = json.loads((directory/'world_diagnostic_final.json').read_text())

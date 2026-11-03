@@ -170,3 +170,36 @@ completed_clip_fraction 要求执行完整计划长度且未触发失败；compl
 跨独立 smoke 的最终权重仍有浮点差异，不宣称两次训练逐位等价。产物分别位于
 `runs/tracking-g1-evaluation-20261103/` 和 `runs/tracking-g1-evaluation-ppo-20261103/`。
 G1 当前评测与训练同步串行，片段在独立世界中并行；尚未实现 Go2 那种独立进程异步评测。
+
+## 训练计数与耗时口径复核
+
+来源 `src/algo/supermimic/training.py` 的 collection_seconds 是主机墙钟，world_update_seconds
+覆盖一次 WM 逻辑事件的全部 wm_batches；actor_update_seconds 包括 Actor 和随后所有 Critic 更新，
+不是纯 Actor 耗时。原 rl-infra 只累计 collection_s/optimization_s，不能独立定位 WM/Actor/Critic。
+
+本轮补充每个采样/更新周期的 phase（replay_warmup/world_only/joint_learning，PPO 单独标记）和
+phase_timings；TensorBoard 写入 Timing/collection_host_s、world_update_host_s、actor_host_s、
+critic_host_s、actor_critic_update_host_s、optimization_host_s。结果保存 phase_host_totals、
+first_call_host_s、checkpoint_and_diagnostics_s、export_s。Actor 阶段包含起点采样/历史准备、
+想象、目标、反向传播及 Actor step；Critic 阶段含输入统计、目标构造及多轮拟合。
+actor/critic 子阶段嵌套于 actor_critic_update_host_s，不能重复相加；PPO 使用联合优化器，不把
+共享更新耗时伪装成独立 Actor/Critic 时间。checkpoint 计时包含伴随的 WM 诊断和序列化。
+
+不额外 CUDA synchronize，避免每步计时改变执行流水线。计时为主机墙钟，CUDA 异步工作可能在
+相邻阶段的同步点被计入，因此子阶段归因是近似值，不是 GPU kernel profiler。
+first_call 包含首次执行、潜在懒编译和优化器初始化等，不称为精确编译耗时。比较稳定速度时应
+排除首次调用，并按每次逻辑事件归一，不能将含零更新周期的平均值当作单次更新耗时。
+
+training_wall_s 含准备、编译、checkpoint、日志和导出，排除完整评测（含评测 JSON/TensorBoard
+输出）；process_wall_s 含这些评测。但两者起点在运行时检查、输入哈希和配置 snapshot 之后，
+不含 Python/CLI 启动及上述前置检查，不代表 shell 端到端耗时。后者须外部计时。
+preparation_s 覆盖模型/数据/学习器/物理实例准备，懒编译可能发生在首次更新而非该字段中。
+
+比较时同时报告 num_envs、真实向量步/转移、WM 逻辑/优化器更新、Actor/Critic optimizer step、
+想象 transition，以及所处预热阶段。默认 G1 到向量步300仅有94次WM逻辑事件（940次优化），
+Actor/Critic 均为0；不能与已经进入联合学习的300步直接比速。
+
+本轮验证：配置/tracking 回归 195 passed、22 skipped；另行执行真实数据 SuperMimic/PPO GPU
+短闭环，两项通过。新增计时字段、阶段标签、计时累加与 TensorBoard 写入均已核验，Actor 2 次 /
+Critic 40 次的原计数保持正确。产物：`runs/tracking-g1-timing-20261103/`。
+本轮为小网络 FP32 eager smoke，不作为默认 BF16/4096环境的吞吐基准，也不据此判断正式训练瓶颈。

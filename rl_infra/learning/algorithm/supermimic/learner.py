@@ -151,6 +151,7 @@ class ReferenceLearner:
         return (cat(starts), cat(hists))
 
     def policy_update(self):
+        timing_start = time.perf_counter()
         if (
             getattr(self.args, "pi_microbatch", self.args.pi_batch)
             < self.args.pi_batch
@@ -219,6 +220,7 @@ class ReferenceLearner:
         self.opt_pi.step()
         set_requires_grad(self.wm, True)
         set_requires_grad(self.critic, True)
+        critic_started = time.perf_counter()
         v_loss = torch.zeros(())
         if not self.args.no_critic:
             with torch.no_grad():
@@ -275,6 +277,8 @@ class ReferenceLearner:
                 f"[prof] imagine fwd {1000.0 * (tq1 - tq0):.0f} ms | bwd {1000.0 * (tq2 - tq1):.0f} ms | critic {1000.0 * (time.time() - tq2):.0f} ms",
                 flush=True,
             )
+        self.last_policy_timing = {'actor_host_s':critic_started-timing_start,
+                                   'critic_host_s':time.perf_counter()-critic_started}
         return (
             loss.detach(),
             v_loss.detach(),

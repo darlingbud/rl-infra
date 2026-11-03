@@ -4,6 +4,7 @@
 """Logical-batch imagination with bounded actor activation memory."""
 
 import torch
+import time
 from torch import nn
 
 from rl_infra.environment.task.reference_tracking.mdp import (
@@ -18,6 +19,7 @@ def set_requires_grad(module, flag):
 
 
 def policy_update_microbatched(self):
+    timing_start = time.perf_counter()
     batch = self.args.pi_batch
     width = getattr(self.args, "pi_microbatch", batch)
     start, history = self.sample_valid_starts(batch)
@@ -161,6 +163,7 @@ def policy_update_microbatched(self):
     finally:
         set_requires_grad(self.wm, True)
         set_requires_grad(self.critic, True)
+    critic_started = time.perf_counter()
     value_loss = torch.zeros((), device=self.dev)
     if not self.args.no_critic:
         x = torch.cat(inputs, 1)
@@ -194,6 +197,9 @@ def policy_update_microbatched(self):
                     self.critic.parameters(), 1.0, error_if_nonfinite=True
                 )
                 self.opt_v.step()
+
+    self.last_policy_timing = {'actor_host_s':critic_started-timing_start,
+                               'critic_host_s':time.perf_counter()-critic_started}
 
     def scalar(value):
         return torch.tensor(value, device=self.dev)
