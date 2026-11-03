@@ -76,7 +76,7 @@ class ExecutionStore:
         preview = json.loads(self.c.db.execute('SELECT payload FROM previews WHERE preview_id=?', (job['preview_id'],)).fetchone()[0])
         return {'assignment': {'job_id':job['job_id'], 'attempt_id':job['attempt_id'], 'lease':lease['lease'],
                 'action_id':job['action_id'], 'action_version':job['action_version'],
-                'package_action_id':'action-'+hashlib.sha256((job['source_id']+'\0'+job['action_id']).encode()).hexdigest()[:32], 'preview':preview}}
+                'package_action_id':self.c.package_action_id(job), 'preview':preview}}
 
     def owned(self, token, body):
         node = self.c.node_auth(token, body)

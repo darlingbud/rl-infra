@@ -42,6 +42,7 @@ class ExecutionTests(unittest.TestCase):
         a=self.x.claim(self.node['worker_token'],self.body)
         b=self.x.claim(self.node['worker_token'],self.body)
         self.assertEqual(a,b)
+        self.assertEqual(a['assignment']['package_action_id'], 'action')
     def test_expired_execution_quarantines_without_reassignment(self):
         self.claim()
         other,body=self.register('second')

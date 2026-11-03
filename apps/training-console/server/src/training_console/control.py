@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import hashlib
 import json
+import re
 import secrets
 import sqlite3
 import threading
@@ -69,6 +70,8 @@ class ControlStore:
                 stage TEXT NOT NULL, revision INTEGER NOT NULL, preview_id TEXT NOT NULL,
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS jobs_source ON jobs(source_id, created_at);
+            CREATE TABLE IF NOT EXISTS package_identities (
+                job_id TEXT PRIMARY KEY, action_id TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS previews (
                 preview_id TEXT PRIMARY KEY, source_id TEXT NOT NULL, action_id TEXT NOT NULL,
                 trajectory_revision TEXT NOT NULL, source_hash TEXT NOT NULL,
@@ -272,6 +275,8 @@ class ControlStore:
             if active:
                 job = active['job_id']
             else:
+                package_id = action if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}', action) else \
+                    'action-'+hashlib.sha256((source+'\0'+action).encode()).hexdigest()[:32]
                 from .motion_assets import archive_motion
                 frozen = json.loads(preview['payload'])
                 asset = archive_motion(self.directory, self.settings, source, action,
@@ -286,8 +291,17 @@ class ControlStore:
                 self.db.execute('INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, 1, ?, ?, ?)',
                                 (job, source, action, preview['trajectory_revision'], attempt, version,
                                  'queued', 'queued', preview_id, stamp(), stamp()))
+                self.db.execute('INSERT INTO package_identities VALUES (?, ?)', (job, package_id))
             self.db.execute('INSERT INTO idempotency VALUES (?, ?, ?, ?, ?)', (source, operation, key, digest, job))
             return self.job(job, source, public_url) | {'deduplicated': bool(active)}
+
+    def package_action_id(self, job):
+        identity = self.db.execute('SELECT action_id FROM package_identities WHERE job_id=?',
+                                   (job['job_id'],)).fetchone()
+        if identity:
+            return identity['action_id']
+        # Historical jobs and retries retain the identity used by their original artifacts.
+        return 'action-'+hashlib.sha256((job['source_id']+'\0'+job['action_id']).encode()).hexdigest()[:32]
 
     def job(self, job, source, public_url):
         with self.lock:
@@ -313,7 +327,7 @@ class ControlStore:
             for field in ('code_revision','trajectory_sha256','template_version','template_id','conversion','input_id','robot_asset_sha256','motion_asset'):
                 result[field]=frozen.get(field)
             result['run_id']=(frozen.get('resolved_config',{}).get('name','mimic')+'/'+row['attempt_id']) if row['server_id'] else None
-            result['package_action_id']='action-'+hashlib.sha256((source+'\0'+result['action_id']).encode()).hexdigest()[:32]
+            result['package_action_id']=self.package_action_id(row)
             result['progress'] = {'iteration': None, 'completed_iterations': 0,
                                   'total_iterations': frozen.get('summary', {}).get('iterations', 7000)}
             result.update(validation_status='pending', delivery_status='pending', heartbeat_at=None, error=None, artifacts=[])

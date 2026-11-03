@@ -51,6 +51,30 @@ class ControlTests(unittest.TestCase):
             repeated = self.store.create_job('board', 'a', body, 'version-test', self.settings.public_url)
         self.assertEqual(first['action_version'], repeated['action_version'])
 
+    def test_package_identity_uses_platform_id_and_survives_restart(self):
+        action = 'dstudio_move_1102_yuan_di_dui_jiao_gao_tai_tui_si_zu_168f3d08'
+        first = self.job(action=action)
+        self.assertEqual(first['package_action_id'], action)
+        self.store.close()
+        self.store = ControlStore(self.directory.name, self.settings)
+        self.assertEqual(self.store.job(first['job_id'], 'board', self.settings.public_url)['package_action_id'], action)
+
+    def test_legacy_identity_preserved_when_same_preview_is_reused(self):
+        import hashlib
+        first = self.job()
+        self.store.db.execute('DELETE FROM package_identities WHERE job_id=?', (first['job_id'],))
+        self.store.db.execute("UPDATE jobs SET status='succeeded' WHERE job_id=?", (first['job_id'],))
+        self.store.db.commit()
+        second = self.store.create_job('board', 'a', {'preview_id': first['preview_id']}, 'another-run', self.settings.public_url)
+        self.assertEqual(second['package_action_id'], 'a')
+        historical = self.store.job(first['job_id'], 'board', self.settings.public_url)
+        self.assertEqual(historical['package_action_id'], 'action-'+hashlib.sha256(b'board\0a').hexdigest()[:32])
+
+    def test_unsupported_platform_id_retains_safe_legacy_mapping(self):
+        for action in ('a'*65, '中文动作', '../external/action'):
+            job = self.job(action=action)
+            self.assertRegex(job['package_action_id'], r'^action-[0-9a-f]{32}$')
+
     def test_reboot_keeps_stable_id_and_fences_old_process(self):
         first, old_body = self.node()
         new_boot = str(uuid4())
