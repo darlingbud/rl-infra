@@ -203,3 +203,55 @@ Actor/Critic 均为0；不能与已经进入联合学习的300步直接比速。
 短闭环，两项通过。新增计时字段、阶段标签、计时累加与 TensorBoard 写入均已核验，Actor 2 次 /
 Critic 40 次的原计数保持正确。产物：`runs/tracking-g1-timing-20261103/`。
 本轮为小网络 FP32 eager smoke，不作为默认 BF16/4096环境的吞吐基准，也不据此判断正式训练瓶颈。
+
+## 待办首轮执行：动作范围与配对物理预测诊断
+
+新增可复用入口 `python -m rl_infra.cli.diagnose_g1`，对照来源 recorded-action diagnostic 扩展，
+不改变训练算法。工具检查 checkpoint 格式、全部已记录源代码哈希和输入文件哈希；显式 URDF
+可更换路径但必须内容相同。仅加载现有权重，不恢复 Replay/优化器训练；最多64个片段，每组32步。
+
+两种模式：
+
+- physical_policy_recorded_actions：Actor 读取真实观测，真实物理和 WM 使用同一执行动作序列。
+- imagined_policy_open_loop：Actor 读取预测观测；WM 使用原始动作，真实物理使用同一动作的裁剪结果。
+
+每个片段选择开始与可用范围中段，共4个条件。物理使用名义评测参数，无 reset/域随机化，
+双方保留同一局部种子的观测噪声，不添加动作探索噪声，以隔离模型/反馈/裁剪的影响。
+输出全 rollout 与真实有效前缀分别统计的动作 P99/最大值、越界元素/轨迹比例和裁剪差值，
+以及1/8/24/32步状态误差和归一化累计回报 MAE。真实终止那一步保留，之后状态目标不计入误差；
+有效配对为0时不伪造零误差。累计回报统一使用固定horizon分母，真实失败尾部为0，预测回报按
+软存活率衰减，不折扣。本工具并不验证动作梯度，也不代表添加动作噪声的对照实验已完成。
+
+本次使用的是 `tracking-g1-timing-20261103` 的小网络FP32 checkpoint：真实采样20条、WM优化
+2次、Actor优化2次、Critic优化40次。它不是经过充分训练的G1策略，不能据此判断正式模型收敛、
+最佳horizon、噪声或边界映射的优劣。
+
+40个真实LAFAN1片段，4条件×40世界×32步，全部完成，无优化器更新。
+想象策略模式的动作范围：开始点最大绝对值0.02793、P99=0.01709；中段最大0.04477、
+P99=0.02670；越过±20比例均为0，裁剪差值均为0。仅说明这个早期模型未触及边界。
+
+| 想象策略位置 | 预测步数 | 有效状态配对 | 基座位置分量RMSE | 姿态角RMSE | 归一化回报MAE |
+| --- | --- | --- | --- | --- | --- |
+| 片段开始 | 8 | 40 | 4.90 cm | 11.17° | 24.28个百分点 |
+| 片段开始 | 24 | 40 | 10.74 cm | 30.49° | 31.19个百分点 |
+| 片段开始 | 32 | 40 | 13.66 cm | 39.73° | 64.05个百分点 |
+| 中段 | 8 | 39 | 8.44 cm | 19.35° | 9.83个百分点 |
+| 中段 | 24 | 34 | 21.13 cm | 45.67° | 18.34个百分点 |
+| 中段 | 32 | 27 | 23.47 cm | 51.37° | 31.54个百分点 |
+
+位置数值是XYZ分量平方平均再开根，不是欧氏距离RMSE；状态误差仅对真实有效前缀计算，回报MAE
+对全部40条固定时长窗口计算，不能混淆两者样本口径。晚期状态误差还存在存活样本选择效应。
+
+新增2项CPU测试覆盖动作边界（恰好20不算越界）、按轨迹/元素统计、空有效集和失败后状态排除，
+均通过。最终真实GPU报告：`runs/tracking-g1-action-validation-20261103-final/diagnostic.json`。
+记录的动作范围/长时误差均来自这个smoke模型；原待办的正式checkpoint验收、多种子噪声对照、
+边界映射对照和动作梯度验证保持未完成。
+
+```bash
+WARP_CACHE_PATH="$PWD/runs/tracking-validation-20261030/warp-cache" \
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+.venv-tracking/bin/python -m rl_infra.cli.diagnose_g1 \
+  --checkpoint runs/tracking-g1-timing-20261103/cli-supermimic/supermimic_g1_reference/smoke/checkpoints/final.pt \
+  --robot-urdf runs/tracking-lafan1-20261030/supermimic-inputs/g1.urdf \
+  --output runs/tracking-g1-action-validation-new
+```
