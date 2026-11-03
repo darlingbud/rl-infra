@@ -100,6 +100,9 @@ def test_g1_cli_real_motion_history_and_source_critic_updates(tmp_path):
     assert report['status'] == 'completed'
     assert report['real_vector_steps'] == 10
     assert report['real_transitions'] == 20
+    assert report['cache_pressure']['policy'] == 'pre_physics_pressure_v1'
+    assert report['cache_pressure']['checks'] == 10
+    assert report['cache_pressure']['releases'] <= 10
     assert report['policy_optimizer_steps'] == 2
     assert report['critic_optimizer_steps'] == 40
     assert report['imagined_transitions'] == 2*8*24

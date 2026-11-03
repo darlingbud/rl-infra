@@ -136,6 +136,10 @@ def run(experiment, output):
             'clip_names':motion.names,'clip_lengths':motion.clip_len.tolist()})
         preparation_s = time.monotonic()-launched
         schedule = make_schedule(c) if c.algorithm.name == 'supermimic' else None
+        pressure = None
+        if schedule is not None:
+            from rl_infra.learning.algorithm.supermimic.cache_pressure import PhysicsCachePressure
+            pressure = PhysicsCachePressure(torch,device,c.execution.release_phase_cache)
         history = torch.zeros(c.train.num_envs,c.observation.history_length,mdp.obs_dim,device=device)
         prior = None
         if c.train.resume_mode != 'none':
@@ -214,6 +218,7 @@ def run(experiment, output):
                     learner.pi.obs_norm.update(observation)
                     learner.pi.goal_norm.update(goal)
                     raw = learner.pi(history,goal)+c.algorithm.exploration_std*torch.randn(c.train.num_envs,29,device=device)
+                    pressure.before_launch()
                     transition = env.step(raw)
                     learner.buffer.add(transition)
                     state,next_state = unflatten_state(transition['s']),unflatten_state(transition['s1'])
@@ -225,7 +230,7 @@ def run(experiment, output):
                 world_events,actor_events = schedule.advance()
                 rate = c.algorithm.learning_rate*(.03+.97*.5*(1+math.cos(math.pi*min(schedule.world_updates/c.algorithm.lr_decay_updates,1.))))
                 learner.set_learning_rate(rate)
-                metrics = {}
+                metrics = {'learning_rate':rate}
                 for _ in range(world_events):
                     batches = [learner.wm_update() for _ in range(c.algorithm.world_model.batches_per_update)]
                     metrics['world_loss'] = float(torch.stack([v[0] for v in batches]).mean())
@@ -286,8 +291,10 @@ def run(experiment, output):
                 clock['critic_optimizer_steps'] += metrics['optimizer_steps']
             optimization_s += time.monotonic()-update_start
             clock['real_transitions'] = clock['real_vector_steps']*c.train.num_envs
-            if c.execution.release_phase_cache: torch.cuda.empty_cache()
+            if schedule is None and c.execution.release_phase_cache: torch.cuda.empty_cache()
             record = clock | {'training_wall_s':elapsed(),'real_mean_step_reward':mean_reward,'metrics':metrics}
+            if pressure is not None:
+                record['cache_pressure'] = pressure.summary()
             with (output/'metrics.jsonl').open('a') as stream: stream.write(json.dumps(record,allow_nan=False)+'\n')
             for key,value in clock.items(): writer.add_scalar('clock/'+key,value,clock['real_vector_steps'])
             writer.add_scalar('reward/real_mean_step_reward',mean_reward,clock['real_vector_steps'])
@@ -321,6 +328,8 @@ def run(experiment, output):
             'physics_status':env.status_summary(),'peak_torch_allocated_bytes':torch.cuda.max_memory_allocated(device),
             'physical_resume_supported':False,'deployment_supported':False,
             'run_increments':{key:clock[key]-starting_clock[key] for key in clock}}
+        if pressure is not None:
+            result['cache_pressure'] = pressure.summary()
         changed = [name for name,sha in contract['source_sha256'].items() if file_digest(experiment.root/name) != sha]
         if changed: raise RuntimeError(f'Source changed during run: {changed}')
         atomic_json(output/'training_result.json',result)

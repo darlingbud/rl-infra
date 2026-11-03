@@ -17,7 +17,8 @@
     "Added bounded physical lifecycle, independent full-clip evaluation, clocks, TensorBoard, portable two-input inference export and episode-boundary learning recovery",
     "Synthetic GPU smoke is distinct from real-motion, PhysX, Go2 and deployment acceptance; CLI qualification gate remains closed",
     "Migrated the source 40-clip LAFAN1 CSV-to-HDF5 converter with local namespace imports; preserve whole clips, 30-to-50 Hz interpolation/SLERP and provenance",
-    "Added a separate Go2/Isaac Lab shared task: single-frame actor, native task kernels and FK parity gates, local residual dynamics plus supervised actual acceleration/torque/contact, exact reference-residual PD target conditioning, independent PPO/model-based loops, bounded full-clip evaluation, full learning/RSI recovery and deterministic Actor export; no G1 weight or training-quality parity claim"
+    "Added a separate Go2/Isaac Lab shared task: single-frame actor, native task kernels and FK parity gates, local residual dynamics plus supervised actual acceleration/torque/contact, exact reference-residual PD target conditioning, independent PPO/model-based loops, bounded full-clip evaluation, full learning/RSI recovery and deterministic Actor export; no G1 weight or training-quality parity claim",
+    "Aligned G1 SuperMimic cache release with source pre-physics pressure policy; retained reference PPO per-update release"
   ],
   "files": [
     {
@@ -181,6 +182,11 @@
       "source": "holomotion/scripts/training/prepare_supermimic_lafan1.py",
       "target": "rl_infra/environment/motion/prepare_reference_lafan1.py",
       "source_sha256": "d799718c3ff5ba6a93d35d0a44621206dacd8c0fbe627d5a94b268a027b1cede"
+    },
+    {
+      "source": "holomotion/src/algo/supermimic/cache_pressure.py",
+      "target": "rl_infra/learning/algorithm/supermimic/cache_pressure.py",
+      "source_sha256": "6856977d9d43b4ac99dcf434c7bd9b1a3073f1bd858baad0531b4005a459a412"
     }
   ],
   "source_reaudit": {

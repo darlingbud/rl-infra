@@ -115,3 +115,29 @@ Actor 历史在下次采样时用新首帧重复填满；Replay 历史通过 ep_
 reset 从参考 p/R/v/w/q/qd 初始化，再加来源扰动；关节位置裁剪到硬限位。
 摩擦和关节目标偏移每回合重采样，质心偏移在环境构建时采样并跨回合保持。
 失败、到片段末尾或达到 500 控制步（10 秒）均结束训练回合；完整片段评测取消该 500 步限制。
+
+## 优化器、数值处理与缓存释放复核
+
+对照 HoloMotion `src/algo/supermimic/learner.py/networks.py/imagination.py/training.py`：
+WM/Critic 为 Adam 默认 betas=(0.9,0.999)，Actor 为 Adam betas=(0.9,0.95)，均无 weight decay。
+三者共用按 world_updates 逻辑计数计算的余弦学习率，250000 次衰减到初始值的 3%，不是按 WM
+实际 optimizer.step 次数或真实向量步计数。默认初始 2e-4，30 分钟配置 4e-4。
+WM/Critic 梯度范数裁剪 1.0；Actor 先跨 microbatch 累积，范数裁剪 1.0，再逐元素裁剪 ±0.1。
+
+BF16 仅对 MLP autocast，参数/优化器状态以及状态更新、FK、奖励保留 FP32 路径，无 GradScaler。
+compile 覆盖 world_loss、imag_step、reward_term、critic_input；不代表整个 runner 被编译。
+Warp graph 捕获物理子步，不捕获完整 Actor/WM/Critic 学习循环。microbatch 旨在保持整批目标和
+更新次数；已有梯度/RNG 对照与 GPU 开关矩阵验收，不声称跨精度/编译后逐位一致。
+
+发现并修正来源差异：旧 G1 runner 每个采样/更新周期后无条件 empty_cache；HoloMotion
+SuperMimic 使用 `PhysicsCachePressure.before_launch()`，只在下次物理执行前显存余量不足、
+可回收 Torch 空闲缓存至少 256 MiB 时释放。现移植原策略，保留来源与哈希到迁移清单；
+reference PPO 原有周期释放保持不变。metrics.jsonl 和 training_result.json 写入 cache_pressure
+统计，包含检查/释放次数、检查/释放耗时。补记 optimization/learning_rate。
+该改动未进行同预算性能基准，不能据此量化提速，也不解释此前 Go2 训练耗时。
+
+本轮验证：配置/tracking 回归 195 passed、21 skipped（需要 opt-in）；另外执行真实 G1 CUDA
+CLI smoke，2 环境、10 向量步、2 次 Actor/40 次 Critic 更新，通过。缓存检查 10 次、释放 0 次，
+表明显存余量充足时不会强制清缓存；压力触发与指定设备释放由来源迁移的 5 项 CPU 测试覆盖。
+GPU smoke 产物：`runs/tracking-g1-cache-20261103/`。本轮 smoke 为 FP32 eager，不替代默认
+BF16/compile/graph 的规模与性能验收。
