@@ -74,3 +74,45 @@ def test_bounded_gpu_lifecycle_on_all_40_real_clips(algorithm):
     assert len(evaluation['names']) == 40 and evaluation['complete']
     assert (output/'checkpoints/final.pt').is_file()
     assert (output/'policy_export/policy.pt').is_file()
+
+
+def test_g1_cli_real_motion_history_and_source_critic_updates(tmp_path):
+    """Thin networks bound runtime; history/goal/H and 5x4 Critic stay explicit."""
+    import subprocess
+    from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+
+    output = archive()/'cli-supermimic'
+    cfg = prepare(tmp_path, algorithm='supermimic', manifest_path=manifest(), extra=[
+        'observation.history_length=10', 'observation.future_frames=10',
+        'algorithm.imagination.horizon=24', 'algorithm.imagination.batch_size=8',
+        'execution.policy_microbatch=4', 'algorithm.critic_epochs=5',
+        'algorithm.critic_minibatches=4', 'train.budget.algorithm_updates=2',
+        'train.budget.real_vector_steps=12', 'machine.runs_dir='+str(output),
+    ])
+    # Preserve composed overrides rather than introducing a second smoke recipe.
+    command = [sys.executable, '-m', 'rl_infra.cli.train', '--run-name', 'smoke', *cfg.overrides]
+    result = subprocess.run(command, cwd=cfg.root, text=True, capture_output=True, timeout=240)
+    archive().mkdir(parents=True, exist_ok=True)
+    (archive()/'cli-smoke.log').write_text(result.stdout+'\n'+result.stderr)
+    assert result.returncode == 0, result.stderr[-4000:]
+    directory = output/cfg.config.name/'smoke'
+    report = json.loads((directory/'training_result.json').read_text())
+    assert report['status'] == 'completed'
+    assert report['real_vector_steps'] == 10
+    assert report['real_transitions'] == 20
+    assert report['policy_optimizer_steps'] == 2
+    assert report['critic_optimizer_steps'] == 40
+    assert report['imagined_transitions'] == 2*8*24
+    assert report['physics_status']['capacity_overflow_worlds_seen'] == 0
+    evaluation = json.loads((directory/'evaluation/final.json').read_text())
+    assert evaluation['complete'] and len(evaluation['names']) == 40
+    assert 0 <= evaluation['completed_clip_fraction'] <= 1
+    events = EventAccumulator(str(directory/'tensorboard')).Reload()
+    assert events.Scalars('Evaluation/normalized_return')[-1].step == 10
+    assert events.Scalars('Evaluation/completed_clip_fraction')[-1].value == pytest.approx(evaluation['completed_clip_fraction'])
+    assert events.Scalars('clock/critic_optimizer_steps')[-1].value == 40
+    for tag in ('world_last_step_normalized_mse', 'actor_gradient_norm_before_clipping', 'imagined_survival'):
+        assert events.Scalars('optimization/'+tag)
+    policy = torch.jit.load(str(directory/'policy_export/policy.pt'), map_location='cpu')
+    assert policy(torch.zeros(2,10,93),torch.zeros(2,730)).shape == (2,29)
+    assert not (directory/'training_error.json').exists()

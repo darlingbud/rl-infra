@@ -263,3 +263,63 @@ def test_imagination_microbatches_keep_noise_gradients_and_one_logical_update(
         assert torch.equal(split.wm.state_dict()[key], value)
     assert all(p.requires_grad for p in split.wm.parameters())
     assert all(p.requires_grad for p in split.critic.parameters())
+
+
+@pytest.mark.parametrize("microbatch", [2, 8])
+def test_source_actor_once_critic_twenty_optimizer_steps(microbatch, monkeypatch):
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.runtime.tracking.factory import make_learner
+
+    kin, motion = fixture_motion()
+    task = MDP(kin, motion, torch.zeros(29))
+    cfg = compose_experiment(overrides=[
+        'experiment=supermimic_g1_holomotion', 'machine.device=cpu',
+        'execution.precision=fp32', 'execution.compile=false',
+        'execution.policy_microbatch='+str(microbatch),
+        'network.encoder_hidden=[16]', 'network.decoder_hidden=[16]',
+        'network.world_hidden=[16]', 'network.critic_hidden=[16]',
+        'train.num_envs=2', 'algorithm.replay.capacity_vector_steps=64',
+        'algorithm.imagination.batch_size=8', 'algorithm.imagination.horizon=2',
+    ]).config
+    learner = make_learner(cfg, motion, task, device='cpu')
+    for index in range(12):
+        f = torch.tensor([index, index+1])
+        learner.buffer.add(dict(s=flatten_state(motion.ref_state(f)),
+            s1=flatten_state(motion.ref_state(f+1)), a=torch.zeros(2,29),
+            a_prev=torch.zeros(2,29), xi=torch.zeros(2,33), r=torch.zeros(2),
+            f=f, ep_step=torch.full((2,),index), done=torch.zeros(2,dtype=torch.bool)))
+    counts = {'actor': 0, 'critic': 0}
+    for name, optimizer in [('actor',learner.opt_pi), ('critic',learner.opt_v)]:
+        original = optimizer.step
+        def counted(*args, _name=name, _step=original, **kwargs):
+            counts[_name] += 1
+            return _step(*args, **kwargs)
+        monkeypatch.setattr(optimizer, 'step', counted)
+    values = learner.policy_update()
+    assert all(torch.isfinite(value) for value in values)
+    assert counts == {'actor': 1, 'critic': 20}
+
+
+def test_4096_valid_starts_filter_reference_end_and_pad_episode_history():
+    _, motion = fixture_motion()
+    replay = ReplayBuffer(8, 2, 'cpu')
+    for index in range(8):
+        # One environment is too near reference end; the other resets at row 4.
+        frame = torch.tensor([50+index, index % 4])
+        replay.add(dict(s=flatten_state(motion.ref_state(frame)),
+            s1=flatten_state(motion.ref_state(frame+1)), a=torch.zeros(2,29),
+            a_prev=torch.zeros(2,29), xi=torch.zeros(2,33), r=torch.zeros(2),
+            f=frame, ep_step=torch.tensor([index,index % 4]),
+            done=torch.tensor([False,index % 4 == 3])))
+    learner = ReferenceLearner.__new__(ReferenceLearner)
+    learner.buffer, learner.motion, learner.Hh, learner.HZ = replay, motion, 10, 24
+    start, history = learner.sample_valid_starts(4096)
+    assert start['s'].shape == (4096,71)
+    assert history['s'].shape == (4096,10,71)
+    assert torch.all(start['f']+24 <= motion.clip_end[motion.clip_id[start['f']]])
+    torch.testing.assert_close(history['f'][:,-1], start['f'])
+    torch.testing.assert_close(history['f'][:,0], torch.zeros(4096,dtype=torch.long))
+    assert torch.all(history['f'][:,1:] >= history['f'][:,:-1])
+    replay.data['f'].fill_(60)
+    with pytest.raises(ValueError, match='complete imagination horizon'):
+        learner.sample_valid_starts(16)

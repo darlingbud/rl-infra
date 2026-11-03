@@ -1,6 +1,6 @@
 # SuperMimic 接入实现进度
 
-日期：2026-10-30。对应 [接入 Spec](supermimic-integration-spec.md)。
+更新：2026-11-03。对应 [接入 Spec](supermimic-integration-spec.md)。
 
 ## 当前状态
 
@@ -8,7 +8,7 @@
 SuperMimic / PPO 有界运行器，并执行了本机 GPU 的合成轨迹闭环。
 已新增 [Go2 + Isaac Lab 共享任务入口](go2-shared-isaaclab.md)，完成有界物理训练、独立评测、
 checkpoint 恢复和单帧 Actor 导出。**整体任务尚未完成**：来源 G1 PhysX、DR、跟踪收敛和训练服务 adapter 仍未验收。
-G1 CLI 资格 gate 保留；Go2 使用独立 `go2_shared` 入口，不把 smoke 当作策略已学会。
+G1 MuJoCo Warp CLI 已接通；Go2 使用独立 `go2_shared` 入口。短闭环通过不表示策略已学会。
 
 两个 Hydra 入口 `supermimic_g1_reference` / `ppo_g1_reference` 继承同一份
 `configs/experiment/_base/reference_g1.yaml`。旧 Mimic / AMP 组合保持原语义。
@@ -35,22 +35,24 @@ Actor batch=4096、Critic 5 轮×4 minibatch、BF16 MLP、compile 与 Warp 图�
 ```
 
 `robot.urdf` 与 `motion.manifest` 必须显式选择真实 G1 URDF/网格和 HDF5 manifest；
-不绑定本机外部 checkout，不用 Go2 54 条轨迹替代。以上仅补齐来源配方，
-保留以下 G1 CLI 资格 gate；没有自动启动训练，也没有修改正在运行的 Go2 配置。
+不绑定本机外部 checkout，不用 Go2 54 条轨迹替代。G1 CLI 已支持 MuJoCo Warp；
+PhysX 继续明确拒绝，不自动切换后端。没有启动长训练或修改正在运行的 Go2 配置。
 
 ```bash
 .venv-tracking/bin/python -m rl_infra.cli.config experiment=supermimic_g1_reference
 .venv-tracking/bin/python -m rl_infra.cli.config experiment=ppo_g1_reference
 ```
 
-`train` / `train --preflight` 继续明确拒绝推广训练，`resources().training_ready` 仍为 false。
-GPU 生命周期通过显式 opt-in integration test 调用真实 `runner.run()`，不是伪造 CLI 成功。
+`train --preflight` 只检查配置、URDF/网格和 manifest 元数据，不启动 GPU，也不宣称
+验证 HDF5 数值、运行时或收敛，`resources().training_ready` 仍为 false。
+`train` 使用真实运行器，检查固定依赖版本、CUDA、HDF5 数组，再启动物理训练。
+G1 入口、来源采样/更新核对和真实数据 CLI 验收见 [G1 补齐记录](supermimic-g1-audit-20261103.md)。
 
 ## 实际字段与实现消费方
 
 | 所有者 | 实现与实际行为 |
 | --- | --- |
-| runtime / schema_version | config/runtime.py 分派 TrackingExperiment；CLI 保留验收 gate |
+| runtime / schema_version | config/runtime.py 分派 TrackingExperiment；CLI 调用 G1 Warp 运行器，拒绝 PhysX |
 | robot | model.py 从显式 URDF 编译来源 G1；29 SDK 关节 / 14 跟踪刚体顺序严格检查 |
 | sim | MuJoCo Warp 消费 physics_dt / control_substeps / self_collisions；不替换后端 |
 | motion | reference_hdf5.py 读取全片段；初始 XY/yaw 开关实际生效；manifest 顺序保留 |
@@ -157,4 +159,4 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
 3. Go2 名称化/维度通用化、真实/想象奖励输入与梯度表仍需实现。接触力、applied torque 等缺项不得补零。
 4. 现有任务服务与结果页面 adapter 尚未接入；当前仅有运行器产物/TensorBoard。
 5. ONNX、Go2 部署包与 lowlevel-runtime 协议不在已验证能力内，外部协议扩展仍需用户确认。
-6. 上述验收完成前保留 CLI gate；未自动提交、推送、同步服务器或启动长训练。
+6. G1 Warp CLI 已接通且通过有界真实数据闭环；默认规模训练和收敛仍需独立验收，不能由 smoke 推断。

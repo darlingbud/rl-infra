@@ -75,4 +75,5 @@ class TrackingComposedExperiment(ComposedExperiment):
             raise ConfigurationError('; '.join(issues))
         return {'issues': issues, 'training_ready': False, 'resolved_contract': resolved_contract(c),
                 'shared_configuration_sha256': shared_digest(c),
-                'note': 'HDF5 and Warp lifecycle are implemented; real-motion, PhysX and Go2 acceptance remain incomplete.'}
+                'note': 'Resource metadata only: training validates HDF5 arrays, pinned runtime and CUDA separately. '
+                        'G1 MuJoCo Warp supports bounded real-motion training; convergence and PhysX remain unverified.'}

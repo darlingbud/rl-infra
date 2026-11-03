@@ -100,14 +100,27 @@ def test_resource_metadata_and_snapshot_do_not_claim_training_ready(tmp_path):
         experiment.snapshot(saved)
 
 
-def test_training_never_falls_back_to_legacy_runner(tmp_path):
+def test_g1_preflight_is_explicitly_metadata_only(tmp_path):
     urdf, manifest, _ = fixture_resources(tmp_path)
     result = subprocess.run([sys.executable, '-m', 'rl_infra.cli.train', '--preflight',
         'experiment=supermimic_g1_reference', 'robot.urdf='+str(urdf), 'motion.manifest='+str(manifest)],
         cwd=ROOT, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    assert report['status'] == 'preflight_passed'
+    assert report['scope'] == 'resource_metadata_and_configuration'
+    assert not report['simulation_verified'] and not report['runtime_verified']
+    assert not report['training_quality_verified']
+
+
+def test_g1_physx_never_falls_back(tmp_path):
+    urdf, manifest, _ = fixture_resources(tmp_path)
+    result = subprocess.run([sys.executable, '-m', 'rl_infra.cli.train', '--preflight',
+        'experiment=supermimic_g1_reference', 'environment/sim@sim=reference_physx',
+        'robot.urdf='+str(urdf), 'motion.manifest='+str(manifest)],
+        cwd=ROOT, text=True, capture_output=True)
     assert result.returncode == 1
-    assert 'physical runner/data adapter' in result.stderr
-    assert 'preflight_passed' not in result.stdout
+    assert 'No backend fallback' in result.stderr
 
 
 def test_config_composition_does_not_import_physics_or_torch():

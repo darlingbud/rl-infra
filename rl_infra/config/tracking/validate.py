@@ -105,7 +105,7 @@ def resolved_contract(c):
         'actor_statistics_boundary': 'real_vector_step' if c.algorithm.name == 'supermimic' else 'rollout_boundary',
         'critic_statistics_source': 'real_start_and_imagined' if c.algorithm.name == 'supermimic' else 'real_rollout',
         'physical_verification': 'not_run',
-        'training_implementation': 'warp_lifecycle_synthetic_validation_only',
+        'training_implementation': 'mujoco_warp' if c.sim.backend == 'mujoco_warp' else 'not_implemented',
     }
 
 

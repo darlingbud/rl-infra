@@ -1,6 +1,6 @@
 """Shared physical collection with independent reference optimization loops.
 
-The CLI qualification gate remains separate from this executable lifecycle.
+The CLI invokes this lifecycle after explicit resource/configuration checks.
 Only MuJoCo Warp is implemented here; no other backend is substituted.
 """
 import copy
@@ -76,7 +76,9 @@ def evaluate(c, model, motion, mdp, policy):
             executed += active
         planned = motion.clip_len-1
         scores = returns/(planned*MAX_STEP_REWARD)
+        completed = (executed == planned) & ~env.failed_eval
         result = {'names':motion.names,'normalized_return':float(scores.mean()),
+                  'completed_clip_fraction':float(completed.float().mean()),
                   'per_clip_scores':scores.tolist(),'executed_transitions':executed.tolist(),
                   'planned_transitions':planned.tolist(),'failed_clips':int(env.failed_eval.sum()),
                   'complete':bool(env.done_eval.all()),'physics_status':env.status_summary()}
@@ -178,6 +180,11 @@ def run(experiment, output):
             history = _history(history,observation,env.ep_step == 0)
             goal = motion.goal(env.f,c.observation.future_frames)
             return observation,goal
+        def log_evaluation(result):
+            step = clock['real_vector_steps']
+            for key in ('normalized_return', 'completed_clip_fraction'):
+                writer.add_scalar('Evaluation/'+key,result[key],step)
+            writer.flush()
         starting_clock = clock.copy()
         save('initial')
         while (clock['real_vector_steps'] < c.train.budget.real_vector_steps and
@@ -207,13 +214,18 @@ def run(experiment, output):
                 learner.set_learning_rate(rate)
                 metrics = {}
                 for _ in range(world_events):
-                    losses = [learner.wm_update()[0] for _ in range(c.algorithm.world_model.batches_per_update)]
-                    metrics['world_loss'] = float(torch.stack(losses).mean())
+                    batches = [learner.wm_update() for _ in range(c.algorithm.world_model.batches_per_update)]
+                    metrics['world_loss'] = float(torch.stack([v[0] for v in batches]).mean())
+                    metrics['world_last_step_normalized_mse'] = float(torch.stack([v[1] for v in batches]).mean())
+                    metrics['world_gradient_norm_before_clipping'] = float(learner.last_world_gradient_norm)
                     schedule.complete_world()
                     clock['world_optimizer_steps'] += c.algorithm.world_model.batches_per_update
                 for _ in range(actor_events):
                     values = learner.policy_update()
-                    metrics.update(policy_loss=float(values[0]),critic_loss=float(values[1]))
+                    metrics.update(policy_loss=float(values[0]),critic_loss=float(values[1]),
+                        imagined_normalized_step_reward=float(values[2]),
+                        actor_gradient_norm_before_clipping=float(values[3]),
+                        imagined_survival=float(values[4]))
                     schedule.complete_actor()
                     clock['policy_optimizer_steps'] += 1
                     if c.algorithm.imagination.use_critic:
@@ -275,6 +287,7 @@ def run(experiment, output):
                 result = evaluate(c,model,motion,mdp,learner.pi)
                 evaluation_s += time.monotonic()-before
                 atomic_json(output/f'evaluation/step_{clock["real_vector_steps"]}.json',result)
+                log_evaluation(result)
                 next_eval = elapsed()+c.evaluation.interval_s
         if clock['policy_optimizer_steps'] == starting_clock['policy_optimizer_steps']:
             raise RuntimeError('Budget ended without a policy update; run is not training success')
@@ -285,6 +298,7 @@ def run(experiment, output):
             evaluation_s += time.monotonic()-before
             (output/'evaluation').mkdir(exist_ok=True)
             atomic_json(output/'evaluation/final.json',result)
+            log_evaluation(result)
             if not result['complete']: raise RuntimeError('Complete-clip evaluation did not finish')
         from rl_infra.policy.reference_tracking import export_policy
         export_policy(learner.pi,c,output/'policy_export')
