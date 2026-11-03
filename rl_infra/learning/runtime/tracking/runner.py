@@ -150,6 +150,19 @@ def run(experiment, output):
         collection_s,optimization_s = 0.,0.
         def elapsed(): return time.monotonic()-launched-evaluation_s
         def save(label):
+            if schedule is not None:
+                from rl_infra.learning.algorithm.supermimic.diagnostics import dynamics_diagnostics
+                diagnostic = dynamics_diagnostics(learner,seed=c.train.seed+997,
+                    horizon=c.algorithm.world_model.rollout_window)
+                diagnostic.update(real_vector_steps=clock['real_vector_steps'],
+                                  world_updates=clock['world_updates'])
+                atomic_json(output/f'world_diagnostic_{label}.json',diagnostic)
+                for row in diagnostic.get('steps', []):
+                    for key,value in row.items():
+                        if key != 'step':
+                            writer.add_scalar(f'WorldModelDiagnostics/step_{row["step"]}/{key}',
+                                              value,clock['real_vector_steps'])
+                writer.flush()
             payload = {'format':'tracking_learning_state_v1','algorithm':c.algorithm.name,
                 'resolved_config':OmegaConf.to_container(c,resolve=True),'contract':contract,
                 'physical_resume_supported':False,'episode_boundary_resume_supported':True,'clock':clock.copy(),

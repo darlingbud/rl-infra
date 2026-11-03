@@ -76,3 +76,19 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
 
 未完成项：G1 PhysX 后端、默认 4096 环境规模实测、完整来源 DR/评测协议对齐、长训练收敛和实机部署。
 本次只是打通并验证训练链路，没有宣称论文复现或部署可用。
+
+## 想象轨迹可信范围复核
+
+后续核对 HoloMotion `src/algo/supermimic/training.py::save` 发现，其每次保存都会调用
+`dynamics_diagnostics(seed+997, horizon=wm_window)`；rl-infra 已移植该函数，但此前 G1 runner
+未调用。现补为 initial、周期和 final checkpoint 同步输出 `world_diagnostic_<label>.json`，
+并记录 `WorldModelDiagnostics/step_<k>/*` TensorBoard 标量。仅 SuperMimic 启用，PPO 无 WM。
+Replay 不足时明确输出 available=false，不用零误差代替。局部采样 Generator 不改变训练 RNG。
+
+诊断以真实 Replay 起点和记录动作逐步展开，报告基座位置/姿态/速度、关节位置/速度物理误差，
+及两种明确标注分母的归一化误差。默认仅覆盖 WM 训练窗口 8 步，不能证明 Actor 的 32 步可信；
+样本可能参与过 WM 拟合，不是独立 holdout。完整片段真实评测验证策略表现，也不直接验证 WM。
+
+两边均无模型 ensemble、不确定性门限或按模型误差动态截断想象。软终止只依赖预测高度和倾斜，
+不是预测可信度。Actor 后续回报按存活概率衰减，Critic 仍等权拟合全部想象状态。
+此次只补来源已有诊断输出，不改变 H、终止或 Critic 权重。

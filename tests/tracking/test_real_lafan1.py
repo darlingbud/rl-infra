@@ -111,6 +111,14 @@ def test_g1_cli_real_motion_history_and_source_critic_updates(tmp_path):
     assert events.Scalars('Evaluation/normalized_return')[-1].step == 10
     assert events.Scalars('Evaluation/completed_clip_fraction')[-1].value == pytest.approx(evaluation['completed_clip_fraction'])
     assert events.Scalars('clock/critic_optimizer_steps')[-1].value == 40
+    initial_diagnostic = json.loads((directory/'world_diagnostic_initial.json').read_text())
+    assert not initial_diagnostic['available']
+    diagnostic = json.loads((directory/'world_diagnostic_final.json').read_text())
+    assert diagnostic['available'] and not diagnostic['unseen_physical_holdout']
+    assert diagnostic['horizon'] == cfg.config.algorithm.world_model.rollout_window
+    assert diagnostic['real_vector_steps'] == 10
+    assert len(diagnostic['steps']) == diagnostic['horizon']
+    assert events.Scalars('WorldModelDiagnostics/step_1/root_position_component_rmse_m')[-1].step == 10
     for tag in ('world_last_step_normalized_mse', 'actor_gradient_norm_before_clipping', 'imagined_survival'):
         assert events.Scalars('optimization/'+tag)
     policy = torch.jit.load(str(directory/'policy_export/policy.pt'), map_location='cpu')
