@@ -28,6 +28,16 @@ def make_task(c, kinematics, motion, *, device):
     mdp = MDP(kinematics, motion, torch.tensor(reference_robot(c.robot.name)["default_q"], device=device), cfg,
               reference_orientation=c.observation.reference_orientation)
     mdp.robot_name = c.robot.name
+    if r.kind == 'go2_mimic':
+        from omegaconf import OmegaConf
+        profile = reference_robot(c.robot.name)
+        mdp.zest_reward = OmegaConf.to_object(r.mimic)
+        mdp.reward_dt = c.sim.control_dt
+        mdp.imagination_action_clip = c.action.execution_clip
+        mdp.reward_actuation = {k: torch.tensor(profile[k], device=device)
+                               for k in ('kp','kd','effort','action_scale')}
+        # Every positive kernel is <= 1; all other terms are nonpositive.
+        mdp.max_step_reward = c.sim.control_dt * sum(max(0., t.weight) for t in r.mimic.terms.values())
     if not c.observation.noise:
         mdp.obs_noise.zero_()
     return mdp
@@ -65,6 +75,7 @@ def make_learner(c, motion, mdp, *, device):
         pi_batch=a.imagination.batch_size, pi_microbatch=c.execution.policy_microbatch,
         gamma=a.gamma, lam=a.lam, no_critic=not a.imagination.use_critic,
         critic_epochs=a.critic_epochs, critic_minibatches=a.critic_minibatches,
+        bound_bootstrap=a.bound_bootstrap,
         height_temperature=a.imagination.height_temperature, tilt_temperature=a.imagination.tilt_temperature,
     )
     replay = ReplayBuffer(a.replay.capacity_vector_steps, c.train.num_envs, device, num_joints=len(c.robot.joint_names))

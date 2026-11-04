@@ -91,7 +91,8 @@ class WarpTrackingBackend:
         self.start_bin = torch.zeros_like(self.f)
         self.ep_disc_ret = torch.zeros(num_envs, device=device)
         self.ep_ret = torch.zeros_like(self.ep_disc_ret)
-        self.G_max = MAX_STEP_REWARD / (1 - gamma)
+        self.max_step_reward = getattr(mdp, 'max_step_reward', MAX_STEP_REWARD)
+        self.G_max = self.max_step_reward / (1 - gamma)
         self.bin_G = torch.zeros(motion.num_bins, device=device)
         self.bin_w_avg = torch.full_like(self.bin_G, 1 / motion.num_bins)
         self.done_eval = torch.zeros(num_envs, dtype=torch.bool, device=device)
@@ -277,8 +278,9 @@ class WarpTrackingBackend:
         next_frame = torch.minimum(
             frame + 1, self.motion.clip_end[self.motion.clip_id[frame]]
         )
+        reward_context = {} if getattr(self.mdp, 'zest_reward', None) is None else dict(previous_state=state, context=context)
         reward, terms = self.mdp.reward(
-            next_state, next_frame, action, previous, terms=True
+            next_state, next_frame, action, previous, terms=True, **reward_context
         )
         terminated = self.mdp.termination(next_state, next_frame)
         clip_end = next_frame >= self.motion.clip_end[self.motion.clip_id[frame]]
@@ -340,7 +342,7 @@ class WarpTrackingBackend:
             )
             out["ep_len"], out["ep_ret_norm"] = (
                 length,
-                self.ep_ret[ids] / (length * MAX_STEP_REWARD),
+                self.ep_ret[ids] / (length * self.max_step_reward),
             )
             self.reset(ids)
         return out

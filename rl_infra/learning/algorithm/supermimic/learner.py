@@ -89,6 +89,9 @@ class ReferenceLearner:
         self, S, o_hist, a_prev, f, xi, xi_n, g, observation_noise=None
     ):
         a = self.pi(o_hist, g)
+        clip = getattr(self.mdp, 'imagination_action_clip', None)
+        if clip is not None:
+            a = a.clamp(-clip, clip)
         S1 = self.wm.step(S, a, xi_n)
         f1 = f + 1
         o1 = self.mdp.obs(S1, a, xi, f1)
@@ -100,13 +103,26 @@ class ReferenceLearner:
         o_hist = torch.cat((o_hist[:, 1:], o1.unsqueeze(1)), 1)
         return (S1, a, o_hist, f1, self.motion.goal(f1, self.K))
 
-    def _reward_term(self, S, f, a, a_prev):
+    def _reward_term(self, S, f, a, a_prev, previous_state=None, context=None):
+        kwargs = {} if previous_state is None else dict(previous_state=previous_state, context=context)
         return (
-            self.mdp.reward(S, f, a, a_prev),
+            self.mdp.reward(S, f, a, a_prev, **kwargs),
             self.mdp.soft_termination(S, f,
                 tz=getattr(self.args, 'height_temperature', 0.02),
                 tt=getattr(self.args, 'tilt_temperature', 0.04)),
         )
+
+    def bootstrap_value(self, value, *, diagnostics=False):
+        """Optional physical upper bound; regression predictions remain unclipped."""
+        if not getattr(self.args, 'bound_bootstrap', False):
+            return value
+        upper = self.mdp.max_step_reward / (1-self.args.gamma)
+        if diagnostics:
+            raw = value.detach().float()
+            self.last_value_diagnostics = dict(critic_raw_value_mean=float(raw.mean()),
+                critic_raw_value_max=float(raw.max()), critic_value_upper_bound=upper,
+                critic_bootstrap_clipped_fraction=float((raw > upper).float().mean()))
+        return value.clamp_max(upper)
 
     def _critic_input(self, S, f, xi_n, g):
         return torch.cat((self.mdp.critic_features(S, f, xi_n), g), -1)
@@ -188,7 +204,11 @@ class ReferenceLearner:
         flat = lambda xs: torch.stack(xs).flatten(0, 1)
         S_all = tuple((flat([St[i] for St in Ss]) for i in range(6)))
         f_all = flat(Fs)
-        (r, d) = self.reward_term(S_all, f_all, flat(As), flat(Aps))
+        reward_context = {}
+        if getattr(self.mdp, 'zest_reward', None) is not None:
+            reward_context = dict(previous_state=tuple(flat([S0[i]] + [St[i] for St in Ss[:-1]]) for i in range(6)),
+                                  context=xi[None].expand(self.HZ, -1, -1).flatten(0, 1))
+        (r, d) = self.reward_term(S_all, f_all, flat(As), flat(Aps), **reward_context)
         (r, d) = (r.view(self.HZ, B), d.view(self.HZ, B))
         alive = torch.cumprod(1 - d, 0)
         c_t = torch.cat((torch.ones(1, B, device=self.dev), alive[:-1]), 0)
@@ -200,9 +220,9 @@ class ReferenceLearner:
         r_sum = (c_t * r).detach().sum(0)
         (rews, dones) = (r.detach(), d.detach())
         if not self.args.no_critic:
-            J = J + self.args.gamma**self.HZ * c * self.critic(
+            J = J + self.args.gamma**self.HZ * c * self.bootstrap_value(self.critic(
                 self._critic_input(S, f, xi_n, g)
-            )
+            ))
         loss = -J.mean()
         if self.PROFILE:
             torch.cuda.synchronize()
@@ -251,7 +271,7 @@ class ReferenceLearner:
                 )
             self.critic.norm.update(X)
             with torch.no_grad():
-                V = self.critic(X)
+                V = self.bootstrap_value(self.critic(X), diagnostics=True)
                 R = V[-1]
                 targets = []
                 for t in range(self.HZ - 1, -1, -1):
@@ -283,7 +303,7 @@ class ReferenceLearner:
         return (
             loss.detach(),
             v_loss.detach(),
-            (r_sum / self.HZ / 0.1).mean(),
+            (r_sum / self.HZ / getattr(self.mdp, 'max_step_reward', 0.1)).mean(),
             gn.detach(),
             c.mean().detach(),
         )

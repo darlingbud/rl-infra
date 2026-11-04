@@ -124,6 +124,8 @@ class MDP:
         self.critic_feature_dim = self.inv_dim + self.num_joints + motion.body_p.shape[-2]*3 + 9 + self.xi_dim
         self.obs_dim = 3*self.num_joints + 6 + 6*int(reference_orientation)
         self.default_q = default_q
+        self.zest_reward = None
+        self.max_step_reward = MAX_STEP_REWARD
         mid, half = (kin.q_lo + kin.q_hi) / 2, (kin.q_hi - kin.q_lo) / 2
         self.soft_lo, self.soft_hi = (
             mid - half * cfg.soft_limit_factor,
@@ -143,7 +145,10 @@ class MDP:
         return o + (2 * torch.rand_like(o) - 1) * self.obs_noise
 
     # ---------------- reward / termination ----------------
-    def reward(self, S, f, a, a_prev, terms: bool = False):
+    def reward(self, S, f, a, a_prev, terms: bool = False, *, previous_state=None, context=None):
+        if self.zest_reward is not None:
+            from rl_infra.learning.reward.reference_mimic import evaluate
+            return evaluate(self, S, f, a, a_prev, previous_state, context, terms)
         from rl_infra.learning.reward.reference_tracking import evaluate
         return evaluate(self, S, f, a, a_prev, terms)
 

@@ -62,11 +62,15 @@ def paired_rollout(learner, env, frames, *, horizon, mode, seed, observation_noi
             raise FloatingPointError('Nonfinite actor action; physical diagnostic stopped')
         transition = env.step(raw)
         wm_action = transition['a'] if mode == 'physical_policy_recorded_actions' else raw
+        clip = getattr(mdp, 'imagination_action_clip', None)
+        if clip is not None:
+            wm_action = wm_action.clamp(-clip, clip)
         next_state = learner.wm.step(state,wm_action,normalize_xi(context))
         if not all(torch.isfinite(value).all() for value in next_state):
             raise FloatingPointError('Nonfinite imagined state; diagnostic rejected')
         frame += 1
-        reward = mdp.reward(next_state,frame,wm_action,previous)
+        reward_context = {} if getattr(mdp, 'zest_reward', None) is None else dict(previous_state=state, context=context)
+        reward = mdp.reward(next_state,frame,wm_action,previous, **reward_context)
         done = mdp.soft_termination(next_state,frame,
             tz=learner.args.height_temperature,tt=learner.args.tilt_temperature)
         predicted_return += survival*reward

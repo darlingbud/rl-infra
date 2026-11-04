@@ -1,0 +1,33 @@
+"""Existing Go2 Mimic kernels on a fully observable Warp/model transition.
+
+Acceleration is the control-step velocity difference, and PD demand is evaluated
+at the resulting state. Both physics and imagination use these same definitions;
+these are not PhysX's cached final-substep acceleration/torque measurements.
+"""
+import torch
+
+from rl_infra.environment.task.reference_tracking.rotations import mat_to_quat
+from rl_infra.learning.reward.tracking import TrackingState, evaluate as zest_evaluate
+
+
+def evaluate(mdp, state, frame, action, previous_action, previous_state, context, terms=False):
+    if previous_state is None or context is None:
+        raise ValueError('Go2 Mimic rewards require the pre-transition state and raw physical context')
+    reference = mdp.motion.ref_state(frame)
+    def tracking(s):
+        p, rotation, velocity, angular, q, qd = s
+        bp, br, bv, _ = mdp.kin.forward(*s)
+        return TrackingState(p, mat_to_quat(rotation), angular, velocity, q,
+                             bp[:, 1:], mat_to_quat(br[:, 1:]), joint_vel=qd), bv[:, 1:]
+    current, feet_velocity = tracking(state)
+    target, _ = tracking(reference)
+    act = mdp.reward_actuation
+    n = mdp.num_joints
+    target_q = mdp.default_q + context[:, 1:1+n] + action * act['action_scale']
+    torque = act['kp'] * (target_q-state[4]) - act['kd']*state[5]
+    acceleration = (state[5]-previous_state[5])/mdp.reward_dt
+    reward, weighted, _ = zest_evaluate(current, target, action, previous_action,
+        acceleration, torque, mdp.soft_lo, mdp.soft_hi, -act['effort'], act['effort'],
+        mdp.termination(state, frame), mdp.zest_reward, mdp.reward_dt,
+        foot_velocity_w=feet_velocity, contact_force_w=torch.zeros_like(feet_velocity))
+    return (reward, weighted) if terms else reward

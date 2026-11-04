@@ -86,11 +86,16 @@ def policy_update_microbatched(self):
             all_states = tuple(
                 flat([value[i] for value in states]) for i in range(6)
             )
+            reward_context = {}
+            if getattr(self.mdp, 'zest_reward', None) is not None:
+                reward_context = dict(previous_state=tuple(flat([initial_state[i]] + [s[i] for s in states[:-1]]) for i in range(6)),
+                                      context=context[None].expand(self.HZ, -1, -1).flatten(0, 1))
             reward, done = self.reward_term(
                 all_states,
                 flat(frames),
                 flat(actions),
                 flat(previous_actions),
+                **reward_context,
             )
             reward, done = (
                 reward.reshape(self.HZ, size),
@@ -110,9 +115,9 @@ def policy_update_microbatched(self):
             if not self.args.no_critic:
                 objective = objective + self.args.gamma**self.HZ * alive[
                     -1
-                ] * self.critic(
+                ] * self.bootstrap_value(self.critic(
                     self._critic_input(state, frame, normalized, goal)
-                )
+                ))
             loss = -objective.mean() * (size / batch)
             if not torch.isfinite(loss):
                 raise FloatingPointError("Nonfinite imagined objective")
@@ -173,7 +178,7 @@ def policy_update_microbatched(self):
         )
         self.critic.norm.update(x)
         with torch.no_grad():
-            values = self.critic(x)
+            values = self.bootstrap_value(self.critic(x), diagnostics=True)
             carry, targets = values[-1], []
             for t in range(self.HZ - 1, -1, -1):
                 carry = rewards[t] + self.args.gamma * (1 - dones[t]) * (
@@ -207,7 +212,7 @@ def policy_update_microbatched(self):
     return (
         scalar(total_loss),
         value_loss.detach(),
-        scalar(total_reward / self.HZ / 0.1),
+        scalar(total_reward / self.HZ / getattr(self.mdp, 'max_step_reward', 0.1)),
         gradient.detach(),
         scalar(total_survival),
     )

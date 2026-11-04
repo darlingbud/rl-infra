@@ -52,3 +52,17 @@ smoke 保留完整网络、BF16、图捕获、历史10、未来10和H32；仅将
 初始随机策略即有100%片段完成率、归一化回报约0.608，说明这套Go2动作在当前高度／倾斜终止条件下可以靠站立运行到片段结束。完成率不能作为动作跟踪成功率；应结合归一化回报、基座／足端误差和回放判断。两次Actor更新不构成收敛验证。正式4096环境规模和长期收敛尚未验收。
 
 CPU 配置、算法、数据与独立 HoloMotion 源码对照共166项通过，22项 opt-in 测试跳过；另显式执行 G1 SuperMimic／PPO 两项真实 GPU 生命周期回归，均通过。启用 torch.compile 的 Go2 smoke 同样完成40次WM、2次Actor、40次Critic更新，物理容量溢出与求解迭代限制均为0，TorchScript CPU 对齐最大误差为0。episode-boundary 恢复后继续5向量步，新增20次WM、2次Actor、40次Critic更新；Replay旧尾部切断标记和Actor观测归一化计数216均核验通过。首次WM编译更新36.5秒、首次Actor／Critic编译更新43.2秒；该小规模测试不能作为4096环境吞吐基准。既有服务器 G1 长训练使用独立源码快照，不受本地修改影响。新导出仍是双输入 TorchScript 推理接口，尚非 lowlevel-runtime 的 Go2 动作部署包。
+
+## 2026年11月4日 Go2 Mimic 奖励实验
+
+新入口为 `supermimic_go2_warp54_mimic`，smoke 为 `supermimic_go2_warp54_mimic_smoke`。嵌套 `reward.mimic` 直接组合 `configs/learning/reward/mimic.yaml`，计算复用 `learning/reward/tracking.py`；此前的 G1 和 Go2 原配方保持原默认行为。
+
+恢复基座位置3、姿态3、关节位置1.5、四足局部位置3、存活1；恢复动作差L2、加速度L2、90%执行器软力矩限位和软关节位置限位惩罚。有效指数尺度分别为位置0.1m、姿态0.2rad、关节RMS0.2rad、四足四次方均值0.02m。关闭的基座速度、关节速度、动作幅度和接触惩罚仍为0。正奖励上限为每步0.23，完整片段评测和课程归一化使用这一分母，不能直接与旧配方0.1分母下的回报比较。
+
+真实仿真与想象奖励共用前后状态：加速度为控制步关节速度差除以0.02秒；computed torque 为控制步末状态重建的未饱和PD需求，包含实际关节零偏上下文。这与旧 PhysX 的末物理子步缓存量存在时序差异，不宣称逐数值完全复现。没有将零接触力当作监督；缺少接触力时禁止开启接触惩罚。
+
+本实验仍使用默认姿态残差动作，不改为旧 Mimic 的参考关节残差。想象动作也裁剪到执行端的±20，使模型输入、历史上一动作和重建PD一致。这是显式的Go2实验变化，HoloMotion原实现仍使用无裁剪想象动作。
+
+`algorithm.bound_bootstrap=true` 仅限制 Actor 末端 bootstrap 和 Critic lambda-return 中的价值输入上界，不限制 Critic 回归预测，不截断负价值。上界来自 `max_step_reward/(1-gamma)=23`。HoloMotion源 `imagination.py` 原本直接使用未限制的Critic值；本实验针对旧运行出现的上千价值过估计加入保护，默认关闭以保留源对照。日志新增原始价值均值／最大值／越界比例，并记录各奖励分项。保存间隔1800秒，评测仍1800秒，训练预算7200秒；旧运行与checkpoint保留。
+
+新配方验证：CPU回归167项通过、27项可选测试跳过；显式指定固定HoloMotion源码的独立对照3项通过。本地RTX4060编译版完整网络smoke完成22向量步、176真实transition、40次WM、2次Actor和40次Critic更新；初始／最终54片段评测、完整checkpoint和TorchScript导出均完成，物理容量溢出及求解迭代限制为0。该短测验证执行链路与有限数值，不代表新配方已收敛。

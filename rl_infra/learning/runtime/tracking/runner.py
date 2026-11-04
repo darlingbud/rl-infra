@@ -83,7 +83,8 @@ def evaluate(c, model, motion, mdp, policy):
             root_error_sum += torch.where(active,root_error,0.)
             body_error_sum += torch.where(active,body_error,0.)
         planned = motion.clip_len-1
-        scores = returns/(planned*MAX_STEP_REWARD)
+        max_step_reward = getattr(mdp, "max_step_reward", MAX_STEP_REWARD)
+        scores = returns/(planned*max_step_reward)
         completed = (executed == planned) & ~env.failed_eval
         result = {'names':motion.names,'normalized_return':float(scores.mean()),
                   'completed_clip_fraction':float(completed.float().mean()),
@@ -95,8 +96,9 @@ def evaluate(c, model, motion, mdp, policy):
             evaluation_protocol={'mode':('rl_infra_go2_warp_execution_clip_v1' if c.robot.name == 'go2_12dof_reference' else 'rl_infra_g1_warp_execution_clip_v1'),
                                  'action_clip':float(c.action.execution_clip),
                                  'holomotion_native_action_clip':None},
-            reward_denominator='0.1 multiplied by full planned transitions, including unexecuted failure tails',
-            frame_weighted_normalized_return=float(returns.sum()/(MAX_STEP_REWARD*planned.sum())),
+            reward_denominator=f'{max_step_reward:g} multiplied by full planned transitions, including unexecuted failure tails',
+            reward_kind=c.reward.kind, max_step_reward=max_step_reward,
+            frame_weighted_normalized_return=float(returns.sum()/(max_step_reward*planned.sum())),
             evaluated_clips=env.N,observation_noise=False,reset_noise=False,
             domain_randomization=False,foot_friction=1.0,control_interval_s=float(c.sim.control_dt),
             clips=[dict(name=name,normalized_return=float(scores[i]),total_reward=float(returns[i]),
@@ -292,6 +294,7 @@ def run(experiment, output):
                         imagined_normalized_step_reward=float(values[2]),
                         actor_gradient_norm_before_clipping=float(values[3]),
                         imagined_survival=float(values[4]))
+                    metrics.update(getattr(learner, 'last_value_diagnostics', {}))
                     duration = time.monotonic()-policy_started
                     step_timing['actor_critic_update_host_s'] += duration
                     for key,value in learner.last_policy_timing.items():
@@ -360,6 +363,10 @@ def run(experiment, output):
             with (output/'metrics.jsonl').open('a') as stream: stream.write(json.dumps(record,allow_nan=False)+'\n')
             for key,value in clock.items(): writer.add_scalar('clock/'+key,value,clock['real_vector_steps'])
             writer.add_scalar('reward/real_mean_step_reward',mean_reward,clock['real_vector_steps'])
+            writer.add_scalar('reward/real_normalized_mean_step_reward',mean_reward/mdp.max_step_reward,clock['real_vector_steps'])
+            if mdp.zest_reward is not None:
+                for key,value in transition['terms'].items():
+                    writer.add_scalar('RewardTerms/'+key,float(value.mean()),clock['real_vector_steps'])
             for key,value in metrics.items(): writer.add_scalar('optimization/'+key,value,clock['real_vector_steps'])
             for key,value in step_timing.items(): writer.add_scalar('Timing/'+key,value,clock['real_vector_steps'])
             if elapsed() >= next_save:

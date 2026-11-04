@@ -4,7 +4,7 @@ from typing import List, Optional
 
 from omegaconf import MISSING
 
-from rl_infra.config.schema import Collection, Machine
+from rl_infra.config.schema import Collection, Machine, Reward as MimicReward
 
 
 @dataclass
@@ -71,6 +71,7 @@ class Reward:
     action_rate_weight: float = MISSING
     joint_limit_weight: float = MISSING
     soft_limit_factor: float = MISSING
+    mimic: Optional[MimicReward] = None
 
 
 @dataclass
@@ -138,6 +139,7 @@ class Algorithm:
     gamma: float = MISSING
     lam: float = MISSING
     exploration_std: float = MISSING
+    bound_bootstrap: bool = False
     critic_epochs: Optional[int] = None
     critic_minibatches: Optional[int] = None
     lr_decay_updates: Optional[int] = None

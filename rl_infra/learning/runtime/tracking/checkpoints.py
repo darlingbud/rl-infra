@@ -35,7 +35,9 @@ def make_contract(experiment, runtime):
     for name in ('environment/motion/reference_hdf5.py','environment/motion/reference_board.py','backends/mujoco_warp/tracking.py',
                  'learning/network/reference_tracking.py','learning/normalization/reference.py',
                  'learning/action/reference_tracking.py','learning/observation/reference_tracking.py',
-                 'learning/reward/reference_tracking.py','policy/reference_tracking.py'):
+                 'learning/reward/reference_tracking.py','learning/reward/reference_mimic.py',
+                 'learning/reward/tracking.py','config/reward.py','environment/robot/quaternion.py',
+                 'policy/reference_tracking.py'):
         path = experiment.root/'rl_infra'/name
         code[str(path.relative_to(experiment.root))] = file_digest(path)
     return {'shared_configuration':shared_configuration(c),

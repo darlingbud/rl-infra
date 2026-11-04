@@ -1,0 +1,16 @@
+# @package _global_
+# Go2 Mimic reward kernels; retain the Warp default-pose action contract.
+defaults:
+  - supermimic_go2_warp54
+  - /learning/reward@reward.mimic: mimic
+  - _self_
+name: supermimic_go2_warp54_mimic
+reward:
+  kind: go2_mimic
+  mimic:
+    zest:
+      keybody_names: [FL_foot, FR_foot, RL_foot, RR_foot]
+algorithm:
+  bound_bootstrap: true
+train:
+  checkpoint_interval_s: 1800.0

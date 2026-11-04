@@ -1,0 +1,13 @@
+# @package _global_
+defaults:
+  - supermimic_go2_warp54_smoke
+  - /learning/reward@reward.mimic: mimic
+  - _self_
+name: supermimic_go2_warp54_mimic_smoke
+reward:
+  kind: go2_mimic
+  mimic:
+    zest:
+      keybody_names: [FL_foot, FR_foot, RL_foot, RR_foot]
+algorithm:
+  bound_bootstrap: true

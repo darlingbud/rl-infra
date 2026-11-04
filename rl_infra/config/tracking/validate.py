@@ -43,7 +43,7 @@ def validate(c):
         'task.kind': ('reference_tracking',), 'observation.kind': ('reference_proprioception',),
         'observation.history_initialization': ('repeat_first',),
         'action.kind': ('default_pose_scaled_residual',), 'action.previous_action': ('executed',),
-        'reward.kind': ('reference_tracking',), 'network.kind': ('reference_encoder_decoder',),
+        'reward.kind': ('reference_tracking', 'go2_mimic'), 'network.kind': ('reference_encoder_decoder',),
         'normalization.kind': ('running_mean_variance',), 'normalization.actor_source': ('real_only',),
         'normalization.critic_source': ('algorithm_reference',), 'normalization.update_boundary': ('algorithm_reference',),
         'algorithm.name': ('supermimic', 'reference_ppo'), 'train.resume_mode': ('none','weights_only','episode_boundary'),
@@ -51,6 +51,18 @@ def validate(c):
     }.items():
         check(OmegaConf.select(c, key) in allowed, key, 'unsupported value in source migration')
     check(c.motion.quaternion_order == ('wxyz' if c.motion.format == 'board_npz' else 'xyzw'), 'motion.quaternion_order', 'format quaternion order mismatch')
+    if c.reward.kind == 'go2_mimic':
+        from rl_infra.config.reward import validate_config
+        check(c.robot.name == 'go2_12dof_reference' and c.reward.mimic is not None,
+              'reward.mimic', 'Go2 Mimic reward requires Go2 and a ZEST recipe')
+        validate_config(c.reward.mimic)
+        check(list(c.reward.mimic.zest.keybody_names) == profile['tracked_bodies'][1:],
+              'reward.mimic.zest.keybody_names', 'requires the four feet in SDK order')
+        check(c.reward.mimic.zest.torque_source == 'computed', 'reward.mimic.zest.torque_source', 'requires reconstructed PD demand')
+        check(all(c.reward.mimic.terms[k].weight == 0 for k in ('feet_slip','feet_contact_force')),
+              'reward.mimic.terms', 'contact rewards require measured/predicted contact forces, unavailable in the Warp state')
+    else:
+        check(c.reward.mimic is None, 'reward.mimic', 'unused nested reward recipe')
     check((c.train.checkpoint is None) == (c.train.resume_mode == 'none'), 'train.checkpoint', 'checkpoint must be selected exactly when a recovery mode is requested')
     check(c.train.resume_mode == 'none' or c.sim.backend == 'mujoco_warp', 'train.resume_mode', 'PhysX recovery is not supported')
     for key in ('encoder_hidden', 'decoder_hidden', 'critic_hidden', 'world_hidden'):
