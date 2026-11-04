@@ -1,0 +1,54 @@
+{
+  "schema_version": "rl-infra.expert-reference-set.v1",
+  "dataset_id": "board_jump_forward",
+  "robot_interface_id": "go2-12dof-v1",
+  "fps": 50.0,
+  "clip_count": 1,
+  "total_frames": 81,
+  "sample_span_s": 1.6,
+  "playback_duration_s": 1.62,
+  "source": {
+    "archive_name": "board-actions-all54-backup-20261030.zip",
+    "archive_sha256": "3bb493c4468b6cc1b2f0759c740c8a2932689dd0e5f15e178402f31835b9397d",
+    "catalog": "records/supplement11/all54-manifest.json"
+  },
+  "asset": {
+    "id": "go2-training-urdf",
+    "manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde"
+  },
+  "boundary_policy": "independent nonperiodic clips; never concatenate/interpolate across clips",
+  "preserved_fields": [
+    "joint_pos",
+    "joint_vel",
+    "body_pos_w",
+    "body_quat_w",
+    "body_lin_vel_w",
+    "body_ang_vel_w"
+  ],
+  "generated_fields": [
+    "timestamps",
+    "contact_state"
+  ],
+  "contacts": "estimated from target-URDF sphere-bottom height/speed hysteresis",
+  "raw_actions_available": false,
+  "contains_policy_weights": false,
+  "physics_or_convergence_verified": false,
+  "clips": [
+    {
+      "action_id": "dstudio_jump_forward",
+      "display_name": "1028_四脚蓄力向前跳",
+      "source_version": "20261029.model6999",
+      "path": "dstudio_jump_forward",
+      "frame_count": 81,
+      "fps": 50.0,
+      "sample_span_s": 1.6,
+      "playback_duration_s": 1.62,
+      "package_sha256": "55a02a3ca44a282b174cf6001f70b7449e354fa282c381f9981600c0f96897ac",
+      "motion_npz_sha256": "f3cfaeb157148ed9033be922308380cb29adea05afd227abfd93fba53dea970b",
+      "motion_manifest_sha256": "286a89940456968a2aafb8de89059ca81b272f2ff3a9dbd8362f123f8e222d6c",
+      "validation_sha256": "8d1beb90666b12efebfa2e88fca377b8be5d786f4645a600e5250f5c50ce3f87",
+      "reference_fk_position_max_m": 2.81033182950262e-08,
+      "reference_fk_orientation_max_rad": 0.0003083662035995642
+    }
+  ]
+}

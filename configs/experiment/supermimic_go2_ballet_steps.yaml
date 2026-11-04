@@ -1,0 +1,10 @@
+# @package _global_
+# Single complete 芭蕾步 clip; shared public SuperMimic training recipe.
+defaults:
+  - supermimic_go2_warp54_mimic
+  - _self_
+name: supermimic_go2_ballet_steps
+motion:
+  manifest: assets/motions/board_actions54/ballet_steps_manifest.json
+train:
+  checkpoint_keep_last: 3

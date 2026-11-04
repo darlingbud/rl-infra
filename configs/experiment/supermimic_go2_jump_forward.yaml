@@ -1,0 +1,10 @@
+# @package _global_
+# Single complete 向前跳 clip; shared public SuperMimic training recipe.
+defaults:
+  - supermimic_go2_warp54_mimic
+  - _self_
+name: supermimic_go2_jump_forward
+motion:
+  manifest: assets/motions/board_actions54/jump_forward_manifest.json
+train:
+  checkpoint_keep_last: 3
