@@ -394,7 +394,14 @@ def compose_experiment(root=None, overrides=None) -> ComposedExperiment:
         if raw.get('runtime') == 'ohmyamp':
             from rl_infra.config.multi_turn import MultiTurnExperiment, MultiTurnComposedExperiment, validate as validate_multi_turn
             schema, validator, composed_type = MultiTurnExperiment, validate_multi_turn, MultiTurnComposedExperiment
-        config = OmegaConf.merge(OmegaConf.structured(schema), raw)
+        structured = OmegaConf.structured(schema)
+        if raw.get('runtime') == 'tracking_shared':
+            # Go2 and PPO use exactly the same strict reward dataclass. The G1
+            # source reward remains a distinct, explicitly selected contract.
+            from rl_infra.config.schema import Reward as CommonReward
+            from rl_infra.config.tracking.schema import Reward as ReferenceReward
+            structured.reward = OmegaConf.structured(CommonReward if raw.reward.kind == 'zest' else ReferenceReward)
+        config = OmegaConf.merge(structured, raw)
         OmegaConf.to_container(config, resolve=True, throw_on_missing=True)
         OmegaConf.resolve(config)
         validator(config)

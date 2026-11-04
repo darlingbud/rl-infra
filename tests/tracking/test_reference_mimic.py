@@ -24,7 +24,7 @@ def task(tmp_path_factory):
 def test_recipe_matches_existing_mimic_weights_and_parameters(task):
     ex, _, mdp = task
     original = compose_experiment(overrides=['experiment=mimic_control_transition']).config.reward
-    assert ex.config.reward.mimic == original
+    assert ex.config.reward == original
     assert mdp.max_step_reward == pytest.approx(.23)
 
 
@@ -110,7 +110,7 @@ def test_full_and_micro_rollouts_accept_transition_context(task,microbatch):
 def test_contact_penalties_cannot_silently_use_missing_forces():
     with pytest.raises(ValueError,match='contact rewards require'):
         compose_experiment(overrides=['experiment=supermimic_go2_warp54_mimic',
-            'reward.mimic.terms.feet_slip.weight=-.1'])
+            'reward.terms.feet_slip.weight=-.1'])
 
 
 def test_ppo_common_entry_and_supermimic_adapter_match_all_terms_and_gradients(task):
@@ -148,3 +148,24 @@ def test_old_mimic_semantics_are_preserved_and_new_recipe_is_explicit():
     assert old.action.clip is None
     assert new.reward.zest.input_semantics=='control_transition_v1'
     assert new.action.clip==20. and not new.action.clip_target_to_limits
+
+
+@pytest.mark.parametrize('experiment',['supermimic_go2_warp54_mimic',
+    'supermimic_go2_warp54_mimic_smoke','supermimic_go2_ballet_turn_2cm'])
+def test_single_public_reward_schema_config_and_override_for_all_algorithms(experiment):
+    from omegaconf import OmegaConf
+    from rl_infra.config.schema import Reward
+    override='reward.terms.joint_position.weight=0.7'
+    ppo=compose_experiment(overrides=['experiment=mimic_control_transition',override]).config.reward
+    supermimic=compose_experiment(overrides=['experiment='+experiment,override]).config.reward
+    assert OmegaConf.get_type(ppo) is Reward
+    assert OmegaConf.get_type(supermimic) is Reward
+    assert OmegaConf.to_container(ppo,resolve=True)==OmegaConf.to_container(supermimic,resolve=True)
+    assert 'mimic' not in supermimic
+    assert 'body_pos_std' not in supermimic
+    assert supermimic.terms.joint_position.weight==.7
+
+
+def test_public_reward_remains_strict_despite_selecting_schema_by_kind():
+    with pytest.raises(ValueError,match='not in .Reward'):
+        compose_experiment(overrides=['experiment=supermimic_go2_warp54_mimic','++reward.typo_weight=1'])

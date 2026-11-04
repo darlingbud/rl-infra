@@ -6,10 +6,8 @@ defaults:
   - override /environment/sim@sim: reference_go2_warp
   - override /learning/action@action: reference_tracking_residual
   - override /environment/motion@motion: board54_reference
+  - override /learning/reward@reward: reference_tracking_go2
   - _self_
 name: supermimic_go2_warp54
 task:
   height_error_m: 0.15
-reward:
-  body_pos_std: 0.1
-  root_pos_std: 0.15

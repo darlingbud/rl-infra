@@ -3,6 +3,7 @@
 # Distinct recipe: historical mimic checkpoints retain backend_native semantics.
 defaults:
   - mimic
+  - override /learning/reward@reward: go2_control_transition
   - _self_
 name: mimic_control_transition
 action:
@@ -10,8 +11,3 @@ action:
   squash: none
   clip: 20.0
   clip_target_to_limits: false
-reward:
-  zest:
-    input_semantics: control_transition_v1
-    transition_height_error_m: 0.15
-    transition_tilt_error: 0.8

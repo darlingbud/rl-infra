@@ -20,11 +20,15 @@ def make_task(c, kinematics, motion, *, device):
     from rl_infra.environment.task.reference_tracking.mdp import MDP, RewardCfg
     from rl_infra.environment.task.reference_tracking.robot import reference_robot
     r = c.reward
-    cfg = RewardCfg(**{name: r[name] for name in ('body_pos_std', 'body_ori_std', 'body_linvel_std',
-                                               'body_angvel_std', 'root_pos_std', 'root_ori_std')},
-                    w_action_rate=r.action_rate_weight, w_joint_limit=r.joint_limit_weight,
-                    soft_limit_factor=r.soft_limit_factor, term_height=c.task.height_error_m,
-                    term_tilt=c.task.tilt_error)
+    if r.kind == 'zest':
+        cfg = RewardCfg(soft_limit_factor=c.robot.soft_joint_limit_factor,
+                        term_height=c.task.height_error_m,term_tilt=c.task.tilt_error)
+    else:
+        cfg = RewardCfg(**{name: r[name] for name in ('body_pos_std', 'body_ori_std', 'body_linvel_std',
+                                                   'body_angvel_std', 'root_pos_std', 'root_ori_std')},
+                        w_action_rate=r.action_rate_weight, w_joint_limit=r.joint_limit_weight,
+                        soft_limit_factor=r.soft_limit_factor, term_height=c.task.height_error_m,
+                        term_tilt=c.task.tilt_error)
     profile = reference_robot(c.robot.name)
     if c.robot.actuation is not None:
         profile.update({key:list(values) for key, values in c.robot.actuation.items()})
@@ -36,15 +40,16 @@ def make_task(c, kinematics, motion, *, device):
     mdp.action_scale = torch.tensor(profile['action_scale'], device=device)
     if c.action.kind == 'reference_pose_scaled_residual':
         mdp.imagination_action_clip = c.action.execution_clip
-    if r.kind == 'go2_mimic':
+    if r.kind in ('go2_mimic','zest'):
         from omegaconf import OmegaConf
-        mdp.zest_reward = OmegaConf.to_object(r.mimic)
+        recipe = r if r.kind == 'zest' else r.mimic
+        mdp.zest_reward = OmegaConf.to_object(recipe)
         mdp.reward_dt = c.sim.control_dt
         mdp.imagination_action_clip = c.action.execution_clip
         mdp.reward_actuation = {k: torch.tensor(profile[k], device=device)
                                for k in ('kp','kd','effort','action_scale')}
         # Every positive kernel is <= 1; all other terms are nonpositive.
-        mdp.max_step_reward = c.sim.control_dt * sum(max(0., t.weight) for t in r.mimic.terms.values())
+        mdp.max_step_reward = c.sim.control_dt * sum(max(0., t.weight) for t in recipe.terms.values())
     if not c.observation.noise:
         mdp.obs_noise.zero_()
     return mdp

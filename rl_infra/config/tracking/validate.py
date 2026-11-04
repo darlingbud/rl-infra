@@ -63,7 +63,7 @@ def validate(c):
         'task.kind': ('reference_tracking',), 'observation.kind': ('reference_proprioception',),
         'observation.history_initialization': ('repeat_first',),
         'action.kind': ('default_pose_scaled_residual', 'reference_pose_scaled_residual'), 'action.previous_action': ('executed',),
-        'reward.kind': ('reference_tracking', 'go2_mimic'), 'network.kind': ('reference_encoder_decoder',),
+        'reward.kind': ('reference_tracking', 'go2_mimic', 'zest'), 'network.kind': ('reference_encoder_decoder',),
         'normalization.kind': ('running_mean_variance',), 'normalization.actor_source': ('real_only',),
         'normalization.critic_source': ('algorithm_reference',), 'normalization.update_boundary': ('algorithm_reference',),
         'algorithm.name': ('supermimic', 'reference_ppo'), 'train.resume_mode': ('none','weights_only','episode_boundary'),
@@ -73,21 +73,23 @@ def validate(c):
     check(c.motion.quaternion_order == ('wxyz' if c.motion.format == 'board_npz' else 'xyzw'), 'motion.quaternion_order', 'format quaternion order mismatch')
     check(c.action.kind != 'reference_pose_scaled_residual' or c.robot.name == 'go2_12dof_reference',
           'action.kind', 'reference residual is the Go2 recipe; preserve the G1 source action contract')
-    if c.reward.kind == 'go2_mimic':
+    if c.reward.kind in ('go2_mimic','zest'):
         from rl_infra.config.reward import validate_config
-        check(c.robot.name == 'go2_12dof_reference' and c.reward.mimic is not None,
-              'reward.mimic', 'Go2 Mimic reward requires Go2 and a ZEST recipe')
-        validate_config(c.reward.mimic)
-        if c.reward.mimic.zest.input_semantics == 'control_transition_v1':
-            check(c.task.height_error_m == c.reward.mimic.zest.transition_height_error_m and
-                  c.task.tilt_error == c.reward.mimic.zest.transition_tilt_error,
-                  'reward.mimic.zest', 'transition termination must match task thresholds')
+        recipe = c.reward if c.reward.kind == 'zest' else c.reward.mimic
+        check(c.robot.name == 'go2_12dof_reference' and recipe is not None,
+              'reward', 'Go2 tracking requires Go2 and a ZEST recipe')
+        validate_config(recipe)
+        check(0 < c.robot.soft_joint_limit_factor <= 1., 'robot.soft_joint_limit_factor', 'expected fraction in (0,1]')
+        if recipe.zest.input_semantics == 'control_transition_v1':
+            check(c.task.height_error_m == recipe.zest.transition_height_error_m and
+                  c.task.tilt_error == recipe.zest.transition_tilt_error,
+                  'reward.zest', 'transition termination must match task thresholds')
             check(c.action.execution_clip == 20., 'action.execution_clip', 'transition reward version requires clip 20')
-        check(list(c.reward.mimic.zest.keybody_names) == profile['tracked_bodies'][1:],
-              'reward.mimic.zest.keybody_names', 'requires the four feet in SDK order')
-        check(c.reward.mimic.zest.torque_source == 'computed', 'reward.mimic.zest.torque_source', 'requires reconstructed PD demand')
-        check(all(c.reward.mimic.terms[k].weight == 0 for k in ('feet_slip','feet_contact_force')),
-              'reward.mimic.terms', 'contact rewards require measured/predicted contact forces, unavailable in the Warp state')
+        check(list(recipe.zest.keybody_names) == profile['tracked_bodies'][1:],
+              'reward.zest.keybody_names', 'requires the four feet in SDK order')
+        check(recipe.zest.torque_source == 'computed', 'reward.zest.torque_source', 'requires reconstructed PD demand')
+        check(all(recipe.terms[k].weight == 0 for k in ('feet_slip','feet_contact_force')),
+              'reward.terms', 'contact rewards require measured/predicted contact forces, unavailable in the Warp state')
     else:
         check(c.reward.mimic is None, 'reward.mimic', 'unused nested reward recipe')
     check((c.train.checkpoint is None) == (c.train.resume_mode == 'none'), 'train.checkpoint', 'checkpoint must be selected exactly when a recovery mode is requested')
@@ -95,11 +97,12 @@ def validate(c):
     for key in ('encoder_hidden', 'decoder_hidden', 'critic_hidden', 'world_hidden'):
         values = c.network[key]
         check(bool(values) and all(type(v) is int and v > 0 for v in values), 'network.'+key, 'expected positive layer widths')
-    check(math.isfinite(c.reward.soft_limit_factor) and 0 < c.reward.soft_limit_factor <= 1, 'reward.soft_limit_factor', 'expected (0,1]')
-    for key in ('body_pos_std', 'body_ori_std', 'body_linvel_std', 'body_angvel_std', 'root_pos_std', 'root_ori_std'):
-        check(math.isfinite(c.reward[key]) and c.reward[key] > 0, 'reward.'+key, 'expected positive scale')
-    for key in ('action_rate_weight', 'joint_limit_weight'):
-        check(math.isfinite(c.reward[key]) and c.reward[key] <= 0, 'reward.'+key, 'expected finite nonpositive penalty weight')
+    if c.reward.kind != 'zest':
+        check(math.isfinite(c.reward.soft_limit_factor) and 0 < c.reward.soft_limit_factor <= 1, 'reward.soft_limit_factor', 'expected (0,1]')
+        for key in ('body_pos_std', 'body_ori_std', 'body_linvel_std', 'body_angvel_std', 'root_pos_std', 'root_ori_std'):
+            check(math.isfinite(c.reward[key]) and c.reward[key] > 0, 'reward.'+key, 'expected positive scale')
+        for key in ('action_rate_weight', 'joint_limit_weight'):
+            check(math.isfinite(c.reward[key]) and c.reward[key] <= 0, 'reward.'+key, 'expected finite nonpositive penalty weight')
     check(0 <= c.algorithm.gamma < 1 and 0 <= c.algorithm.lam <= 1, 'algorithm.gamma/lam', 'invalid discount or lambda')
     check(math.isfinite(c.algorithm.exploration_std) and c.algorithm.exploration_std >= 0, 'algorithm.exploration_std', 'expected nonnegative finite std')
     a = c.algorithm

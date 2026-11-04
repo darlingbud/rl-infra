@@ -1,6 +1,6 @@
 """Strict shared-task schema; tunable defaults belong to Hydra YAML recipes."""
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from omegaconf import MISSING
 
@@ -9,6 +9,7 @@ from rl_infra.config.schema import Collection, Machine, Reward as MimicReward
 
 @dataclass
 class Robot:
+    soft_joint_limit_factor: float = 0.9
     name: str = MISSING
     urdf: Optional[str] = None
     mjcf_manifest: Optional[str] = None
@@ -204,7 +205,8 @@ class TrackingExperiment:
     task: Task = field(default_factory=Task)
     observation: Observation = field(default_factory=Observation)
     action: Action = field(default_factory=Action)
-    reward: Reward = field(default_factory=Reward)
+    # compose_experiment installs the strict reward schema selected by kind.
+    reward: Any = MISSING
     network: Network = field(default_factory=Network)
     normalization: Normalization = field(default_factory=Normalization)
     algorithm: Algorithm = field(default_factory=Algorithm)
