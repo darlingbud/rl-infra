@@ -1,0 +1,9 @@
+# Engine-independent Go2 nominal controls in robot standard order.
+joint_names: [FL_hip_joint, FL_thigh_joint, FL_calf_joint, FR_hip_joint, FR_thigh_joint, FR_calf_joint, RL_hip_joint, RL_thigh_joint, RL_calf_joint, RR_hip_joint, RR_thigh_joint, RR_calf_joint]
+standing_joint_pos: [0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5]
+stiffness: {hip_joint: 20.0, thigh_joint: 20.0, calf_joint: 40.0}
+damping: {hip_joint: 1.0, thigh_joint: 1.0, calf_joint: 2.0}
+effort_limit: {hip_joint: 23.5, thigh_joint: 23.5, calf_joint: 45.0}
+interface_id: go2-12dof-v1
+keybody_names: [FL_foot, FR_foot, RL_foot, RR_foot]
+tracked_bodies: [base, FL_foot, FR_foot, RL_foot, RR_foot]

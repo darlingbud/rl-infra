@@ -8,4 +8,4 @@ zest:
   input_semantics: control_transition_v1
   transition_height_error_m: ${termination.height_error_m}
   transition_tilt_error: ${termination.tilt_error}
-  keybody_names: [FL_foot, FR_foot, RL_foot, RR_foot]
+  keybody_names: ${robot.keybody_names}

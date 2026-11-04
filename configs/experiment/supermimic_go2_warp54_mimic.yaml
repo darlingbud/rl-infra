@@ -4,6 +4,7 @@ defaults:
   - supermimic_go2_warp54
   - override /robot@robot: go2_standard
   - override /task@task: reference_tracking_transition
+  - override /model/action@action: control_transition_reference
   - override /task/reward@reward: go2_control_transition
   - _self_
 # Geometry migration: standard foot link origins; old native-contact checkpoints are incompatible.

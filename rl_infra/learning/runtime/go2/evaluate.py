@@ -143,7 +143,7 @@ def main(argv=None):
         with simulation_arguments():
             app=AppLauncher(headless=True,device=c.machine.device).app
         from rl_infra.backends.isaaclab.joint_env import JointReferenceEnv,environment_config
-        from rl_infra.learning.runtime.go2.task import Go2Task,TransitionObserver
+        from rl_infra.backends.isaaclab.control_task_adapter import Go2Task,TransitionObserver
         cfg=environment_config(c,asset,Path(ex.paths()['robot.asset_manifest']),library,args.output/'asset_cache')
         env=JointReferenceEnv(cfg,c,library,asset,evaluation_start_frames=starts)
         task=Go2Task(env,ex.paths()['robot.asset_manifest']);observer=TransitionObserver(task);env.collection_observer=observer

@@ -4,3 +4,13 @@ future_frames: 10
 reference_orientation: false
 noise: true
 history_initialization: repeat_first
+# Uniform proprioceptive augmentation, in raw feature units before normalization.
+noise_distribution: uniform
+noise_half_width:
+  joint_position: 0.01
+  joint_velocity: 0.5
+  angular_velocity: 0.2
+  gravity: 0.05
+  previous_action: 0.0
+  reference_orientation: 0.05
+goal_joint_velocity_scale: 0.1

@@ -1,18 +1,13 @@
 defaults:
+  - go2_nominal
   - go2_keypoints
   - _self_
-standing_joint_pos: [0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5]
-joint_names: [FL_hip_joint, FL_thigh_joint, FL_calf_joint, FR_hip_joint, FR_thigh_joint, FR_calf_joint, RL_hip_joint, RL_thigh_joint, RL_calf_joint, RR_hip_joint, RR_thigh_joint, RR_calf_joint]
 # Go2 完整配置：合并原 go2 -> go2_dual -> go2_mimic 的有效参数。
 # 由 experiment/mimic 组合（共用件）；源资产与运行时加载后的质量仍需独立核验。
 name: go2
-interface_id: go2-12dof-v1
 # 训练资产别名指向 Isaac Lab 模型；MuJoCo 模型单独声明。
 asset_manifest: ${robot.models.isaaclab.asset_manifest}
 # 名义 PD，按关节类型解析到策略/执行器顺序；实验可覆盖。
-stiffness: {hip_joint: 20.0, thigh_joint: 20.0, calf_joint: 40.0}
-damping: {hip_joint: 1.0, thigh_joint: 1.0, calf_joint: 2.0}
-effort_limit: {hip_joint: 23.5, thigh_joint: 23.5, calf_joint: 45.0}
 # 电机折算到关节的附加惯量，单位 kg·m²；不是连杆质量或阻尼。
 armature: {hip_joint: 0.01, thigh_joint: 0.01, calf_joint: 0.02}
 # 理想显式PD + 配置静态限幅，不启用力矩—转速包络。
@@ -43,7 +38,6 @@ viscous_friction: ${sim.robot.models.mujoco.viscous_friction}
 #   且 mu 乘的传递力随动作变化，等效库仑力矩不是常数。若训练异常先降到 0.05（PhysX 默认）。
 joint_friction_coeff: ${sim.robot.models.isaaclab.joint_friction_coeff}
 # 轨迹跟随的关键刚体及参考运动学一致性校验容差。
-keybody_names: [FL_foot, FR_foot, RL_foot, RR_foot]
 reference_position_tolerance_m: 0.005
 reference_orientation_tolerance_rad: 0.02
 models:

@@ -1,0 +1,9 @@
+# One public action contract for both native and reference state adapters.
+kind: reference_residual
+standing_pose_source: robot_definition
+previous_action: executed
+scale: {hip_joint: 0.125, thigh_joint: 0.25, calf_joint: 0.25}
+squash: none
+clip: 20.0
+execution_clip: ${action.clip}  # checked legacy read alias
+clip_target_to_limits: false

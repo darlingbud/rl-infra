@@ -5,7 +5,7 @@ defaults:
   - override /robot@robot: go2_standard
   - override /sim@sim: mujoco/go2_warp
   - override /task/motion@motion: board54_reference
-  - override /model/action@action: reference_tracking_residual
+  - override /model/action@action: control_transition_reference
   - override /task@task: reference_tracking_transition
   - override /task/reward@reward: go2_control_transition
   - _self_

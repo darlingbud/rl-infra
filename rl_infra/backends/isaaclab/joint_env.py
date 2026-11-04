@@ -118,6 +118,8 @@ class JointReferenceEnv(DirectRLEnv):
         # are not part of a control step. Keep the original config for snapshots.
         from omegaconf import OmegaConf
         self.reward_config = OmegaConf.to_object(c.reward)
+        self.termination_settings = OmegaConf.to_object(c.termination)
+        self.public_termination = c.termination.kind == 'height_tilt_v1'
         names = motion.arrays['joint_names'].tolist()
         from rl_infra.learning.action.scale import resolve_scale
         self.action_scale = torch.as_tensor(resolve_scale(c.action.scale,names),device=self.device,dtype=torch.float32)
@@ -347,7 +349,7 @@ class JointReferenceEnv(DirectRLEnv):
         from rl_infra.environment.task.motion_tracking import evaluate_termination
         c = self.project_config.task
         data, ref = self.robot.data, self.step_reference
-        if self.transition_reward:
+        if self.public_termination:
             from rl_infra.environment.task.motion_tracking import tracking_geometry
             errors,self.foot_error_vector = tracking_geometry(data.root_link_pos_w,
                 ref['body_pos_w'][:,self.base_index]+self.scene.env_origins,
@@ -359,7 +361,7 @@ class JointReferenceEnv(DirectRLEnv):
             current = SimpleNamespace(base_pos_w=data.root_link_pos_w,base_quat_w=data.root_link_quat_w)
             reference = SimpleNamespace(base_pos_w=ref['body_pos_w'][:,self.base_index]+self.scene.env_origins,
                                         base_quat_w=ref['body_quat_w'][:,self.base_index])
-            shared_reasons = failure_reasons(current,reference,self.reward_config.zest)
+            shared_reasons = failure_reasons(current,reference,self.termination_settings)
             reasons = shared_reasons
         else:
             reasons,errors,self.foot_error_vector = evaluate_termination(

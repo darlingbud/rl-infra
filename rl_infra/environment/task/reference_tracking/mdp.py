@@ -181,6 +181,13 @@ class MDP:
         return evaluate(self, S, f, a, a_prev, terms)
 
     def termination(self, S, f) -> torch.Tensor:
+        settings=getattr(self,'termination_settings',None)
+        if settings is not None and settings.kind == 'height_tilt_v1':
+            from types import SimpleNamespace
+            from rl_infra.environment.task.termination import failure_reasons
+            current=SimpleNamespace(base_pos_w=S[0],base_quat_w=mat_to_quat(S[1]))
+            reference=SimpleNamespace(base_pos_w=self.motion.root_p[f],base_quat_w=mat_to_quat(self.motion.root_R[f]))
+            return torch.stack(list(failure_reasons(current,reference,settings).values())).any(0)
         if self.zest_reward is not None and self.zest_reward.zest.input_semantics == 'control_transition_v1':
             from types import SimpleNamespace
             from rl_infra.environment.task.termination import failure_reasons

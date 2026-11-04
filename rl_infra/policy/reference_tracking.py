@@ -14,9 +14,8 @@ def export_policy(policy, config, output):
     from omegaconf import OmegaConf
     from rl_infra.config.tracking.validate import resolved_contract
     from rl_infra.environment.task.reference_tracking.robot import reference_robot
-    profile = reference_robot(config.robot.name)
-    if config.robot.actuation is not None:
-        profile.update({key:list(values) for key,values in config.robot.actuation.items()})
+    from rl_infra.environment.robot.control import effective_reference_profile, is_reference_action, execution_clip
+    profile = effective_reference_profile(config.robot,config.action)
     output = Path(output)
     if output.exists(): raise FileExistsError(output)
     contract = resolved_contract(config)
@@ -49,8 +48,10 @@ def export_policy(policy, config, output):
             'history':{'shape':[None,config.observation.history_length,contract['actor_observation_dim']],
                        'order':'oldest_to_newest','reset':'repeat_first','owner':'caller'},
             'goal':{'shape':[None,contract['goal_dim']],'offsets':list(range(1,config.observation.future_frames+1)),
-                    'clip_boundary':'clamp_to_last','frame_width':15+2*contract['joint_count']},
-            'output':{'name':('raw_reference_residual' if config.action.kind == 'reference_pose_scaled_residual' else 'raw_action_mean'),
+                    'clip_boundary':'clamp_to_last','frame_width':15+2*contract['joint_count'],
+                    'joint_velocity_scale':config.observation.goal_joint_velocity_scale,
+                    'fields':['heading_relative_root_position','heading_relative_rotation_6d','root_local_linear_velocity','root_local_angular_velocity','joint_position','scaled_joint_velocity']},
+            'output':{'name':('raw_reference_residual' if is_reference_action(config.action.kind) else 'raw_action_mean'),
                       'shape':[None,contract['joint_count']]},
             'joint_names':list(config.robot.joint_names),'tracked_bodies':list(config.robot.tracked_bodies),
             'observation_reference_orientation':config.observation.reference_orientation,
@@ -66,11 +67,12 @@ def export_policy(policy, config, output):
             'action':{'kind':config.action.kind,'squash':config.action.squash,
                       'clip_target_to_limits':config.action.clip_target_to_limits,
                       'previous_action':config.action.previous_action,'calibration':'context_dq_additive_radians',
-                      'clip':config.action.execution_clip,'default_q':profile['default_q'],
+                      'clip':execution_clip(config.action),'default_q':profile['default_q'],
                       'scale':profile['action_scale'],
-                      'reference_frame_offset':1 if config.action.kind == 'reference_pose_scaled_residual' else None,
+                      'nominal_pd':{k:profile[k] for k in ('kp','kd','effort')},
+                      'reference_frame_offset':1 if is_reference_action(config.action.kind) else None,
                       'pd_target':('reference_q(t+dt) + context_dq + scale * clipped_raw_action'
-                                   if config.action.kind == 'reference_pose_scaled_residual' else
+                                   if is_reference_action(config.action.kind) else
                                    'default_q + context_dq + scale * clipped_raw_action')},
             'lowlevel_runtime_compatible':False,'real_robot_validated':False}
         (output/'policy_interface.json').write_text(json.dumps(interface,indent=2)+'\n')

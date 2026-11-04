@@ -69,6 +69,7 @@ def validate(c):
     check(math.isfinite(e.poll_interval_s) and e.poll_interval_s > 0,
           'evaluation.parallel.poll_interval_s','positive finite value required')
     check(type(e.seed) is int and 0 <= e.seed < 2**32,'evaluation.parallel.seed','uint32 required')
+    check(c.task.provider=='reference_tracking','task.provider','Go2 shared runtime supports reference tracking only')
     check(c.runtime == 'go2_shared', 'runtime', 'expected go2_shared')
     # Explicit first integration contract. Other presets remain available in the
     # legacy runtime; there is no hidden history truncation here.

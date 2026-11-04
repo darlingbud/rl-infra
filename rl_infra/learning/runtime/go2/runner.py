@@ -34,8 +34,8 @@ def train(experiment,args):
         from isaaclab.app import AppLauncher
         app=AppLauncher(headless=not args.gui,device=c.machine.device).app
         from rl_infra.backends.isaaclab.joint_env import JointReferenceEnv,environment_config
-        from rl_infra.learning.runtime.go2.task import Go2Task,TransitionObserver
-        from rl_infra.learning.runtime.go2.learner import Learner
+        from rl_infra.backends.isaaclab.control_task_adapter import Go2Task,TransitionObserver
+        from rl_infra.learning.algorithm.go2_shared.learner import Learner
         cfg=environment_config(c,asset,Path(paths['robot.asset_manifest']),motion,out/'asset_cache')
         env=JointReferenceEnv(cfg,c,motion,asset)
         task=Go2Task(env,paths['robot.asset_manifest']); observer=TransitionObserver(task)

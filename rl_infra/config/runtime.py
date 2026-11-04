@@ -18,6 +18,18 @@ if not OmegaConf.has_resolver('termination_fraction'):
     OmegaConf.register_new_resolver('termination_fraction',lambda threshold,ratio: float(threshold)*float(ratio))
 
 
+def _joint_vector(field, names, *, _root_):
+    from numbers import Real
+    from rl_infra.learning.action.scale import resolve_scale
+    joint_names=list(OmegaConf.select(_root_,names))
+    value=resolve_scale(OmegaConf.select(_root_,field),joint_names,allow_zero=field == 'robot.damping')
+    return [float(value)]*len(joint_names) if isinstance(value,Real) else value
+
+
+if not OmegaConf.has_resolver('joint_vector'):
+    OmegaConf.register_new_resolver('joint_vector',_joint_vector)
+
+
 class ConfigurationError(ValueError):
     pass
 
@@ -66,8 +78,12 @@ def validate(c: DictConfig) -> None:
     from rl_infra.config.capabilities import validate_sim_route, validate_tracking_protocol
     validate_sim_route(c)
     validate_tracking_protocol(c)
+    check(c.termination.kind in ('backend_native','height_tilt_v1'),'termination.kind','unsupported failure protocol')
     check(c.schema_version in ('1.0','2.0'), 'schema_version', 'unsupported version')
+    if c.action.execution_clip is not None:
+        check(c.action.execution_clip==c.action.clip,'action.execution_clip','legacy clip alias must match action.clip')
     if c.reward.zest is not None and c.reward.zest.input_semantics == 'control_transition_v1':
+        check(c.robot.effort_limit is not None,'robot.effort_limit','public transitions require explicit static rated effort')
         check(c.action.clip == 20.,'action.clip','control_transition_v1 requires execution clip 20')
         check(c.action.previous_action == 'executed','action.previous_action','control_transition_v1 requires executed residual history')
         check(c.termination.kind == 'height_tilt_v1' and
@@ -77,8 +93,10 @@ def validate(c: DictConfig) -> None:
     from rl_infra.config.capabilities import validate_standard_go2_keypoints
     validate_standard_go2_keypoints(c.robot)
     from rl_infra.environment.robot.definitions import GO2_JOINT_NAMES
+    check(c.robot.interface_id=='go2-12dof-v1','robot.interface_id','Go2 requires the standard robot interface')
     check(len(c.robot.standing_joint_pos)==12 and all(math.isfinite(v) for v in c.robot.standing_joint_pos),'robot.standing_joint_pos','requires 12 finite standard-order standing positions')
     check(list(c.robot.joint_names) == list(GO2_JOINT_NAMES),'robot.joint_names','expected Go2 standard FL/FR/RL/RR hip/thigh/calf order')
+    check(c.task.provider != 'commanded_yaw_turn' or c.termination.kind=='backend_native','termination','commanded-yaw requires its dedicated task guards')
     is_amp = c.algorithm.name == 'amp_ppo'
     check((c.algorithm.runner == 'amp_on_policy') == is_amp, 'algorithm.runner',
           'amp_ppo requires amp_on_policy; other algorithms require on_policy')
@@ -122,11 +140,11 @@ def validate(c: DictConfig) -> None:
         if name in ('effort_limit','armature') and c.robot[name] is None:
             continue
         try:
-            resolve_gain(c.robot[name], [], allow_zero=name=='armature')
+            resolve_gain(c.robot[name], c.robot.joint_names, allow_zero=name in ('damping','armature'))
         except ValueError as exc:
             check(False, 'robot.'+name, str(exc))
     try:
-        resolve_scale(c.action.scale, [])
+        resolve_scale(c.action.scale, c.robot.joint_names)
     except ValueError as exc:
         check(False, 'action.scale', str(exc))
     for path,allowed in {
@@ -161,7 +179,7 @@ def validate(c: DictConfig) -> None:
     check(0 < c.robot.soft_joint_limit_factor <= 1,'robot.soft_joint_limit_factor','must be in (0,1]')
     for name in ('joint_friction','viscous_friction','joint_friction_coeff'):
         try:
-            resolve_gain(c.robot[name], [], allow_zero=True)
+            resolve_gain(c.robot[name], c.robot.joint_names, allow_zero=True)
         except ValueError as exc:
             check(False, 'robot.'+name, str(exc))
     if c.robot.actuator_kind == 'unitree_go2':
@@ -401,10 +419,33 @@ def compose_experiment(root=None, overrides=None) -> ComposedExperiment:
     from rl_infra.config.migration import migrate_overrides
     overrides = migrate_overrides(list(overrides or []))
     try:
+        # These typed controls accept scalar/map/vector forms. Hydra's ordinary
+        # merge cannot replace a DictConfig with a ListConfig; apply only this
+        # fixed, schema-checked set after group composition, preserving map merges.
+        from hydra.core.override_parser.overrides_parser import OverridesParser
+        parser=OverridesParser.create()
+        flex_keys={'action.scale','robot.stiffness','robot.damping','robot.effort_limit','robot.standing_joint_pos'}
+        ordinary,flex=[],[]
+        for item in overrides:
+            parsed=parser.parse_override(item)
+            if parsed.key_or_group in flex_keys and parsed.package is None and not parsed.is_delete():
+                flex.append(parsed)
+            else:
+                ordinary.append(item)
         with initialize_config_dir(version_base='1.3', config_dir=str(root / 'configs')):
-            raw = compose(config_name='config', overrides=overrides)
+            raw = compose(config_name='config', overrides=ordinary)
+            if raw.get('runtime') == 'ohmyamp' and flex:
+                raw=compose(config_name='config',overrides=overrides)
+                flex=[]
+        for item in flex:
+            value=item.value()
+            current=OmegaConf.select(raw,item.key_or_group)
+            OmegaConf.update(raw,item.key_or_group,value,
+                             merge=isinstance(value,dict) and OmegaConf.is_dict(current),force_add=True)
         if OmegaConf.select(raw,'sim.purpose') == 'evaluation':
             raise ConfigurationError('sim=mujoco/cpu is an evaluation-only profile for sim2sim --sim-profile; batched CPU training is not implemented')
+        from rl_infra.config.capabilities import validate_composed_route
+        validate_composed_route(raw)
         schema, validator, composed_type = Experiment, validate, ComposedExperiment
         if raw.get('runtime') == 'go2_shared':
             from rl_infra.config.go2_shared import Go2Experiment, validate as validate_go2

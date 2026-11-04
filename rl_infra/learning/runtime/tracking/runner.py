@@ -9,6 +9,7 @@ from importlib.metadata import version, PackageNotFoundError
 import json
 import math
 from pathlib import Path
+from rl_infra.environment.robot.control import execution_clip
 import random
 import time
 
@@ -64,7 +65,7 @@ def evaluate(c, model, motion, mdp, policy):
         torch.manual_seed(c.train.seed+1000003)
         env = WarpTrackingBackend(model,motion,mdp,len(motion.names),device=device,
             evaluation=True,gamma=c.algorithm.gamma,capture_graph=c.execution.capture_graph,
-            control_substeps=c.sim.control_substeps,execution_clip=c.action.execution_clip)
+            control_substeps=c.sim.control_substeps,execution_clip=execution_clip(c.action))
         env.reset(torch.arange(env.N,device=device),frames=motion.clip_start)
         history = torch.zeros(env.N,c.observation.history_length,mdp.obs_dim,device=device)
         returns = torch.zeros(env.N,device=device)
@@ -102,7 +103,7 @@ def evaluate(c, model, motion, mdp, policy):
         result.update(
             scope='Training-set benchmark; deterministic complete clips starting at frame zero',
             evaluation_protocol={'mode':('rl_infra_go2_warp_execution_clip_v1' if c.robot.name == 'go2_12dof_reference' else 'rl_infra_g1_warp_execution_clip_v1'),
-                                 'action_clip':float(c.action.execution_clip),
+                                 'action_clip':float(execution_clip(c.action)),
                                  'holomotion_native_action_clip':None},
             reward_denominator=f'{max_step_reward:g} multiplied by full planned transitions, including unexecuted failure tails',
             reward_kind=c.reward.kind, max_step_reward=max_step_reward,
@@ -165,7 +166,7 @@ def run(experiment, output):
         env = WarpTrackingBackend(model,motion,mdp,c.train.num_envs,device=device,
             gamma=c.algorithm.gamma,max_episode_steps=c.task.max_episode_steps,
             capture_graph=c.execution.capture_graph,control_substeps=c.sim.control_substeps,
-            execution_clip=c.action.execution_clip)
+            execution_clip=execution_clip(c.action))
         atomic_json(output/'task_contract.json',experiment.resources()['resolved_contract'] | {
             'joint_names':list(c.robot.joint_names),'tracked_bodies':list(c.robot.tracked_bodies),
             'clip_names':motion.names,'clip_lengths':motion.clip_len.tolist()})

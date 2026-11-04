@@ -49,16 +49,17 @@ def build_native_model(manifest_path, output, *, robot, sim):
         if node is not None:
             root.remove(node)
     actuators = ET.SubElement(root, 'actuator')
-    cfg = robot.actuation
+    from rl_infra.environment.robot.control import effective_reference_profile
+    cfg = effective_reference_profile(robot)
     for i, name in enumerate(robot.joint_names):
         joint = root.find(f'.//joint[@name="{name}"]')
         if joint is None:
             raise ValueError('Missing native joint: '+name)
-        joint.attrib.update(armature=str(cfg.armature[i]), damping='0', frictionloss=str(cfg.friction[i]))
+        joint.attrib.update(armature=str(cfg['armature'][i]), damping='0', frictionloss=str(cfg['friction'][i]))
         ET.SubElement(actuators, 'general', name=name+'_drive', joint=name,
-            gaintype='fixed', gainprm=str(cfg.kp[i]), biastype='affine',
-            biasprm=f'0 {-cfg.kp[i]} {-cfg.kd[i]}', ctrllimited='false',
-            forcelimited='true', forcerange=f'{-cfg.effort[i]} {cfg.effort[i]}')
+            gaintype='fixed', gainprm=str(cfg['kp'][i]), biastype='affine',
+            biasprm=f"0 {-cfg['kp'][i]} {-cfg['kd'][i]}", ctrllimited='false',
+            forcelimited='true', forcerange=f"{-cfg['effort'][i]} {cfg['effort'][i]}")
     # Native visual geoms remain noncolliding. For the explicitly disabled
     # self-collision variant only, preserve robot-vs-floor contact masks.
     if not sim.self_collisions:

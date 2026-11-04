@@ -31,29 +31,35 @@ def make_task(c, kinematics, motion, *, device):
                         term_tilt=c.task.tilt_error)
     if c.termination.kind == 'height_tilt_v1':
         cfg.term_height, cfg.term_tilt = c.termination.height_error_m, c.termination.tilt_error
-    profile = reference_robot(c.robot.name)
-    if c.robot.actuation is not None:
-        profile.update({key:list(values) for key, values in c.robot.actuation.items()})
+    from rl_infra.environment.robot.control import effective_reference_profile, reference_action_kind, execution_clip
+    profile = effective_reference_profile(c.robot,c.action)
     mdp = MDP(kinematics, motion, torch.tensor(profile["default_q"], device=device), cfg,
               reference_orientation=c.observation.reference_orientation)
     mdp.initialization, mdp.randomization = c.initialization,c.randomization
     mdp.robot_name = c.robot.name
     mdp.actuation_profile = profile
-    mdp.action_kind = c.action.kind
-    mdp.action_config = c.action
+    mdp.action_kind = reference_action_kind(c.action.kind)
+    from omegaconf import OmegaConf
+    mdp.action_config = OmegaConf.to_object(c.action)
+    mdp.termination_settings = OmegaConf.to_object(c.termination)
     mdp.action_scale = torch.tensor(profile['action_scale'], device=device)
-    if c.action.kind == 'reference_pose_scaled_residual':
-        mdp.imagination_action_clip = c.action.execution_clip
+    if mdp.action_kind == 'reference_pose_scaled_residual' or c.action.kind in ('reference_residual','default_pose_residual'):
+        mdp.imagination_action_clip = execution_clip(c.action)
     if r.kind in ('go2_mimic','zest'):
         from omegaconf import OmegaConf
         recipe = r if r.kind == 'zest' else r.mimic
         mdp.zest_reward = OmegaConf.to_object(recipe)
         mdp.reward_dt = c.sim.control_dt
-        mdp.imagination_action_clip = c.action.execution_clip
+        mdp.imagination_action_clip = execution_clip(c.action)
         mdp.reward_actuation = {k: torch.tensor(profile[k], device=device)
                                for k in ('kp','kd','effort','action_scale')}
         # Every positive kernel is <= 1; all other terms are nonpositive.
         mdp.max_step_reward = c.sim.control_dt * sum(max(0., t.weight) for t in recipe.terms.values())
+    noise=c.observation.noise_half_width
+    n=mdp.num_joints
+    mdp.obs_noise=torch.tensor([noise['joint_position']]*n+[noise['joint_velocity']]*n+
+        [noise['angular_velocity']]*3+[noise['gravity']]*3+[noise['previous_action']]*n+
+        [noise['reference_orientation']]*6,device=device)[:mdp.obs_dim]
     if not c.observation.noise:
         mdp.obs_noise.zero_()
     return mdp
@@ -122,12 +128,14 @@ def load_task(c, paths, output, *, device):
     from rl_infra.environment.task.reference_tracking.model import build_model
     from rl_infra.environment.task.reference_tracking.kinematics import G1Kinematics
     from rl_infra.environment.task.reference_tracking.motion import MotionLib
+    from rl_infra.environment.robot.control import effective_reference_profile
+    profile=effective_reference_profile(c.robot,c.action)
     if c.robot.mjcf_manifest is not None:
         from rl_infra.environment.task.reference_tracking.native_model import build_native_model
         model = build_native_model(paths['robot.mjcf_manifest'], Path(output)/'go2.xml', robot=c.robot, sim=c.sim)
     else:
         model = build_model(paths['robot.urdf'], Path(output)/'g1.xml',
-                            self_collisions=c.sim.self_collisions, physics_dt=c.sim.physics_dt, robot_name=c.robot.name,actuation=c.robot.actuation,
+                            self_collisions=c.sim.self_collisions, physics_dt=c.sim.physics_dt, robot_name=c.robot.name,actuation={k:profile[k] for k in ('default_q','action_scale','kp','kd','effort','armature','friction')},
                             armature=c.sim.robot.armature,frictionloss=c.sim.robot.frictionloss)
     kin = G1Kinematics(device, model, tracked=list(c.robot.tracked_bodies),
                        joint_names=list(c.robot.joint_names), include_fixed=c.robot.name == "go2_12dof_reference")
@@ -135,5 +143,6 @@ def load_task(c, paths, output, *, device):
     motion = loader(paths['motion.manifest'], kin, device,
         minimum_frames=minimum_motion_frames(c),
         normalize_initial_xy=c.motion.normalize_initial_xy,
-        normalize_initial_yaw=c.motion.normalize_initial_yaw,bin_frames=c.initialization.bin_frames)
+        normalize_initial_yaw=c.motion.normalize_initial_yaw,bin_frames=c.initialization.bin_frames,
+        goal_joint_velocity_scale=c.observation.goal_joint_velocity_scale)
     return model, motion, make_task(c, kin, motion, device=device)

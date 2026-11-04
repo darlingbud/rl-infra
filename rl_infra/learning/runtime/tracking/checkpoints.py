@@ -50,7 +50,7 @@ def make_contract(experiment, runtime):
                  'environment/motion/sampling.py','environment/motion/contract.py',
                  'learning/action/residual.py','learning/metrics/physical_tracking.py',
                  'backends/mujoco/joint_mapping.py','environment/task/reference_reset.py',
-                 'config/reference_reset.py','config/capabilities.py'):
+                 'config/reference_reset.py','config/capabilities.py','environment/robot/control.py','learning/action/scale.py'):
         path = experiment.root/'rl_infra'/name
         code[str(path.relative_to(experiment.root))] = file_digest(path)
     return {'state_semantics':'trajectory_v1', 'tracking_semantics':'physical_tracking_v1',

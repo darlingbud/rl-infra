@@ -4,12 +4,7 @@
 defaults:
   - mimic
   - override /task@task: motion_tracking_transition
+  - override /model/action@action: control_transition_reference
   - override /task/reward@reward: go2_control_transition
   - _self_
 name: mimic_control_transition
-action:
-  previous_action: executed
-  scale: {hip_joint: 0.125, thigh_joint: 0.25, calf_joint: 0.25}
-  squash: none
-  clip: 20.0
-  clip_target_to_limits: false

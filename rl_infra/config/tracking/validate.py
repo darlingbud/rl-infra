@@ -12,6 +12,13 @@ def validate(c):
     from rl_infra.config.capabilities import validate_sim_route, validate_tracking_protocol
     validate_sim_route(c)
     validate_tracking_protocol(c)
+    check(c.termination.kind in ('backend_native','height_tilt_v1'),'termination.kind','unsupported failure protocol')
+    check(c.observation.noise_distribution=='uniform','observation.noise_distribution','unsupported augmentation distribution')
+    noise=c.observation.noise_half_width
+    check(set(noise)=={'joint_position','joint_velocity','angular_velocity','gravity','previous_action','reference_orientation'} and
+          all(math.isfinite(v) and v >= 0 for v in noise.values()),'observation.noise_half_width','expected explicit nonnegative finite half widths')
+    check(math.isfinite(c.observation.goal_joint_velocity_scale) and c.observation.goal_joint_velocity_scale>0,
+          'observation.goal_joint_velocity_scale','positive finite feature scale required')
     init,dr = c.initialization,c.randomization
     check(init.strategy in ('return_adaptive_v1','uniform','first_frame'), 'initialization.strategy', 'unsupported reference sampling strategy')
     check(type(init.bin_frames) is int and init.bin_frames > 0,'initialization.bin_frames','positive integer required')
@@ -56,6 +63,8 @@ def validate(c):
     from rl_infra.environment.task.reference_tracking.robot import reference_robot
     check(c.robot.name in ('g1_29dof_reference', 'go2_12dof_reference'), 'robot.name', 'unknown reference robot')
     profile = reference_robot(c.robot.name)
+    interface_id='go2-12dof-v1' if c.robot.name=='go2_12dof_reference' else 'g1-29dof-reference-v1'
+    check(c.robot.interface_id in (None,interface_id),'robot.interface_id','robot profile/interface mismatch')
     check(list(c.robot.joint_names) == profile['joint_names'], 'robot.joint_names', 'reference robot SDK order mismatch')
     check(list(c.robot.tracked_bodies) == profile['tracked_bodies'], 'robot.tracked_bodies', 'reference tracked-body order mismatch')
     check(c.robot.keypoint_semantics in ('native_contact_center_v1','standard_foot_link_origin_v1','tracked_link_origins_v1'),
@@ -111,7 +120,8 @@ def validate(c):
         'task.kind': ('reference_tracking',), 'observation.kind': ('reference_proprioception',),
         'observation.history_initialization': ('repeat_first',),
         'action.squash': ('none','tanh'),
-        'action.kind': ('default_pose_scaled_residual', 'reference_pose_scaled_residual'), 'action.previous_action': ('executed',),
+        'action.standing_pose_source': ('robot_definition',),
+        'action.kind': ('default_pose_scaled_residual', 'reference_pose_scaled_residual','default_pose_residual','reference_residual'), 'action.previous_action': ('executed',),
         'reward.kind': ('reference_tracking', 'go2_mimic', 'zest'), 'network.kind': ('reference_encoder_decoder',),
         'normalization.kind': ('running_mean_variance',), 'normalization.actor_source': ('real_only',),
         'normalization.critic_source': ('algorithm_reference',), 'normalization.update_boundary': ('algorithm_reference',),
@@ -120,6 +130,19 @@ def validate(c):
     }.items():
         check(OmegaConf.select(c, key) in allowed, key, 'unsupported value in source migration')
     check(c.motion.quaternion_order == ('wxyz' if c.motion.format == 'board_npz' else 'xyzw'), 'motion.quaternion_order', 'format quaternion order mismatch')
+    from rl_infra.environment.robot.control import effective_reference_profile,execution_clip
+    try:
+        effective=effective_reference_profile(c.robot,c.action)
+        if c.robot.keypoint_semantics == 'standard_foot_link_origin_v1':
+            check(all(list(c.robot.actuation[key])==effective[key] for key in ('default_q','kp','kd','effort','action_scale')),
+                  'robot.actuation','legacy control read aliases must match canonical robot/action fields')
+    except ValueError as exc:
+        check(False,'robot/action',str(exc))
+    actual_clip=execution_clip(c.action)
+    check(actual_clip is not None and math.isfinite(actual_clip) and actual_clip>0,'action.clip','positive finite execution clip required')
+    if c.action.kind in ('reference_residual','default_pose_residual'):
+        check(c.action.clip is not None and math.isfinite(c.action.clip) and c.action.clip>0,
+              'action.clip','tracking canonical modes require an explicit positive execution clip')
     check(c.action.kind != 'reference_pose_scaled_residual' or c.robot.name == 'go2_12dof_reference',
           'action.kind', 'reference residual is the Go2 recipe; preserve the G1 source action contract')
     if c.reward.kind in ('go2_mimic','zest'):
@@ -133,7 +156,7 @@ def validate(c):
             check(c.termination.kind == 'height_tilt_v1' and c.termination.height_error_m == recipe.zest.transition_height_error_m and
                   c.termination.tilt_error == recipe.zest.transition_tilt_error,
                   'reward.zest', 'transition termination must use public termination thresholds')
-            check(c.action.execution_clip == 20., 'action.execution_clip', 'transition reward version requires clip 20')
+            check(execution_clip(c.action) == 20., 'action.clip', 'transition reward version requires clip 20')
         check(list(recipe.zest.keybody_names) == profile['tracked_bodies'][1:],
               'reward.zest.keybody_names', 'requires the four feet in SDK order')
         check(recipe.zest.torque_source == 'computed', 'reward.zest.torque_source', 'requires reconstructed PD demand')
@@ -191,7 +214,10 @@ def validate(c):
 def resolved_contract(c):
     """Expose actual layout and normalization differences instead of hiding them."""
     n = len(c.robot.joint_names)
+    from rl_infra.environment.robot.control import effective_reference_profile
+    profile=effective_reference_profile(c.robot,c.action)
     return {
+        'nominal_controls':{k:profile[k] for k in ('default_q','kp','kd','effort','action_scale')},
         'joint_count': len(c.robot.joint_names),
         'actor_observation_dim': 3*n + 6 + 6*int(c.observation.reference_orientation),
         'history_length': c.observation.history_length,

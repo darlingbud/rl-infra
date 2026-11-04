@@ -1,0 +1,4 @@
+defaults:
+  - control_transition_reference
+  - _self_
+kind: default_pose_residual

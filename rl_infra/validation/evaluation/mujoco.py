@@ -22,7 +22,7 @@ from rl_infra.backends.mujoco.model import (MUJOCO_MAX_PHYSICS_TIMESTEP, apply_r
 from rl_infra.backends.mujoco.observations import ActorObservation, sample
 from rl_infra.environment.motion.validation import inspect_motion
 from rl_infra.environment.motion.loop import effective_loop, runtime_reference_arrays, viewing_loop
-from rl_infra.learning.action.numpy import action_target
+from rl_infra.learning.action.numpy import action_target, select_baseline
 from rl_infra.policy.parity import check_parity, PARITY_RTOL, PARITY_ATOL
 
 
@@ -216,7 +216,7 @@ def run(args, *, frame_callback=None):
     action_scale = resolve_scale(c.action.scale,names)
     from rl_infra.environment.robot.gains import resolve_gain
     kp, kd = np.asarray(resolve_gain(c.robot.stiffness,names)), np.asarray(resolve_gain(c.robot.damping,names))
-    raw=np.zeros(12,np.float32); target=action_target(raw,np.asarray(c.robot.standing_joint_pos) if c.action.kind == 'default_pose_residual' and c.action.standing_pose_source == 'robot_definition' else r['joint_pos'][frame],c.action,lower,upper,scale=action_scale)
+    raw=np.zeros(12,np.float32); target=action_target(raw,select_baseline(r['joint_pos'][frame],c.action,robot_standing=c.robot.standing_joint_pos,initial_reference=r['joint_pos'][0]),c.action,lower,upper,scale=action_scale)
     foot_order=[mapping['keybody_names'].index(n) for n in c.task.foot_names]
     ref_feet=[r['body_names'].tolist().index(n) for n in c.task.foot_names]
     def feet():
@@ -252,7 +252,7 @@ def run(args, *, frame_callback=None):
                 raw=policy.run(None,{'observation_history':obs})[0][0]
                 if raw.shape != (12,) or not np.isfinite(raw).all():
                     raise ValueError('Invalid ONNX action')
-                target=action_target(raw,np.asarray(c.robot.standing_joint_pos) if c.action.kind == 'default_pose_residual' and c.action.standing_pose_source == 'robot_definition' else builder.target_reference(step),c.action,lower,upper,scale=action_scale)
+                target=action_target(raw,select_baseline(builder.target_reference(step),c.action,robot_standing=c.robot.standing_joint_pos,initial_reference=r['joint_pos'][0]),c.action,lower,upper,scale=action_scale)
                 saturation=[]
                 for _ in range(round(ratio)):
                     dq=data.qvel[vi]; demand=kp*(target-data.qpos[qi])-kd*dq
@@ -299,7 +299,7 @@ def run(args, *, frame_callback=None):
                                             base_quat_w=torch.as_tensor(data.xquat[base_id])[None])
                     reference=SimpleNamespace(base_pos_w=torch.as_tensor(reference_pos[base])[None],
                                               base_quat_w=torch.as_tensor(reference_quat)[None])
-                    failed={k:bool(v.item()) for k,v in failure_reasons(current,reference,c.reward.zest).items()}
+                    failed={k:bool(v.item()) for k,v in failure_reasons(current,reference,c.termination).items()}
                 else:
                     failed={
                         'base_contact':bool(np.linalg.norm(force)>c.task.base_contact_force_n),

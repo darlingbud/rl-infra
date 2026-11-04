@@ -11,6 +11,12 @@ from rl_infra.config.schema import Collection, Machine, Termination, TrackingMet
 
 @dataclass
 class Robot:
+    interface_id: Optional[str] = None
+    keybody_names: List[str] = field(default_factory=list)
+    standing_joint_pos: Optional[List[float]] = None
+    stiffness: Any = None
+    damping: Any = None
+    effort_limit: Any = None
     keypoint_semantics: str = 'tracked_link_origins_v1'
     keypoint_positions: Dict[str,List[float]] = field(default_factory=dict)
     soft_joint_limit_factor: float = 0.9
@@ -69,6 +75,9 @@ class Task:
 
 @dataclass
 class Observation:
+    noise_distribution: str = 'uniform'
+    noise_half_width: Dict[str,float] = field(default_factory=dict)
+    goal_joint_velocity_scale: float = 0.1
     kind: str = MISSING
     history_length: int = MISSING
     future_frames: int = MISSING
@@ -79,10 +88,13 @@ class Observation:
 
 @dataclass
 class Action:
+    scale: Any = None
+    clip: Optional[float] = None
+    standing_pose_source: str = 'robot_definition'
     squash: str = 'none'
     clip_target_to_limits: bool = False
     kind: str = MISSING
-    execution_clip: float = MISSING
+    execution_clip: float = 20.0
     previous_action: str = MISSING
 
 

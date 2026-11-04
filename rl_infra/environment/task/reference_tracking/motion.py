@@ -51,7 +51,7 @@ class MotionLib:
 
     @classmethod
     def from_hdf5(cls, manifest, kin, device, *, minimum_frames,
-                  normalize_initial_xy, normalize_initial_yaw, bin_frames=BIN_FRAMES):
+                  normalize_initial_xy, normalize_initial_yaw, bin_frames=BIN_FRAMES, goal_joint_velocity_scale=.1):
         from rl_infra.environment.motion.reference_hdf5 import read_manifest, read_complete_clips
         from .robot import G1_JOINT_NAMES
         metadata = read_manifest(manifest, joint_names=G1_JOINT_NAMES, minimum_frames=minimum_frames)
@@ -66,12 +66,12 @@ class MotionLib:
             lengths.append(len(p))
         result = cls.__new__(cls)
         result.device, result.names = device, names
-        result._initialize(ps, qs, js, lengths, kin, device,bin_frames=bin_frames)
+        result._initialize(ps, qs, js, lengths, kin, device,bin_frames=bin_frames,goal_joint_velocity_scale=goal_joint_velocity_scale)
         return result
 
     @classmethod
     def from_board(cls, manifest, kin, device, *, minimum_frames,
-                   normalize_initial_xy, normalize_initial_yaw, bin_frames=BIN_FRAMES):
+                   normalize_initial_xy, normalize_initial_yaw, bin_frames=BIN_FRAMES, goal_joint_velocity_scale=.1):
         from rl_infra.environment.motion.reference_board import read_board_arrays
         from .rotations import mat_to_quat
         names, ps, qs, js, lens, velocities = [], [], [], [], [], []
@@ -90,11 +90,12 @@ class MotionLib:
             velocities.append((v,w,a['joint_vel']))
         result = cls.__new__(cls)
         result.device, result.names = device, names
-        result._initialize(ps, qs, js, lens, kin, device, velocities=velocities,bin_frames=bin_frames)
+        result._initialize(ps, qs, js, lens, kin, device, velocities=velocities,bin_frames=bin_frames,goal_joint_velocity_scale=goal_joint_velocity_scale)
         return result
 
-    def _initialize(self, ps, qs, js, lens, kin, device, velocities=None, *, bin_frames=BIN_FRAMES):
+    def _initialize(self, ps, qs, js, lens, kin, device, velocities=None, *, bin_frames=BIN_FRAMES, goal_joint_velocity_scale=.1):
         self.bin_frames = bin_frames
+        self.goal_joint_velocity_scale = goal_joint_velocity_scale
         if not lens or not (len(ps) == len(qs) == len(js) == len(lens)) or any(n < 2 for n in lens):
             raise ValueError('Motion library requires complete clips of at least two frames')
         from rl_infra.environment.motion.contract import TrajectoryContract
@@ -230,7 +231,7 @@ class MotionLib:
                 self.root_v_local[fut],
                 self.root_w_local[fut],
                 self.q[fut],
-                self.qd[fut] * 0.1,
+                self.qd[fut] * self.goal_joint_velocity_scale,
             ),
             -1,
         )  # (B,K,73)

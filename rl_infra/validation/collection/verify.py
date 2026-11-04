@@ -16,7 +16,7 @@ def verify(directory, model, root):
     from rl_infra.backends.mujoco.observations import ActorObservation
     from rl_infra.environment.motion.validation import inspect_motion
     from rl_infra.environment.motion.loop import effective_loop, runtime_reference_arrays
-    from rl_infra.learning.action.numpy import action_target
+    from rl_infra.learning.action.numpy import action_target, select_baseline
     report = check(directory)
     metadata = json.loads((directory/'metadata.json').read_text())
     c = metadata['resolved_config']
@@ -44,7 +44,7 @@ def verify(directory, model, root):
     controls = read_table(directory, 'control')
     posts = read_table(directory, 'post_physics') if metadata['backend'] == 'isaaclab' else controls
     raw = np.zeros(12, np.float32)
-    target = action_target(raw, r['joint_pos'][0], action_config, center-half, center+half)
+    target = action_target(raw, select_baseline(r['joint_pos'][0],action_config,robot_standing=c['robot'].get('standing_joint_pos'),initial_reference=r['joint_pos'][0]), action_config, center-half, center+half)
     previous_episode = None
     observation_error = target_error = reference_error = 0.
     for index, row in enumerate(controls):
@@ -71,7 +71,7 @@ def verify(directory, model, root):
         observation_error = max(observation_error, float(np.max(np.abs(rebuilt-observed))))
         np.testing.assert_allclose(rebuilt, observed, atol=2e-5, rtol=1e-5)
         raw = array(row, 'action').astype(np.float32)
-        target = action_target(raw, builder.target_reference(step), action_config, center-half, center+half)
+        target = action_target(raw, select_baseline(builder.target_reference(step),action_config,robot_standing=c['robot'].get('standing_joint_pos'),initial_reference=r['joint_pos'][0]), action_config, center-half, center+half)
         if post is not None:
             actual_target = array(post, 'target_q')
             target_error = max(target_error, float(np.max(np.abs(target-actual_target))))

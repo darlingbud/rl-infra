@@ -27,7 +27,11 @@ def migrate_overrides(overrides):
             group,selected='sim',group.split('/',1)[1]+'/'+selected
         else:
             group=GROUPS.get(group,group)
-        scalar_aliases={'robot.urdf':'sim.robot.urdf','robot.mjcf_manifest':'sim.robot.mjcf_manifest',
+        scalar_aliases={'action.execution_clip':'action.clip',
+            'robot.actuation.action_scale':'action.scale','robot.actuation.kp':'robot.stiffness',
+            'robot.actuation.kd':'robot.damping','robot.actuation.effort':'robot.effort_limit',
+            'robot.actuation.default_q':'robot.standing_joint_pos',
+            'robot.urdf':'sim.robot.urdf','robot.mjcf_manifest':'sim.robot.mjcf_manifest',
             'robot.actuation.armature':'sim.robot.armature','robot.actuation.friction':'sim.robot.frictionloss',
             'robot.asset_manifest':'sim.robot.models.isaaclab.asset_manifest',
             'robot.joint_friction':'sim.robot.models.mujoco.joint_friction',

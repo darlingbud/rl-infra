@@ -55,6 +55,7 @@ class RobotModels:
 
 @dataclass
 class Robot:
+    tracked_bodies: List[str] = field(default_factory=list)
     keypoint_semantics: str = 'standard_foot_link_origin_v1'
     keypoint_positions: Dict[str,List[float]] = field(default_factory=dict)
     joint_names: List[str] = field(default_factory=list)
@@ -161,6 +162,7 @@ class Observation:
 
 @dataclass
 class Action:
+    execution_clip: Optional[float] = None  # legacy read alias in public recipes
     standing_pose_source: str = 'motion_first_frame'
     previous_action: str = 'raw'
     kind: str = MISSING
