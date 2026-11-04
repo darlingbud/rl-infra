@@ -54,7 +54,7 @@ Critic 可有仿真特权信息，实机 Actor 不能依赖无法获取的真值
 
 动作是原始 Actor 输出经过配置的 squash、可选裁剪和 scale，再加参考姿态或默认姿态。
 是否限制最终 PD 目标由 `action.clip_target_to_limits` 决定；测得关节的限位惩罚不等于裁剪目标。
-训练执行器与标称 PD/力矩包络见 [robot YAML](../../configs/environment/robot/go2_default.yaml)，
+训练执行器与标称 PD/力矩包络见 [robot YAML](../../configs/robot/go2_default.yaml)，
 实现分为公共计算和 Isaac Lab 执行器，不把 `scale` 当成 Kp。
 
 训练动作噪声 `network.noise_std_mode`：`fixed` 固定为 `init_noise_std`；
@@ -65,7 +65,7 @@ Critic 可有仿真特权信息，实机 Actor 不能依赖无法获取的真值
 
 Mimic 默认参考状态自适应初始化；AMP 转向默认从动作库随机状态初始化，并可规范化世界位置/yaw。
 RSI 用于扩大状态覆盖，不意味着 AMP 接下来必须跟踪初始化所在的那条专家轨迹。
-具体采样模式和失败统计参数见 `configs/learning/initialization/`。
+具体采样模式和失败统计参数见 `configs/task/initialization/`。
 
 随机起点、固定轨迹终点可能使 episode 长短不同。逐步奖励不按剩余长度额外放大，
 累计 `Episode/return` 不能跨不同起始帧直接比较；应结合逐步质量和固定首帧评估。

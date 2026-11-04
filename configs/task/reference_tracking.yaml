@@ -1,0 +1,4 @@
+kind: reference_tracking
+max_episode_steps: 500
+height_error_m: 0.25
+tilt_error: 0.8

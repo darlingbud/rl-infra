@@ -1,15 +1,3 @@
-epsilon: 0.01
-world_output_epsilon: 0.0001
-max_count: 200000000.0
-# Per-coordinate standard-deviation floors in the indicated output's SI units.
-# Constant/rare sensor channels must not receive enormous inverse variance.
-world_output_floor:
-  position: 0.001
-  rotation: 0.001
-  linear_velocity: 0.01
-  angular_velocity: 0.01
-  joint_position: 0.001
-  joint_velocity: 0.01
-  joint_acceleration: 1.0
-  computed_torque: 0.1
-  contact_force: 1.0
+# Compatibility forwarding alias. Canonical source: configs/model/normalization/go2_shared.yaml
+defaults:
+  - /model/normalization@_here_: go2_shared

@@ -55,7 +55,7 @@ CPU 配置、算法、数据与独立 HoloMotion 源码对照共166项通过，2
 
 ## 2026年11月4日 Go2 Mimic 奖励实验
 
-新入口为 `supermimic_go2_warp54_mimic`，smoke 为 `supermimic_go2_warp54_mimic_smoke`。嵌套 `reward.mimic` 直接组合 `configs/learning/reward/mimic.yaml`，计算复用 `learning/reward/tracking.py`；此前的 G1 和 Go2 原配方保持原默认行为。
+新入口为 `supermimic_go2_warp54_mimic`，smoke 为 `supermimic_go2_warp54_mimic_smoke`。嵌套 `reward.mimic` 直接组合 `configs/task/reward/mimic.yaml`，计算复用 `learning/reward/tracking.py`；此前的 G1 和 Go2 原配方保持原默认行为。
 
 恢复基座位置3、姿态3、关节位置1.5、四足局部位置3、存活1；恢复动作差L2、加速度L2、90%执行器软力矩限位和软关节位置限位惩罚。有效指数尺度分别为位置0.1m、姿态0.2rad、关节RMS0.2rad、四足四次方均值0.02m。关闭的基座速度、关节速度、动作幅度和接触惩罚仍为0。正奖励上限为每步0.23，完整片段评测和课程归一化使用这一分母，不能直接与旧配方0.1分母下的回报比较。
 
@@ -70,9 +70,9 @@ CPU 配置、算法、数据与独立 HoloMotion 源码对照共166项通过，2
 
 ## 当前 Go2 原生 MuJoCo 模型配置
 
-从本次修改起，Go2 Warp默认要求 `robot.mjcf_manifest`，拒绝以Isaac Lab URDF回退。`configs/environment/robot/go2_reference.yaml` 明确声明MuJoCo模型、PD、力矩上限、armature、库仑摩擦、默认姿态和动作尺度；仿真、奖励的PD需求重建与动作映射读取同一份配置。模型的原生质量、惯量、关节限位及接触几何不从Isaac Lab导入。
+从本次修改起，Go2 Warp默认要求 `robot.mjcf_manifest`，拒绝以Isaac Lab URDF回退。`configs/robot/go2_reference.yaml` 明确声明MuJoCo模型、PD、力矩上限、armature、库仑摩擦、默认姿态和动作尺度；仿真、奖励的PD需求重建与动作映射读取同一份配置。模型的原生质量、惯量、关节限位及接触几何不从Isaac Lab导入。
 
-`configs/environment/sim/reference_go2_warp.yaml` 使用2ms物理步长、10个子步构成20ms控制步、implicitfast、pyramidal、20次求解和10次线搜索。原生模型含1mm接触margin；Warp3.16对启用NATIVECCD/MULTICCD的部分几何对不支持非零margin，所以本配方显式关闭这两项，保留margin。已有G1 HoloMotion源对照入口仍独立保留，不将其宣称为新的Go2原生配方。
+`configs/sim/mujoco/go2_warp.yaml` 使用2ms物理步长、10个子步构成20ms控制步、implicitfast、pyramidal、20次求解和10次线搜索。原生模型含1mm接触margin；Warp3.16对启用NATIVECCD/MULTICCD的部分几何对不支持非零margin，所以本配方显式关闭这两项，保留margin。已有G1 HoloMotion源对照入口仍独立保留，不将其宣称为新的Go2原生配方。
 
 原生足端接触坐标位于各calf的 `[-0.002,0,-0.213]`，与历史URDF足端原点有2mm偏移。载入时添加无质量的命名足端坐标体，参考与实际FK统一使用此坐标；测试显式转换原始轨迹足端坐标后进行严格对照，并与MuJoCo自身FK核验。单动作入口使用Board54目录内的独立单片段manifest，无需复制原始轨迹。
 
@@ -82,7 +82,7 @@ checkpoint记录原生MJCF、包含的XML、网格、资产manifest及控制／�
 
 ## 当前 Go2 参考姿态残差动作
 
-Go2各Warp配方默认组合 `configs/learning/action/reference_tracking_residual.yaml`，`action.kind=reference_pose_scaled_residual`。按原Mimic的 `_pre_physics_step` 时序，动作作用于 `[t,t+dt]`，使用下一控制帧参考作为PD基线：`q_target=q_ref(t+dt)+context_dq+scale*clip(raw_residual,-20,20)`。零残差跟随参考姿态，不回到默认站姿；动作尺度、硬裁剪、PD和其余网络／更新参数沿用当前Go2配置，没有引入tanh或目标角投影。
+Go2各Warp配方默认组合 `configs/model/action/reference_tracking_residual.yaml`，`action.kind=reference_pose_scaled_residual`。按原Mimic的 `_pre_physics_step` 时序，动作作用于 `[t,t+dt]`，使用下一控制帧参考作为PD基线：`q_target=q_ref(t+dt)+context_dq+scale*clip(raw_residual,-20,20)`。零残差跟随参考姿态，不回到默认站姿；动作尺度、硬裁剪、PD和其余网络／更新参数沿用当前Go2配置，没有引入tanh或目标角投影。
 
 策略仍输出12维原始残差，执行残差被记录进Replay及历史上一动作；动作平滑惩罚只作用于残差差值。世界模型原本的65维输入宽度保持不变，但其控制特征改为 `a_wm=executed_residual+(q_ref(t+dt)-q_default)/scale`，因此 `q_default+context_dq+scale*a_wm` 与真实PD目标完全相同。Replay采样拟合时显式携带原始帧索引；输入归一化、拟合、想象及误差诊断共用相同转换，不能将残差直接传入世界模型而省略参考基线。
 

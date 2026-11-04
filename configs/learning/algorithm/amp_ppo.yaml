@@ -1,8 +1,3 @@
+# Compatibility forwarding alias. Canonical source: configs/algorithm/amp_ppo.yaml
 defaults:
-  - ppo_base
-  - _self_
-
-name: amp_ppo
-runner: amp_on_policy
-learning_rate: 0.0002
-schedule: fixed
+  - /algorithm@_here_: amp_ppo

@@ -212,7 +212,7 @@ def run(args, *, frame_callback=None):
     action_scale = resolve_scale(c.action.scale,names)
     from rl_infra.environment.robot.gains import resolve_gain
     kp, kd = np.asarray(resolve_gain(c.robot.stiffness,names)), np.asarray(resolve_gain(c.robot.damping,names))
-    raw=np.zeros(12,np.float32); target=action_target(raw,r['joint_pos'][frame],c.action,lower,upper,scale=action_scale)
+    raw=np.zeros(12,np.float32); target=action_target(raw,np.asarray(c.robot.standing_joint_pos) if c.action.kind == 'default_pose_residual' and c.action.standing_pose_source == 'robot_definition' else r['joint_pos'][frame],c.action,lower,upper,scale=action_scale)
     foot_order=[mapping['keybody_names'].index(n) for n in c.task.foot_names]
     ref_feet=[r['body_names'].tolist().index(n) for n in c.task.foot_names]
     def feet():
@@ -244,7 +244,7 @@ def run(args, *, frame_callback=None):
                 raw=policy.run(None,{'observation_history':obs})[0][0]
                 if raw.shape != (12,) or not np.isfinite(raw).all():
                     raise ValueError('Invalid ONNX action')
-                target=action_target(raw,builder.target_reference(step),c.action,lower,upper,scale=action_scale)
+                target=action_target(raw,np.asarray(c.robot.standing_joint_pos) if c.action.kind == 'default_pose_residual' and c.action.standing_pose_source == 'robot_definition' else builder.target_reference(step),c.action,lower,upper,scale=action_scale)
                 saturation=[]
                 for _ in range(round(ratio)):
                     dq=data.qvel[vi]; demand=kp*(target-data.qpos[qi])-kd*dq
@@ -279,15 +279,25 @@ def run(args, *, frame_callback=None):
                 pitch=np.arcsin(np.clip(2*(w*y-z*x),-1,1))
                 ref_unit=reference_quat/np.linalg.norm(reference_quat)
                 rotation_error=2*np.arccos(np.clip(abs(np.dot(np.array([w,x,y,z]),ref_unit)),0.,1.))
-                failed={
-                    'base_contact':bool(np.linalg.norm(force)>c.task.base_contact_force_n),
-                    'base_height':bool(height>c.task.base_height_error_m),
-                    'base_horizontal':bool(np.linalg.norm(data.xpos[base_id,:2]-reference_pos[base,:2])>c.task.base_horizontal_error_m),
-                    'base_orientation':bool(abs(roll)>c.task.base_roll_pitch_rad or abs(pitch)>c.task.base_roll_pitch_rad),
-                    'base_orientation_tracking':bool(rotation_error>c.task.base_orientation_abort_rad),
-                    'base_speed':bool(np.linalg.norm(data.qvel[bv:bv+3])>c.task.base_speed_m_s),
-                    'foot_position':bool(norms.max()>c.task.foot_position_error_m),
-                }
+                if c.termination.kind == 'height_tilt_v1':
+                    import torch
+                    from types import SimpleNamespace
+                    from rl_infra.environment.task.termination import failure_reasons
+                    current=SimpleNamespace(base_pos_w=torch.as_tensor(data.xpos[base_id])[None],
+                                            base_quat_w=torch.as_tensor(data.xquat[base_id])[None])
+                    reference=SimpleNamespace(base_pos_w=torch.as_tensor(reference_pos[base])[None],
+                                              base_quat_w=torch.as_tensor(reference_quat)[None])
+                    failed={k:bool(v.item()) for k,v in failure_reasons(current,reference,c.reward.zest).items()}
+                else:
+                    failed={
+                        'base_contact':bool(np.linalg.norm(force)>c.task.base_contact_force_n),
+                        'base_height':bool(height>c.task.base_height_error_m),
+                        'base_horizontal':bool(np.linalg.norm(data.xpos[base_id,:2]-reference_pos[base,:2])>c.task.base_horizontal_error_m),
+                        'base_orientation':bool(abs(roll)>c.task.base_roll_pitch_rad or abs(pitch)>c.task.base_roll_pitch_rad),
+                        'base_orientation_tracking':bool(rotation_error>c.task.base_orientation_abort_rad),
+                        'base_speed':bool(np.linalg.norm(data.qvel[bv:bv+3])>c.task.base_speed_m_s),
+                        'foot_position':bool(norms.max()>c.task.foot_position_error_m),
+                    }
                 frame=builder.frame_index(step,offset=1)
                 row=dict(time_s=(step+1)*dt,frame=frame,foot_rms_m=float(np.sqrt(np.mean(norms**2))),
                     joint_rms_rad=float(np.sqrt(np.mean((data.qpos[qi]-builder.target_reference(step))**2))),

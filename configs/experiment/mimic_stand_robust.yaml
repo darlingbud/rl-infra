@@ -2,8 +2,8 @@
 # 10 秒原地站立 Mimic，增强动力学随机化、外力、力矩和速度冲击。
 defaults:
   - mimic
-  - override /environment/robot@robot: go2_stand
-  - override /learning/dr/randomization@randomization: stand_strong
+  - override /robot@robot: go2_stand
+  - override /task/randomization@randomization: stand_strong
   - _self_
 
 name: mimic_stand_robust

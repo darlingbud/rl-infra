@@ -8,7 +8,7 @@ import torch
 from torch import nn
 from torch.distributions import Normal
 
-from rl_infra.learning.network.reference_tracking import Critic, Policy
+from rl_infra.model.network.reference_tracking import Critic, Policy
 from rl_infra.environment.task.reference_tracking.mdp import (
     CRITIC_EXTRA,
     INV_DIM,

@@ -4,6 +4,7 @@ SuperMimic keeps source mechanics (windowed model fitting, frozen differentiable
 model/value rollout, survival weights, imagined lambda-return value targets).
 The Go2 state, auxiliary sensors and single-frame MLP are explicit adaptations.
 """
+from rl_infra.learning.action.residual import history_value
 import torch
 from torch import nn
 from torch.distributions import Normal
@@ -152,8 +153,9 @@ class Learner(nn.Module):
                 obs,cx=self.task.observations(s,clock,prev,ctx,tracking)
                 critic_inputs.append(cx.detach())
                 act=self.actor(obs)
+                previous_qd=self.task.unpack(s)[5]
                 s=self.world.step(s,act,ctx,clock); clock=self.task.advance(clock)
-                reward,tracking,failed,_=self.task.reward(s,clock,act,prev)
+                reward,tracking,failed,_=self.task.reward(s,clock,act,prev,previous_joint_velocity=previous_qd)
                 cont=self.task.survival(s,clock)
                 # Time/clip limits bootstrap from their physical next state,
                 # then cut the imagined episode just as PPO cuts GAE.
@@ -174,7 +176,7 @@ class Learner(nn.Module):
                     record(diagnostics,'Policy/action_mean_abs',act.abs())
                 survival=survival*cont*(~timeout)
                 rewards.append(reward.detach()); continuations.append(cont.detach())
-                timeouts.append(timeout); prev=act
+                timeouts.append(timeout); prev=history_value(act,self.c.action)
             _,lastcx=self.task.observations(s,clock,prev,ctx,tracking)
             critic_inputs.append(lastcx.detach())
             final_bootstrap=a.gamma**m.imagination_horizon*survival*self.critic(lastcx).squeeze(-1)

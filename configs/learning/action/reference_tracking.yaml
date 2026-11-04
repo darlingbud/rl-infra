@@ -1,3 +1,3 @@
-kind: default_pose_scaled_residual
-execution_clip: 20.0
-previous_action: executed
+# Compatibility forwarding alias. Canonical source: configs/model/action/reference_tracking.yaml
+defaults:
+  - /model/action@_here_: reference_tracking

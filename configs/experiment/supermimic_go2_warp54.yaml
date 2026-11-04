@@ -2,12 +2,11 @@
 # Preserve the audited G1 learning recipe; adapt robot/data/geometry explicitly.
 defaults:
   - supermimic_g1_holomotion
-  - override /environment/robot@robot: go2_reference
-  - override /environment/sim@sim: reference_go2_warp
-  - override /learning/action@action: reference_tracking_residual
-  - override /environment/motion@motion: board54_reference
-  - override /learning/reward@reward: reference_tracking_go2
+  - override /task@task: reference_go2_native
+  - override /robot@robot: go2_reference
+  - override /sim@sim: mujoco/go2_warp
+  - override /model/action@action: reference_tracking_residual
+  - override /task/motion@motion: board54_reference
+  - override /task/reward@reward: reference_tracking_go2
   - _self_
 name: supermimic_go2_warp54
-task:
-  height_error_m: 0.15

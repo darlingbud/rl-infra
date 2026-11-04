@@ -1,0 +1,4 @@
+kind: reference_encoder_decoder
+encoder_hidden: [2048, 1024, 512, 256]
+decoder_hidden: [2048, 1024, 512, 256]
+latent_dim: 32

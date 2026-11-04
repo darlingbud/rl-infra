@@ -1,0 +1,20 @@
+models:
+  mujoco:
+    asset_manifest: assets/robots/go2/mujoco_grounded/asset_manifest.json
+    timestep: 0.002
+    joint_friction:
+      hip_joint: 0.25
+      thigh_joint: 0.15
+      calf_joint: 0.9
+    viscous_friction: 0.0
+  isaaclab:
+    asset_manifest: assets/robots/go2/isaaclab/asset_manifest.json
+    fix_base: false
+    merge_fixed_joints: true
+    self_collisions: true
+    replace_cylinders_with_capsules: true
+    mimic_rigid_properties: true
+    joint_friction_coeff:
+      hip_joint: 0.15
+      thigh_joint: 0.053
+      calf_joint: 0.21

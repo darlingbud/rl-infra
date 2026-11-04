@@ -65,7 +65,7 @@ def paired_rollout(learner, env, frames, *, horizon, mode, seed, observation_noi
         clip = getattr(mdp, 'imagination_action_clip', None)
         if clip is not None:
             wm_action = wm_action.clamp(-clip, clip)
-        next_state = learner.wm.step(state,mdp.world_action(wm_action,frame),normalize_xi(context))
+        next_state = learner.wm.step(state,mdp.world_action(wm_action,frame,context),normalize_xi(context))
         if not all(torch.isfinite(value).all() for value in next_state):
             raise FloatingPointError('Nonfinite imagined state; diagnostic rejected')
         frame += 1

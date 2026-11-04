@@ -1,6 +1,3 @@
-# Historical Go2 adaptation of the source G1 reward; not the shared Go2 ZEST recipe.
+# Compatibility forwarding alias. Canonical source: configs/task/reward/reference_tracking_go2.yaml
 defaults:
-  - reference_tracking
-  - _self_
-body_pos_std: 0.1
-root_pos_std: 0.15
+  - /task/reward@_here_: reference_tracking_go2

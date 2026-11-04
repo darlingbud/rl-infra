@@ -116,3 +116,18 @@ def test_formal_go2_recipe_preserves_g1_learning_schedule():
     for group in ['network','algorithm','observation','normalization','execution','train']:
         assert OmegaConf.to_container(g1[group]) == OmegaConf.to_container(go2[group])
     assert go2.sim.backend == 'mujoco_warp'
+
+
+def test_standard_keypoints_match_board_urdf_without_hidden_correction(tmp_path):
+    e=compose_experiment(overrides=['experiment=supermimic_go2_warp54_mimic'])
+    _,motion,mdp=load_task(e.config,e.paths(),tmp_path,device='cpu')
+    index=json.loads(Path(e.paths()['motion.manifest']).read_text())
+    for i,clip in enumerate(index['clips']):
+        with np.load(Path(e.paths()['motion.manifest']).parent/clip['path']/'motion.npz') as z:
+            order=[list(z['joint_names']).index(n) for n in e.config.robot.joint_names]
+            state=(torch.from_numpy(z['body_pos_w'][:,0]).float(),quat_to_mat(torch.from_numpy(z['body_quat_w'][:,0]).float()),
+                   torch.from_numpy(z['body_lin_vel_w'][:,0]).float(),torch.from_numpy(z['body_ang_vel_w'][:,0]).float(),
+                   torch.from_numpy(z['joint_pos'][:,order]).float(),torch.from_numpy(z['joint_vel'][:,order]).float())
+            actual=mdp.kin.forward(*state)[0]
+            expected=torch.from_numpy(z['body_pos_w']).float()
+            assert (actual-expected).abs().max() < 1e-5

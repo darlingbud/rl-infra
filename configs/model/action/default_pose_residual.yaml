@@ -1,0 +1,6 @@
+kind: default_pose_residual
+scale: {hip_joint: 0.125, thigh_joint: 0.25, calf_joint: 0.25}
+squash: tanh
+clip: null
+clip_target_to_limits: true
+# q_target = robot.default_joint_pos + scale * tanh(action); no demonstration frame is used.

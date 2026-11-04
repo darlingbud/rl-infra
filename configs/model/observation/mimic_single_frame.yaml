@@ -1,0 +1,5 @@
+# Go2 原始 Mimic：单帧本体 + 下一控制步参考，Actor 64D。
+# 不堆叠历史，不输入未来多帧；使用 experiment/mimic 的普通 MLP。
+defaults:
+  - mimic
+  - _self_

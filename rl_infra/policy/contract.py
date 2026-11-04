@@ -37,6 +37,8 @@ def interface(config, joint_names, topology=None):
         'action':{'kind':config.action.kind,'scale':resolve_scale(config.action.scale,joint_names),'squash':config.action.squash,
                   'clip':config.action.clip,'clip_target_to_limits':config.action.clip_target_to_limits,
                   'baseline':action_baseline,
+                  'standing_pose_source':config.action.standing_pose_source,
+                  'standing_joint_pos':list(config.robot.standing_joint_pos) if config.action.kind == 'default_pose_residual' and config.action.standing_pose_source == 'robot_definition' else None,
                   'order':(['squash','clip_if_set'] if config.action.squash == 'tanh' else
                            (['clip_if_set'] if config.action.clip is not None else []))+[
                                'scale','add_'+action_baseline
@@ -44,7 +46,7 @@ def interface(config, joint_names, topology=None):
                     (['soft_joint_limits'] if config.action.clip_target_to_limits else [])},
         'normalization':obs.normalization,
         'semantics':{'joint_pos':'absolute rad','joint_vel':'rad/s',
-                     'last_action':'previous raw output before squash and scale; zero at reset',
+                     'last_action':('previous executed residual after squash and clipping; zero at reset' if config.action.previous_action == 'executed' else 'previous raw output before squash and scale; zero at reset'),
                      'gravity':'unit gravity in full base frame',
                      'keybody_positions_b':'R_base^T (p_keybody-p_base)',
                      'keybody_linear_velocities_b':'R_base^T v_keybody_world; not relative velocity',

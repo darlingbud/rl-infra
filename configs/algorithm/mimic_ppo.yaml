@@ -1,0 +1,6 @@
+defaults:
+  - ppo_base
+  - _self_
+
+name: mimic_ppo
+runner: on_policy

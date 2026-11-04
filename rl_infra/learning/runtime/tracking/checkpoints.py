@@ -36,7 +36,8 @@ def make_contract(experiment, runtime):
         assets.update((urdf.parent/m.get('filename')).resolve() for m in ET.parse(urdf).findall('.//mesh'))
     code = {}
     for group in ('config/tracking','environment/task/reference_tracking','learning/runtime/tracking',
-                  'learning/algorithm/supermimic','learning/algorithm/reference_ppo'):
+                  'learning/algorithm/supermimic','learning/algorithm/reference_ppo','model/network',
+                  'model/network/actor','model/network/critic','model/network/world_model'):
         for path in sorted((experiment.root/'rl_infra'/group).glob('*.py')):
             code[str(path.relative_to(experiment.root))] = file_digest(path)
     for name in ('environment/motion/reference_hdf5.py','environment/motion/reference_board.py',
@@ -48,7 +49,8 @@ def make_contract(experiment, runtime):
                  'policy/reference_tracking.py','environment/task/termination.py',
                  'environment/motion/sampling.py','environment/motion/contract.py',
                  'learning/action/residual.py','learning/metrics/physical_tracking.py',
-                 'backends/mujoco/joint_mapping.py'):
+                 'backends/mujoco/joint_mapping.py','environment/task/reference_reset.py',
+                 'config/reference_reset.py','config/capabilities.py'):
         path = experiment.root/'rl_infra'/name
         code[str(path.relative_to(experiment.root))] = file_digest(path)
     return {'state_semantics':'trajectory_v1', 'tracking_semantics':'physical_tracking_v1',

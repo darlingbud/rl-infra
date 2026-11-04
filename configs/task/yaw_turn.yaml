@@ -1,0 +1,22 @@
+defaults:
+  - base_locomotion
+  - _self_
+
+name: yaw_turn
+provider: commanded_yaw_turn
+
+command:
+  yaw_delta_deg: [-100.0, 100.0]
+  minimum_nonzero_deg: 10.0
+  zero_probability: 0.10
+  turn_rate_max_rad_s: 0.9
+  yaw_rate_gain: 2.0
+  resample_on_success: true
+
+success:
+  yaw_error_deg: 5.0
+  yaw_rate_rad_s: 0.10
+  hold_s: 0.4
+
+# Safety guard relative to the position captured when a command starts.
+anchor_distance_m: 0.5

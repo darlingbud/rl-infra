@@ -1,8 +1,11 @@
 # @package _global_
 defaults:
   - supermimic_go2_warp54_smoke
-  - override /learning/reward@reward: go2_control_transition
+  - override /robot@robot: go2_standard
+  - override /task@task: reference_tracking_transition
+  - override /task/reward@reward: go2_control_transition
   - _self_
+# Geometry migration: standard foot link origins; old native-contact checkpoints are incompatible.
 name: supermimic_go2_warp54_mimic_smoke
 algorithm:
   bound_bootstrap: true

@@ -1,20 +1,20 @@
 # @package _global_
 # Commanded finite-yaw task trained with task reward + AMP discriminator reward.
 defaults:
-  - /environment/robot@robot: go2_default
-  - /environment/sim@sim: isaaclab_default
-  - /environment/motion@motion: step_all
-  - /environment/task@task: yaw_turn
-  - /learning/observation@observation: yaw_turn
-  - /learning/action@action: default_pose_residual
-  - /learning/reward@reward: yaw_turn
-  - /learning/algorithm@algorithm: amp_ppo
-  - /learning/network@network: amp
+  - /robot@robot: go2_default
+  - /sim@sim: isaaclab/default
+  - /task/motion@motion: step_all
+  - /task@task: yaw_turn
+  - /model/observation@observation: yaw_turn
+  - /model/action@action: default_pose_residual
+  - /task/reward@reward: yaw_turn
+  - /algorithm@algorithm: amp_ppo
+  - /model/network@network: amp
   - /learning/reward/amp@amp: default
-  - /learning/initialization@initialization: motion_uniform
-  - /learning/wrench@assistive_wrench: default
-  - /learning/dr/randomization@randomization: default
-  - /learning/train@train: default
+  - /task/initialization@initialization: motion_uniform
+  - /task/assistance@assistive_wrench: default
+  - /task/randomization@randomization: default
+  - /run/train@train: default
   - /validation/evaluation@evaluation: default
   - /validation/deployment@deployment: unitree
   - /infrastructure/machine@machine: local

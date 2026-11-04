@@ -33,7 +33,7 @@ def test_algorithms_share_one_task_recipe():
 
 def test_algorithm_group_can_be_switched_without_changing_task():
     original = compose()
-    switched = compose('supermimic_g1_reference', 'learning/algorithm@algorithm=reference_ppo')
+    switched = compose('supermimic_g1_reference', 'algorithm@algorithm=reference_ppo')
     assert switched.config.algorithm.name == 'reference_ppo'
     assert not compare_shared(original.config, switched.config)
 

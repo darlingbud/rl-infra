@@ -1,0 +1,6 @@
+kind: reference_residual
+scale: 0.25
+squash: none
+clip: null
+clip_target_to_limits: false
+# q_target = q_reference + scale * action; valid only for reference-tracking tasks.

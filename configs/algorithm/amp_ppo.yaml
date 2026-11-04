@@ -1,0 +1,8 @@
+defaults:
+  - ppo_base
+  - _self_
+
+name: amp_ppo
+runner: amp_on_policy
+learning_rate: 0.0002
+schedule: fixed

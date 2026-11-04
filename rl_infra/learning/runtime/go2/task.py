@@ -8,6 +8,7 @@ Before the first physical step of an episode these measurements are unavailable
 and captured as zero; subsequent imagined steps keep their predicted sensors.
 """
 from pathlib import Path
+from rl_infra.learning.action.residual import history_value
 import torch
 from rl_infra.environment.robot.quaternion import conjugate, rotate, orientation_error_squared
 from rl_infra.environment.task.reference_tracking.rotations import quat_to_mat, mat_to_quat
@@ -99,7 +100,10 @@ class Go2Task:
 
     def action_target(self,action,clock):
         from rl_infra.learning.action.tensor import action_target
-        baseline=self.references(self.advance(clock))['joint_pos']
+        from rl_infra.learning.action.residual import standing_pose
+        baseline=(standing_pose(self.c.action,self.c.robot,self.env.robot.data.default_joint_pos[0,self.env.joint_ids])
+                  if self.c.action.kind == 'default_pose_residual'
+                  else self.references(self.advance(clock))['joint_pos'])
         return action_target(action,baseline,self.c.action,self.env.action_lower,self.env.action_upper,scale=self.action_scale)
 
     def truncated(self,clock):
@@ -138,18 +142,33 @@ class Go2Task:
         return current,reference,fv,failed,errors
 
     def termination(self,current,reference,base_force):
+        if self.c.reward.zest.input_semantics == 'control_transition_v1':
+            from rl_infra.environment.task.termination import failure_reasons
+            from rl_infra.environment.task.motion_tracking import tracking_geometry
+            errors,foot_error=tracking_geometry(current.base_pos_w,reference.base_pos_w,
+                current.base_quat_w,reference.base_quat_w,current.keybody_pos_w,reference.keybody_pos_w)
+            return failure_reasons(current,reference,self.c.reward.zest),errors,foot_error
         return evaluate_termination(current.base_pos_w,reference.base_pos_w,
             current.base_quat_w,reference.base_quat_w,current.keybody_pos_w,
             reference.keybody_pos_w,base_force[:,None],current.base_lin_vel_w,self.c.task)
 
-    def reward(self,s,clock,action,previous):
+    def reward(self,s,clock,action,previous,*,previous_joint_velocity=None):
         e=self.env
         current,reference,fv,failed,errors=self.terms(s,clock)
         acc,tau,feet_force=self.unpack(s)[6],self.unpack(s)[7],self.unpack(s)[9]
-        reward,components,tracking=evaluate(current,reference,action,previous,acc,tau,
-            e.action_lower,e.action_upper,-e.effort,e.effort,failed,e.reward_config,e.step_dt,
-            foot_velocity_w=fv,contact_force_w=feet_force.reshape(-1,4,3),
-            selected_tracking=e.tracking_names)
+        if self.c.reward.zest.input_semantics == 'control_transition_v1':
+            if previous_joint_velocity is None:
+                raise ValueError('control_transition_v1 requires pre-transition joint velocity')
+            from rl_infra.learning.reward.control_transition import evaluate_transition
+            reward,components,tracking=evaluate_transition(current,reference,history_value(action,self.c.action),previous,
+                previous_joint_velocity,self.action_target(action,self.advance(clock,-1)),
+                e.transition_kp,e.transition_kd,e.effort,e.action_lower,e.action_upper,
+                e.reward_config,e.step_dt)
+        else:
+            reward,components,tracking=evaluate(current,reference,history_value(action,self.c.action),previous,acc,tau,
+                e.action_lower,e.action_upper,-e.effort,e.effort,failed,e.reward_config,e.step_dt,
+                foot_velocity_w=fv,contact_force_w=feet_force.reshape(-1,4,3),
+                selected_tracking=e.tracking_names)
         return reward,tracking,failed,errors
 
     def survival(self,s,clock):
@@ -160,6 +179,14 @@ class Go2Task:
         """
         p,q,v,w,j,dj,acc,tau,bf,ff=self.unpack(s)
         current,reference,_,failed,err=self.terms(s,clock)
+        if self.c.reward.zest.input_semantics == 'control_transition_v1':
+            from rl_infra.environment.task.termination import soft_failure
+            qn=q/q.norm(dim=-1,keepdim=True)
+            rq=reference.base_quat_w/reference.base_quat_w.norm(dim=-1,keepdim=True)
+            tilt=((1-2*qn[:,1:3].square().sum(-1))-(1-2*rq[:,1:3].square().sum(-1))).abs()
+            z=self.c.termination; temperature=self.c.algorithm.model.termination_temperature
+            return 1-soft_failure(err['base_height_error_m'],tilt,z.height_error_m,z.tilt_error,
+                                  temperature*z.height_error_m,temperature*z.tilt_error)
         c=self.c.task; qw,qx,qy,qz=q.unbind(-1)
         roll=torch.atan2(2*(qw*qx+qy*qz),1-2*(qx.square()+qy.square()))
         pitch=torch.asin((2*(qw*qy-qz*qx)).clamp(-1+1e-6,1-1e-6))
@@ -212,7 +239,7 @@ class TransitionObserver:
     def check_observations(self,observations):
         e=self.task.env
         actor,critic=self.task.observations(self.task.capture(),self.task.clock(),
-            e.raw,self.task.context(),e.tracking_rewards)
+            history_value(e.raw,self.task.c.action),self.task.context(),e.tracking_rewards)
         ae=(actor-observations['policy']).abs().max().item()
         ce=(critic-observations['critic']).abs().max().item()
         self.max_actor_error=max(self.max_actor_error,ae)
@@ -223,7 +250,8 @@ class TransitionObserver:
     @torch.no_grad()
     def post_physics(self,env,reward,components):
         s=self.task.capture(); clock=self.task.clock(); context=self.task.context()
-        predicted,tracking,failed,errors=self.task.reward(s,clock,env.raw,env.previous)
+        predicted,tracking,failed,errors=self.task.reward(s,clock,env.raw,env.previous,
+            previous_joint_velocity=env.transition_previous_qd if env.transition_reward else None)
         mismatch=failed != env._metric_failed
         if mismatch.any():
             current,reference,_,_,_=self.task.terms(s,clock)
@@ -241,7 +269,7 @@ class TransitionObserver:
             survival=self.task.env.reward_config.terms.get('survival')
             if survival is not None:
                 predicted=predicted+(failed.float()-env._metric_failed.float())*survival.weight*env.step_dt
-        _,critic=self.task.observations(s,clock,env.raw,context,env.tracking_rewards)
+        _,critic=self.task.observations(s,clock,history_value(env.raw,self.task.c.action),context,env.tracking_rewards)
         fp,_,_=self.task.bodies(s)
         foot_error=(fp-(env.robot.data.body_link_pos_w[:,env.keybody_ids]-env.scene.env_origins[:,None])).abs().max().item()
         reward_error=(predicted-reward).abs().max().item()

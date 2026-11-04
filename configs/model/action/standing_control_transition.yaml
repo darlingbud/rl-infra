@@ -1,0 +1,5 @@
+defaults:
+  - standing_residual
+  - _self_
+scale: {hip_joint: 0.125, thigh_joint: 0.25, calf_joint: 0.25}
+clip: 20.0

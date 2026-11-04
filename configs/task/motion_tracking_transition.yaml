@@ -1,0 +1,13 @@
+# Native guards are deliberately absent: termination owns height/tilt failures.
+defaults:
+  - motion_tracking
+  - _self_
+base_contact_force_n: null
+base_position_error_m: null
+base_height_error_m: null
+base_horizontal_error_m: null
+base_orientation_error_rad: null
+base_orientation_abort_rad: null
+base_roll_pitch_rad: null
+base_speed_m_s: null
+foot_position_error_m: null

@@ -1,10 +1,3 @@
-num_envs: 4096
-steps_per_env: 48
-iterations: 20000
-iteration_mode: total
-save_interval: 500
-keep_last_checkpoints: 5
-seed: 42
-resume_mode: none
-checkpoint: null
-randomize_initial_episode_length: true
+# Compatibility forwarding alias. Canonical source: configs/run/train/multi_turn.yaml
+defaults:
+  - /run/train@_here_: multi_turn

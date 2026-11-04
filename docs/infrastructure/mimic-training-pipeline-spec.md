@@ -389,9 +389,9 @@ worker 上报租约和心跳。失联后先标记 `recovering` 并核对原进�
 
 - [训练与验证入口](../../README.md)
 - [Mimic 实验组合](../../configs/experiment/mimic.yaml)
-- [默认训练参数](../../configs/learning/train/default.yaml)
-- [轨迹配置](../../configs/environment/motion/default.yaml)
-- [任务终止配置](../../configs/environment/task/base_locomotion.yaml)
+- [默认训练参数](../../configs/run/train/default.yaml)
+- [轨迹配置](../../configs/task/motion/default.yaml)
+- [任务终止配置](../../configs/task/base_locomotion.yaml)
 - [工作台能力与限制](workbench.md)
 - [MuJoCo 校验实现](../../rl_infra/validation/evaluation/mujoco.py)
 - [动作包协议支持范围](../../deployment_export/README.md)

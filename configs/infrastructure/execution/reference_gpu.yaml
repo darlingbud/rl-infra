@@ -1,5 +1,3 @@
-precision: bf16
-compile: true
-capture_graph: true
-release_phase_cache: true
-policy_microbatch: 512
+# Compatibility forwarding alias. Canonical source: configs/run/execution/reference_gpu.yaml
+defaults:
+  - /run/execution@_here_: reference_gpu

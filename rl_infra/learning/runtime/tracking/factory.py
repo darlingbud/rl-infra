@@ -36,9 +36,11 @@ def make_task(c, kinematics, motion, *, device):
         profile.update({key:list(values) for key, values in c.robot.actuation.items()})
     mdp = MDP(kinematics, motion, torch.tensor(profile["default_q"], device=device), cfg,
               reference_orientation=c.observation.reference_orientation)
+    mdp.initialization, mdp.randomization = c.initialization,c.randomization
     mdp.robot_name = c.robot.name
     mdp.actuation_profile = profile
     mdp.action_kind = c.action.kind
+    mdp.action_config = c.action
     mdp.action_scale = torch.tensor(profile['action_scale'], device=device)
     if c.action.kind == 'reference_pose_scaled_residual':
         mdp.imagination_action_clip = c.action.execution_clip
@@ -70,7 +72,7 @@ def make_learner(c, motion, mdp, *, device):
         from rl_infra.learning.algorithm.reference_ppo.learner import SimulatorPPOLearner
         # Preserve the source initialization prefix until independent RNG streams
         # are introduced as an explicitly tested recipe change.
-        from rl_infra.learning.network.reference_tracking import WorldModel
+        from rl_infra.model.network.reference_tracking import WorldModel
         initialization_prefix = WorldModel(**options['world'])
         del initialization_prefix
         return SimulatorPPOLearner(mdp, motion, device=device, hist=c.observation.history_length,
@@ -130,5 +132,5 @@ def load_task(c, paths, output, *, device):
     motion = loader(paths['motion.manifest'], kin, device,
         minimum_frames=minimum_motion_frames(c),
         normalize_initial_xy=c.motion.normalize_initial_xy,
-        normalize_initial_yaw=c.motion.normalize_initial_yaw)
+        normalize_initial_yaw=c.motion.normalize_initial_yaw,bin_frames=c.initialization.bin_frames)
     return model, motion, make_task(c, kin, motion, device=device)

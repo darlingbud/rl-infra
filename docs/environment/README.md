@@ -4,7 +4,7 @@
 
 机器人文件在 `assets/robots/`；训练模型由 `robot.asset_manifest` 和 `robot.models.isaaclab`
 指定，MuJoCo 模型由 `robot.models.mujoco` 指定。不要仅凭模型名认定两端动力学相同。
-具体资产、PD、力矩包络和软关节限位见 [机器人配置](../../configs/environment/robot/go2_default.yaml)。
+具体资产、PD、力矩包络和软关节限位见 [机器人配置](../../configs/robot/go2_default.yaml)。
 
 参考统一使用 SI 单位、右手系、Z 向上；机身 x 向前、y 向左、z 向上。
 四元数按 wxyz，表示局部到世界旋转。关节数据必须按 `joint_names` 映射，

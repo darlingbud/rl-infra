@@ -1,0 +1,13 @@
+# @package _global_
+defaults:
+  - supermimic_go2
+  - override /task@task: motion_tracking_transition
+  - override /task/reward@reward: go2_control_transition
+  - _self_
+name: supermimic_go2_control_transition
+action:
+  previous_action: executed
+  scale: {hip_joint: 0.125, thigh_joint: 0.25, calf_joint: 0.25}
+  squash: none
+  clip: 20.0
+  clip_target_to_limits: false

@@ -4,11 +4,15 @@ from typing import Any, Dict, List, Optional
 
 from omegaconf import MISSING
 
-from rl_infra.config.schema import Collection, Machine, Termination, Reward as MimicReward
+from rl_infra.config.reference_reset import ReferenceInitialization, ReferenceRandomization
+
+from rl_infra.config.schema import Collection, Machine, Termination, TrackingMetrics, Reward as MimicReward
 
 
 @dataclass
 class Robot:
+    keypoint_semantics: str = 'native_contact_center_v1'
+    keypoint_positions: Dict[str,List[float]] = field(default_factory=dict)
     soft_joint_limit_factor: float = 0.9
     name: str = MISSING
     urdf: Optional[str] = None
@@ -19,7 +23,18 @@ class Robot:
 
 
 @dataclass
+class ReferenceSimRobot:
+    urdf: Optional[str] = None
+    mjcf_manifest: Optional[str] = None
+    armature: Optional[List[float]] = None
+    frictionloss: Optional[List[float]] = None
+
+
+@dataclass
 class Simulation:
+    robot: ReferenceSimRobot = field(default_factory=ReferenceSimRobot)
+    engine: str = 'mujoco'
+    executor: str = 'warp'
     backend: str = MISSING
     physics_dt: float = MISSING
     control_substeps: int = MISSING
@@ -48,8 +63,8 @@ class Motion:
 class Task:
     kind: str = MISSING
     max_episode_steps: int = MISSING
-    height_error_m: float = MISSING
-    tilt_error: float = MISSING
+    height_error_m: Optional[float] = MISSING
+    tilt_error: Optional[float] = MISSING
 
 
 @dataclass
@@ -64,6 +79,8 @@ class Observation:
 
 @dataclass
 class Action:
+    squash: str = 'none'
+    clip_target_to_limits: bool = False
     kind: str = MISSING
     execution_clip: float = MISSING
     previous_action: str = MISSING
@@ -204,7 +221,10 @@ class TrackingExperiment:
     motion: Motion = field(default_factory=Motion)
     task: Task = field(default_factory=Task)
     termination: Termination = field(default_factory=Termination)
+    tracking: TrackingMetrics = field(default_factory=TrackingMetrics)
     observation: Observation = field(default_factory=Observation)
+    initialization: ReferenceInitialization = field(default_factory=ReferenceInitialization)
+    randomization: ReferenceRandomization = field(default_factory=ReferenceRandomization)
     action: Action = field(default_factory=Action)
     # compose_experiment installs the strict reward schema selected by kind.
     reward: Any = MISSING

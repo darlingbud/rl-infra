@@ -3,10 +3,12 @@
 # Distinct recipe: historical mimic checkpoints retain backend_native semantics.
 defaults:
   - mimic
-  - override /learning/reward@reward: go2_control_transition
+  - override /task@task: motion_tracking_transition
+  - override /task/reward@reward: go2_control_transition
   - _self_
 name: mimic_control_transition
 action:
+  previous_action: executed
   scale: {hip_joint: 0.125, thigh_joint: 0.25, calf_joint: 0.25}
   squash: none
   clip: 20.0

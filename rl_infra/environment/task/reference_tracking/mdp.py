@@ -146,19 +146,32 @@ class MDP:
         return o + (2 * torch.rand_like(o) - 1) * self.obs_noise
 
     # ---------------- reward / termination ----------------
-    def world_action(self, executed_residual, frame):
-        """WM control feature: normalized PD target relative to the default pose.
+    def execute_action(self, raw):
+        from rl_infra.learning.action.residual import execute
+        return execute(raw,squash=getattr(getattr(self,'action_config',None),'squash','none'),
+                       clip=getattr(self,'imagination_action_clip',None))
 
-        Replay/history retain the executed residual. The reference at t+dt is
-        added here so fitting and imagination describe the same physical drive.
-        Calibration offsets remain in the model's existing context input.
-        """
-        if self.action_kind != 'reference_pose_scaled_residual':
+    def pd_target(self, executed, frame, context=None):
+        from rl_infra.learning.action.residual import construct
+        baseline=self.motion.q[frame] if self.action_kind == 'reference_pose_scaled_residual' else self.default_q
+        calibration=0. if context is None else context[...,1:1+self.num_joints]
+        return construct(executed,baseline,self.action_scale,calibration=calibration,
+                         clip_target_to_limits=getattr(getattr(self,'action_config',None),'clip_target_to_limits',False),
+                         lower=self.soft_lo,upper=self.soft_hi)[1]
+
+    def world_action(self, executed_residual, frame, context=None):
+        """Normalized PD target with calibration represented separately by context."""
+        clip_target=getattr(getattr(self,'action_config',None),'clip_target_to_limits',False)
+        if self.action_kind != 'reference_pose_scaled_residual' and not clip_target:
             return executed_residual
         if frame is None:
             raise ValueError('Reference-residual world inputs require current frame indices')
-        target_frame = torch.minimum(frame+1, self.motion.clip_end[self.motion.clip_id[frame]])
-        return executed_residual + (self.motion.q[target_frame]-self.default_q)/self.action_scale
+        from rl_infra.environment.motion.sampling import offset_frames
+        target_frame=offset_frames(frame,[1],self.motion.clip_id,self.motion.clip_start,self.motion.clip_end)[...,0]
+        if clip_target and context is None:
+            raise ValueError('Projected PD targets require calibration context in world-model inputs')
+        calibration=0. if context is None else context[...,1:1+self.num_joints]
+        return (self.pd_target(executed_residual,target_frame,context)-self.default_q-calibration)/self.action_scale
 
     def reward(self, S, f, a, a_prev, terms: bool = False, *, previous_state=None, context=None):
         if self.zest_reward is not None:

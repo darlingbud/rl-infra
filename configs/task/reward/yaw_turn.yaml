@@ -1,0 +1,38 @@
+# Finite relative-yaw command reward. AMP style reward is configured separately
+# under reward.amp and combined by amp_ppo.
+kind: yaw_turn
+scale_by_dt: false
+terms:
+  yaw_rate_tracking:
+    tracking: true
+    weight: 0.35
+    parameters: {sigma_rad_s: 0.25}
+  yaw_accuracy:
+    tracking: true
+    weight: 0.25
+    parameters: {sigma_rad: 0.35}
+  anchor_position:
+    tracking: true
+    weight: 0.20
+    parameters: {sigma_m: 0.10}
+  planar_velocity:
+    tracking: false
+    weight: 0.10
+    parameters: {sigma_m_s: 0.15}
+  upright:
+    tracking: false
+    weight: 0.10
+    parameters: {}
+  action_rate:
+    tracking: false
+    weight: -0.01
+    parameters: {}
+  joint_torque:
+    tracking: false
+    weight: -0.0001
+    parameters: {}
+  foot_slip:
+    tracking: false
+    weight: -0.05
+    parameters: {}
+zest: null

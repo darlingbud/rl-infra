@@ -1,0 +1,6 @@
+semantics: physical_tracking_v1
+training_aggregation: transition_mean
+evaluation_aggregation: clip_mean
+terminal_transition: valid
+failed_tail: masked
+units: mm_deg_rad_s

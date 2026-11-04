@@ -1,0 +1,5 @@
+bundle: assets/motions/amp_multi_turn
+sampling_weights:
+- 0.3
+- 1.0
+- 1.0

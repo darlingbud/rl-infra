@@ -27,7 +27,7 @@
 参考和 Critic 特权项只保留当前一份，未来参考块另行拼接。
 Critic 宽度还依赖实际物理连杆/形状数及启用的跟踪奖励，启动时推导。
 
-这四套均使用 `configs/learning/network/mimic.yaml` 的普通 MLP，未增加轨迹编码器。
+这四套均使用 `configs/model/network/mimic.yaml` 的普通 MLP，未增加轨迹编码器。
 未来方案沿用原可选配置的 episode_clamp 语义：单帧参考为 t，预览包含 t+1，避免重复。
 要求 `motion.loop_mode=repeat`、不在 clip 末端终止，参考 horizon 与 episode 时限一致。
 这是已有组合方案的限制，不静默改为其他末端行为。
@@ -70,7 +70,7 @@ Critic 宽度还依赖实际物理连杆/形状数及启用的跟踪奖励，启
 原 `reference_tracking` 和两个默认 G1 实验继续使用 10 帧历史＋10 帧未来。
 G1 的 history10 包含当前，共十帧；与上面的 Go2 稀疏十个过去时刻定义不同。
 未来为连续 `t+1..t+K`，末端按原 G1 clip 规则夹持。
-网络配置仍为 `configs/learning/network/reference_tracking.yaml`：默认将参考编码为 32D latent。
+网络配置仍为 `configs/model/network/reference_tracking.yaml`：默认将参考编码为 32D latent。
 单帧参考方案也使用这个编码器；没有保存未实现的“关闭 G1 编码器”占位配置。
 
 四套 observation group 可供 `supermimic_g1_reference` 和 `ppo_g1_reference` 两算法复用：

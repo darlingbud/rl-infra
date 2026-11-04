@@ -1,17 +1,20 @@
 # @package _global_
 defaults:
-  - /environment/robot@robot: g1_reference
-  - /environment/sim@sim: reference_warp
-  - /environment/motion@motion: g1_reference
-  - /environment/task@task: reference_tracking
-  - /learning/observation@observation: reference_tracking
-  - /learning/action@action: reference_tracking
-  - /learning/reward@reward: reference_tracking
-  - /learning/network@network: reference_tracking
-  - /learning/normalization@normalization: reference_running
-  - /learning/train@train: reference_budget
+  - /task/tracking@tracking: physical_v1
+  - /robot@robot: g1_reference
+  - /sim@sim: mujoco/warp
+  - /task/motion@motion: g1_reference
+  - /task@task: reference_tracking
+  - /model/observation@observation: reference_tracking
+  - /task/initialization@initialization: reference_return_adaptive
+  - /task/randomization@randomization: reference_mujoco
+  - /model/action@action: reference_tracking
+  - /task/reward@reward: reference_tracking
+  - /model/network@network: reference_tracking
+  - /model/normalization@normalization: reference_running
+  - /run/train@train: reference_budget
   - /validation/evaluation@evaluation: reference_tracking
-  - /infrastructure/execution@execution: reference_gpu
+  - /run/execution@execution: reference_gpu
   - /infrastructure/machine@machine: local
   - _self_
 schema_version: '3.0'

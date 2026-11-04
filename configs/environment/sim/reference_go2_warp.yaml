@@ -1,18 +1,3 @@
-# Go2 native MJCF contact recipe; 2 ms physics, 50 Hz control.
-backend: mujoco_warp
-physics_dt: 0.002
-control_substeps: 10
-control_dt: 0.02
-self_collisions: true
-cone: pyramidal
-integrator: implicitfast
-solver_iterations: 20
-solver_ls_iterations: 10
-# Native model uses 100; Warp's float32 six-dimensional contact solve can
-# become nonfinite after noisy resets at 4096 worlds. Isolated A/B: 100 failed
-# on the first step, 1 completed the same 32-step population without NaNs.
-impratio: 1.0
-# Warp 3.16 rejects native nonzero contact margins with MULTICCD enabled.
-# Keep the model margins and explicitly select single-contact CCD.
-multiccd: false
-nativeccd: false
+# Compatibility forwarding alias. Canonical source: configs/sim/mujoco/go2_warp.yaml
+defaults:
+  - /sim/mujoco@_here_: go2_warp

@@ -1,6 +1,3 @@
-kind: default_pose_residual
-scale: {hip_joint: 0.125, thigh_joint: 0.25, calf_joint: 0.25}
-squash: tanh
-clip: null
-clip_target_to_limits: true
-# q_target = robot.default_joint_pos + scale * tanh(action); no demonstration frame is used.
+# Compatibility forwarding alias. Canonical source: configs/model/action/default_pose_residual.yaml
+defaults:
+  - /model/action@_here_: default_pose_residual

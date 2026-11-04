@@ -1,27 +1,3 @@
-actor:
-  class_name: MLPModel
-  hidden_dims:
-  - 512
-  - 256
-  - 128
-  activation: elu
-  obs_normalization: false
-  distribution_cfg:
-    class_name: GaussianDistribution
-    init_std: 0.5
-    std_type: scalar
-critic:
-  class_name: MLPModel
-  hidden_dims:
-  - 512
-  - 256
-  - 128
-  activation: elu
-  obs_normalization: false
-  distribution_cfg: null
-obs_groups:
-  actor:
-  - policy
-  critic:
-  - policy
-  - critic
+# Compatibility forwarding alias. Canonical source: configs/model/network/amp_multi_turn.yaml
+defaults:
+  - /model/network@_here_: amp_multi_turn

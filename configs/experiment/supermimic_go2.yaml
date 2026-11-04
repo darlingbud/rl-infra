@@ -1,9 +1,9 @@
 # @package _global_
 defaults:
   - mimic
-  - /learning/normalization@normalization: go2_shared
-  - override /learning/algorithm@algorithm: go2_supermimic
-  - override /learning/network@network: go2_shared
+  - /model/normalization@normalization: go2_shared
+  - override /algorithm@algorithm: go2_supermimic
+  - override /model/network@network: go2_shared
   - override /infrastructure/logging@logging: go2_shared
   - override /validation/evaluation@evaluation: go2_shared
   - _self_

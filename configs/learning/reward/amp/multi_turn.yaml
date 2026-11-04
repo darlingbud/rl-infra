@@ -1,2 +1,3 @@
-num_disc_obs_steps: 10
-action_delay_steps: 2
+# Compatibility forwarding alias. Canonical source: configs/task/reward/amp/multi_turn.yaml
+defaults:
+  - /task/reward/amp@_here_: multi_turn

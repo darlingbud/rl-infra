@@ -2,10 +2,12 @@
 # Same physical Go2 task on Warp; PPO owns only its rollout/update method.
 defaults:
   - ppo_g1_reference
-  - override /environment/robot@robot: go2_reference
-  - override /environment/sim@sim: reference_go2_warp
-  - override /environment/motion@motion: board54_reference
-  - override /learning/action@action: reference_tracking_residual
-  - override /learning/reward@reward: go2_control_transition
+  - override /robot@robot: go2_standard
+  - override /sim@sim: mujoco/go2_warp
+  - override /task/motion@motion: board54_reference
+  - override /model/action@action: reference_tracking_residual
+  - override /task@task: reference_tracking_transition
+  - override /task/reward@reward: go2_control_transition
   - _self_
+# Geometry migration: standard foot link origins; old native-contact checkpoints are incompatible.
 name: ppo_go2_warp54_mimic

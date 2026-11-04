@@ -1,0 +1,5 @@
+# 来源 G1 原方案的显式名称：连续 10 帧本体 + 10 帧未来参考。
+# 原 reference_tracking 与两个 G1 默认实验保持不变。
+defaults:
+  - reference_tracking
+  - _self_

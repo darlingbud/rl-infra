@@ -20,7 +20,7 @@ from rl_infra.environment.task.reference_tracking.mdp import (
 )
 
 from .imagination import set_requires_grad
-from rl_infra.learning.network.reference_tracking import Critic, Policy, WorldModel
+from rl_infra.model.network.reference_tracking import Critic, Policy, WorldModel
 
 
 class ReferenceLearner:
@@ -72,7 +72,7 @@ class ReferenceLearner:
         S = unflatten_state(s[:, 0])
         preds = []
         for j in range(self.args.wm_window):
-            action = self.mdp.world_action(a[:, j], None if frames is None else frames[:, j])
+            action = self.mdp.world_action(a[:, j], None if frames is None else frames[:, j],xi[:,j])
             S = self.wm.step(S, action, normalize_xi(xi[:, j]))
             preds.append(S)
         return tuple((torch.stack([P[i] for P in preds], 1) for i in range(6)))
@@ -90,10 +90,8 @@ class ReferenceLearner:
         self, S, o_hist, a_prev, f, xi, xi_n, g, observation_noise=None
     ):
         a = self.pi(o_hist, g)
-        clip = getattr(self.mdp, 'imagination_action_clip', None)
-        if clip is not None:
-            a = a.clamp(-clip, clip)
-        S1 = self.wm.step(S, self.mdp.world_action(a, f), xi_n)
+        a = self.mdp.execute_action(a)
+        S1 = self.wm.step(S, self.mdp.world_action(a, f,xi), xi_n)
         f1 = f + 1
         o1 = self.mdp.obs(S1, a, xi, f1)
         o1 = (

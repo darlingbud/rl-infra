@@ -40,10 +40,11 @@ class WarpTrackingBackend:
             raise ValueError("Invalid physical rollout dimensions")
         self.control_substeps, self.execution_clip = control_substeps, execution_clip
         self.cpu_model, self.motion, self.mdp = model, motion, mdp
+        self.initialization, self.randomization = mdp.initialization, mdp.randomization
         self.N, self.device, self.gamma = num_envs, device, gamma
         self.eval_mode = evaluation
         self.max_episode_steps = 10**9 if evaluation else max_episode_steps
-        self.reset_noise = not evaluation
+        self.reset_noise = not evaluation and self.randomization.enabled
         wp.init()
         self.stream = wp.stream_from_torch(torch.cuda.current_stream(device))
         from rl_infra.environment.task.reference_tracking.robot import reference_robot
@@ -85,12 +86,8 @@ class WarpTrackingBackend:
         self._com = wp.to_torch(self.model.body_ipos)
         self._nominal_com = self._com[:, self._torso_id].clone()
         self.xi = torch.zeros(num_envs, n+4, device=device)
-        if not evaluation:
-            self.xi[:, n+1:] = torch.rand(
-                num_envs, 3, device=device
-            ) * torch.tensor([0.05, 0.1, 0.1], device=device) - torch.tensor(
-                [0.025, 0.05, 0.05], device=device
-            )
+        if not evaluation and self.randomization.enabled:
+            self.xi[:, n+1:] = (2*torch.rand(num_envs,3,device=device)-1)*torch.tensor(self.randomization.com_half_m,device=device)
         self._com[:, self._torso_id] = self._nominal_com + self.xi[:, n+1:]
         self.f = torch.zeros(num_envs, dtype=torch.long, device=device)
         self.ep_step = torch.zeros_like(self.f)
@@ -158,24 +155,8 @@ class WarpTrackingBackend:
         )
 
     def sample_frames(self, n):
-        motion = self.motion
-        soft = torch.softmax(-25 * self.bin_G / self.G_max, 0)
-        self.bin_w_avg.mul_(0.999).add_(0.001 * soft)
-        probabilities = (
-            0.5 / motion.num_bins
-            + 0.4 * soft
-            + 0.1 * self.bin_w_avg / self.bin_w_avg.sum()
-        )
-        bins = torch.multinomial(probabilities, n, replacement=True)
-        start = motion.bin_start[bins]
-        end = torch.minimum(start + 50, motion.clip_end[motion.bin_clip[bins]])
-        frame = (
-            start
-            + (
-                torch.rand(n, device=self.device) * (end - start).float()
-            ).long()
-        )
-        return frame, bins
+        from rl_infra.environment.task.reference_reset import sample_frames
+        return sample_frames(self.motion,n,self.bin_G,self.bin_w_avg,self.G_max,self.initialization)
 
     def reset(self, ids, frames=None):
         if not len(ids):
@@ -194,11 +175,11 @@ class WarpTrackingBackend:
                     2 * torch.rand(len(ids), len(half), device=self.device) - 1
                 ) * torch.tensor(half, device=self.device)
 
-            p += uniform([0.05, 0.05, 0.01])
-            rotation = so3_exp(uniform([0.1, 0.1, 0.2])) @ rotation
-            v += uniform([0.5, 0.5, 0.2])
-            w += uniform([0.52, 0.52, 0.78])
-            q += uniform([0.1] * self.num_joints)
+            p += uniform(self.initialization.position_half_m)
+            rotation = so3_exp(uniform(self.initialization.rotation_half_rad)) @ rotation
+            v += uniform(self.initialization.linear_velocity_half_m_s)
+            w += uniform(self.initialization.angular_velocity_half_rad_s)
+            q += uniform([self.initialization.joint_position_half_rad] * self.num_joints)
         q = q.clamp(self.mdp.kin.q_lo, self.mdp.kin.q_hi)
         mask = torch.zeros(self.N, dtype=torch.bool, device=self.device)
         mask[ids] = True
@@ -218,19 +199,19 @@ class WarpTrackingBackend:
         self.f[ids], self.ep_step[ids], self.a_prev[ids] = frames, 0, 0.0
         self.start_bin[ids] = bins
         self.ep_disc_ret[ids], self.ep_ret[ids] = 0.0, 0.0
-        if self.eval_mode:
+        if self.eval_mode or not self.randomization.enabled:
             self.xi[ids, :1+self.num_joints] = 0.0
             self.xi[ids, 0] = 1.0
         else:
             self.xi[ids, 0] = torch.empty(
                 len(ids), device=self.device
-            ).uniform_(0.3, 1.2)
+            ).uniform_(*self.randomization.robot_friction)
             self.xi[ids, 1:1+self.num_joints] = torch.empty(
                 len(ids), self.num_joints, device=self.device
-            ).uniform_(-0.01, 0.01)
+            ).uniform_(*self.randomization.calibration_offset_rad)
         self._friction[ids, :, 0] = self.xi[ids, :1]
         self._friction[ids, self._ground_id, 0] = (
-            1.0 if self.eval_mode else 0.3
+            1.0 if self.eval_mode or not self.randomization.enabled else self.randomization.ground_friction
         )
 
     @torch.no_grad()
@@ -261,7 +242,10 @@ class WarpTrackingBackend:
             target_frame = torch.minimum(frame+1, self.motion.clip_end[self.motion.clip_id[frame]])
             reference_q = self.motion.q[target_frame]
         action, target = transform(raw_action, context, execution_clip=self.execution_clip,
-                                   robot_name=self.robot_name, profile=self.actuation_profile, reference_q=reference_q)
+                                   robot_name=self.robot_name, profile=self.actuation_profile, reference_q=reference_q,
+                                   squash=getattr(getattr(self.mdp,'action_config',None),'squash','none'),
+                                   clip_target_to_limits=getattr(getattr(self.mdp,'action_config',None),'clip_target_to_limits',False),
+                                   lower=self.mdp.soft_lo,upper=self.mdp.soft_hi)
         self.ctrl[:, self.ai] = target
         with wp.ScopedDevice(self.device), wp.ScopedStream(self.stream):
             if self.graph is None:
@@ -351,7 +335,7 @@ class WarpTrackingBackend:
             counts.scatter_add_(0, bins, torch.ones_like(returns))
             used = counts > 0
             self.bin_G[used] = (
-                0.8 * self.bin_G[used] + 0.2 * totals[used] / counts[used]
+                (1-self.initialization.return_ema_alpha) * self.bin_G[used] + self.initialization.return_ema_alpha * totals[used] / counts[used]
             )
             out["ep_len"], out["ep_ret_norm"] = (
                 length,

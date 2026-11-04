@@ -14,28 +14,31 @@ class Task:
     foot_error_frame: str = 'base'
     foot_metric_frame: str = 'base'
     terminate_at_motion_end: bool = False
-    base_roll_pitch_rad: float = MISSING
-    base_speed_m_s: float = MISSING
+    base_roll_pitch_rad: Optional[float] = MISSING
+    base_speed_m_s: Optional[float] = MISSING
     name: str = MISSING
     episode_length_s: float = MISSING
-    base_contact_force_n: float = MISSING
-    base_position_error_m: float = MISSING
-    base_height_error_m: float = MISSING
-    base_horizontal_error_m: float = MISSING
-    base_orientation_error_rad: float = MISSING
-    base_orientation_abort_rad: float = MISSING
-    foot_position_error_m: float = MISSING
+    base_contact_force_n: Optional[float] = MISSING
+    base_position_error_m: Optional[float] = MISSING
+    base_height_error_m: Optional[float] = MISSING
+    base_horizontal_error_m: Optional[float] = MISSING
+    base_orientation_error_rad: Optional[float] = MISSING
+    base_orientation_abort_rad: Optional[float] = MISSING
+    foot_position_error_m: Optional[float] = MISSING
     foot_names: List[str] = MISSING
 
 
 @dataclass
 class MujocoModel:
+    joint_friction: Any = 0.0
+    viscous_friction: Any = 0.0
     asset_manifest: Optional[str] = MISSING
     timestep: float = MISSING
 
 
 @dataclass
 class IsaacLabModel:
+    joint_friction_coeff: Any = 0.0
     replace_cylinders_with_capsules: bool = False
     mimic_rigid_properties: bool = False
     asset_manifest: Optional[str] = MISSING
@@ -52,6 +55,8 @@ class RobotModels:
 
 @dataclass
 class Robot:
+    joint_names: List[str] = field(default_factory=list)
+    standing_joint_pos: List[float] = field(default_factory=list)
     armature: Any = None  # None preserves model value; scalar or joint-type mapping.
     effort_limit: Any = None  # None uses asset effort; explicit values override it.
     actuator_kind: str = 'ideal_pd'
@@ -154,6 +159,8 @@ class Observation:
 
 @dataclass
 class Action:
+    standing_pose_source: str = 'motion_first_frame'
+    previous_action: str = 'raw'
     kind: str = MISSING
     scale: Any = MISSING  # Scalar or hip_joint/thigh_joint/calf_joint mapping (rad).
     squash: str = MISSING
@@ -359,7 +366,15 @@ class Algorithm:
 
 
 @dataclass
+class SimRobot:
+    models: RobotModels = field(default_factory=RobotModels)
+
+
+@dataclass
 class Sim:
+    robot: SimRobot = field(default_factory=SimRobot)
+    engine: str = 'isaaclab'
+    executor: str = 'physx'
     material_combine_mode: str = 'average'
     gpu_max_rigid_patch_count: int = 163840
     backend: str = MISSING
@@ -454,6 +469,16 @@ class Logging:
 
 
 @dataclass
+class TrackingMetrics:
+    semantics: str = 'physical_tracking_v1'
+    training_aggregation: str = 'transition_mean'
+    evaluation_aggregation: str = 'clip_mean'
+    terminal_transition: str = 'valid'
+    failed_tail: str = 'masked'
+    units: str = 'mm_deg_rad_s'
+
+
+@dataclass
 class Termination:
     kind: str = 'backend_native'
     height_error_m: float = 0.15
@@ -467,6 +492,7 @@ class Experiment:
     logging: Logging = field(default_factory=Logging)
     task: Task = field(default_factory=Task)
     termination: Termination = field(default_factory=Termination)
+    tracking: TrackingMetrics = field(default_factory=TrackingMetrics)
     robot: Robot = field(default_factory=Robot)
     motion: Motion = field(default_factory=Motion)
     rsi: RSI = field(default_factory=RSI)

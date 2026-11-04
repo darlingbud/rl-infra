@@ -2,8 +2,11 @@
 # Shared, versioned Go2 reward inputs for physical and imagined transitions.
 defaults:
   - supermimic_go2_warp54
-  - override /learning/reward@reward: go2_control_transition
+  - override /robot@robot: go2_standard
+  - override /task@task: reference_tracking_transition
+  - override /task/reward@reward: go2_control_transition
   - _self_
+# Geometry migration: standard foot link origins; old native-contact checkpoints are incompatible.
 name: supermimic_go2_warp54_mimic
 algorithm:
   bound_bootstrap: true

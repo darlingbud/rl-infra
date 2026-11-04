@@ -15,6 +15,7 @@ from isaaclab.utils import configclass
 
 from rl_infra.environment.robot.robot_asset import contained
 from rl_infra.learning.action.tensor import action_target
+from rl_infra.learning.action.residual import standing_pose, history_value
 from rl_infra.learning.observation.assembler import ObservationAssembler, widths, layout, reference_state, reference_times, sample_motion_state, clip_batches, merge_clip_batches, motion_end_mask
 from rl_infra.environment.motion.transform import align_yaw_offset, apply_transform, identity_yaw_offset
 from rl_infra.learning.reward.tracking import TrackingState, evaluate as zest_reward
@@ -287,9 +288,9 @@ class JointReferenceEnv(DirectRLEnv):
         if self.transition_reward:
             self.transition_previous_qd = self.robot.data.joint_vel[:,self.joint_ids].clone()
         if self.is_yaw_turn:
-            self.previous.copy_(self.raw)
+            self.previous.copy_(history_value(self.raw,self.project_config.action))
             self.raw.copy_(actions)
-            baseline = self.robot.data.default_joint_pos[:,self.joint_ids]
+            baseline = standing_pose(self.project_config.action,self.project_config.robot,self.robot.data.default_joint_pos[:,self.joint_ids])
             self.target = action_target(self.raw,baseline,self.project_config.action,
                                         self.action_lower,self.action_upper,scale=self.action_scale)
             self.dr.step()
@@ -308,9 +309,9 @@ class JointReferenceEnv(DirectRLEnv):
                                               self.anchor_offset)
         self.frames = (times/self.sample_dt).floor().long().clamp(max=self.clip_frame_counts[self.clip_ids]-1)
         self.global_frames = self.clip_starts[self.clip_ids]+self.frames
-        self.previous.copy_(self.raw)
+        self.previous.copy_(history_value(self.raw,self.project_config.action))
         self.raw.copy_(actions)
-        baseline = (self.robot.data.default_joint_pos[:,self.joint_ids]
+        baseline = (standing_pose(self.project_config.action,self.project_config.robot,self.robot.data.default_joint_pos[:,self.joint_ids])
                     if self.project_config.action.kind == 'default_pose_residual'
                     else self.step_reference['joint_pos'])
         self.target = action_target(self.raw, baseline,
@@ -346,22 +347,27 @@ class JointReferenceEnv(DirectRLEnv):
         from rl_infra.environment.task.motion_tracking import evaluate_termination
         c = self.project_config.task
         data, ref = self.robot.data, self.step_reference
-        reasons,errors,self.foot_error_vector = evaluate_termination(
-            data.root_link_pos_w,ref['body_pos_w'][:,self.base_index]+self.scene.env_origins,
-            data.root_link_quat_w,ref['body_quat_w'][:,self.base_index],
-            data.body_link_pos_w[:,self.foot_ids],
-            ref['body_pos_w'][:,self.reference_foot_ids]+self.scene.env_origins[:,None,:],
-            self.base_contact.data.net_forces_w,data.root_link_lin_vel_w,c)
         if self.transition_reward:
+            from rl_infra.environment.task.motion_tracking import tracking_geometry
+            errors,self.foot_error_vector = tracking_geometry(data.root_link_pos_w,
+                ref['body_pos_w'][:,self.base_index]+self.scene.env_origins,
+                data.root_link_quat_w,ref['body_quat_w'][:,self.base_index],
+                data.body_link_pos_w[:,self.foot_ids],
+                ref['body_pos_w'][:,self.reference_foot_ids]+self.scene.env_origins[:,None,:])
             from types import SimpleNamespace
             from rl_infra.environment.task.termination import failure_reasons
             current = SimpleNamespace(base_pos_w=data.root_link_pos_w,base_quat_w=data.root_link_quat_w)
             reference = SimpleNamespace(base_pos_w=ref['body_pos_w'][:,self.base_index]+self.scene.env_origins,
                                         base_quat_w=ref['body_quat_w'][:,self.base_index])
             shared_reasons = failure_reasons(current,reference,self.reward_config.zest)
-            reasons = {name:(shared_reasons[name] if name in shared_reasons else
-                             mask if name == 'nonfinite' else torch.zeros_like(mask))
-                       for name,mask in reasons.items()}
+            reasons = shared_reasons
+        else:
+            reasons,errors,self.foot_error_vector = evaluate_termination(
+                data.root_link_pos_w,ref['body_pos_w'][:,self.base_index]+self.scene.env_origins,
+                data.root_link_quat_w,ref['body_quat_w'][:,self.base_index],
+                data.body_link_pos_w[:,self.foot_ids],
+                ref['body_pos_w'][:,self.reference_foot_ids]+self.scene.env_origins[:,None,:],
+                self.base_contact.data.net_forces_w,data.root_link_lin_vel_w,c)
         failed = torch.stack(list(reasons.values())).any(dim=0)
         timeout = self.episode_length_buf >= self.max_episode_length
         # 逐 env：闭合轨迹环绕、一次性轨迹播到末帧结束；库里混着两种也不会互相带偏。
@@ -424,10 +430,10 @@ class JointReferenceEnv(DirectRLEnv):
             from rl_infra.learning.reward.control_transition import evaluate_transition
             effort_limit = self.effort
             result, components, self.tracking_rewards = evaluate_transition(current,reference,
-                self.raw,self.previous,self.transition_previous_qd,self.target,self.transition_kp,
+                history_value(self.raw,self.project_config.action),self.previous,self.transition_previous_qd,self.target,self.transition_kp,
                 self.transition_kd,self.effort,self.action_lower,self.action_upper,config,self.step_dt)
         else:
-            result, components, self.tracking_rewards = zest_reward(current, reference, self.raw, self.previous,
+            result, components, self.tracking_rewards = zest_reward(current, reference, history_value(self.raw,self.project_config.action), self.previous,
                      data.joint_acc[:,self.joint_ids], torque[:,self.joint_ids],
                      self.action_lower, self.action_upper, -effort_limit, effort_limit, self.reset_terminated, config, self.step_dt,
                      foot_velocity_w=data.body_link_lin_vel_w[:,self.keybody_ids],
@@ -571,7 +577,7 @@ class JointReferenceEnv(DirectRLEnv):
             'torso_gravity_b':data.projected_gravity_b,
             'joint_pos':data.joint_pos[:,self.joint_ids],
             'joint_vel':data.joint_vel[:,self.joint_ids],
-            'last_action':self.raw,
+            'last_action':history_value(self.raw,self.project_config.action),
         }
         if self.is_yaw_turn:
             from rl_infra.environment.task.yaw_turn import command_state
@@ -708,12 +714,12 @@ class JointReferenceEnv(DirectRLEnv):
         self.robot.write_joint_state_to_sim(q,dq,env_ids=env_ids)
         self._fill_amp_disc_history(env_ids)
         self.raw[env_ids], self.previous[env_ids] = 0, 0
-        baseline = (self.robot.data.default_joint_pos[env_ids][:,self.joint_ids]
+        baseline = (standing_pose(self.project_config.action,self.project_config.robot,self.robot.data.default_joint_pos[env_ids][:,self.joint_ids])
                     if self.project_config.action.kind == 'default_pose_residual' else r['joint_pos'][index])
         self.target[env_ids] = action_target(self.raw[env_ids], baseline,
                                             self.project_config.action, self.action_lower, self.action_upper, scale=self.action_scale)
         if self.is_yaw_turn:
-            baseline=self.robot.data.default_joint_pos[env_ids][:,self.joint_ids]
+            baseline=standing_pose(self.project_config.action,self.project_config.robot,self.robot.data.default_joint_pos[env_ids][:,self.joint_ids])
             self.target[env_ids]=action_target(self.raw[env_ids],baseline,self.project_config.action,
                                                self.action_lower,self.action_upper,scale=self.action_scale)
             self._reset_yaw_command(env_ids,root_pos=root[:,:3],root_quat=root[:,3:7])

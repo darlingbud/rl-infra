@@ -1,7 +1,3 @@
-# 来源 G1 特征：单帧 93D 本体 + 一个下一步参考 73D。
-# 使用 reference_tracking 网络的轨迹编码器；不是 Go2 原始 64D Mimic。
+# Compatibility forwarding alias. Canonical source: configs/model/observation/reference_single_frame.yaml
 defaults:
-  - reference_tracking
-  - _self_
-history_length: 1
-future_frames: 1
+  - /model/observation@_here_: reference_single_frame

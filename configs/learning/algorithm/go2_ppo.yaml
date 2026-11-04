@@ -1,5 +1,3 @@
+# Compatibility forwarding alias. Canonical source: configs/algorithm/go2_ppo.yaml
 defaults:
-  - go2_supermimic
-  - _self_
-# Model settings are retained for recipe comparison; PPO allocates no model or replay.
-name: mimic_ppo
+  - /algorithm@_here_: go2_ppo

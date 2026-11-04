@@ -63,12 +63,19 @@ def validate(c: DictConfig) -> None:
     from rl_infra.config.randomization import validate_randomization
     from rl_infra.config.collection import validate_collection
 
+    from rl_infra.config.capabilities import validate_sim_route, validate_tracking_protocol
+    validate_sim_route(c)
+    validate_tracking_protocol(c)
     check(c.schema_version in ('1.0','2.0'), 'schema_version', 'unsupported version')
     if c.reward.zest is not None and c.reward.zest.input_semantics == 'control_transition_v1':
+        check(c.action.previous_action == 'executed','action.previous_action','control_transition_v1 requires executed residual history')
         check(c.termination.kind == 'height_tilt_v1' and
               c.reward.zest.transition_height_error_m == c.termination.height_error_m and
               c.reward.zest.transition_tilt_error == c.termination.tilt_error,
               'termination', 'control_transition_v1 requires the public termination thresholds; override termination, not reward aliases')
+    from rl_infra.environment.robot.definitions import GO2_JOINT_NAMES
+    check(len(c.robot.standing_joint_pos)==12 and all(math.isfinite(v) for v in c.robot.standing_joint_pos),'robot.standing_joint_pos','requires 12 finite standard-order standing positions')
+    check(list(c.robot.joint_names) == list(GO2_JOINT_NAMES),'robot.joint_names','expected Go2 standard FL/FR/RL/RR hip/thigh/calf order')
     is_amp = c.algorithm.name == 'amp_ppo'
     check((c.algorithm.runner == 'amp_on_policy') == is_amp, 'algorithm.runner',
           'amp_ppo requires amp_on_policy; other algorithms require on_policy')
@@ -101,7 +108,10 @@ def validate(c: DictConfig) -> None:
                  'algorithm.learning_rate','algorithm.max_grad_norm','algorithm.clip_param',
                  'algorithm.value_loss_coef','algorithm.desired_kl','network.init_noise_std','network.min_noise_std',
                  'network.max_noise_std','evaluation.duration_s','deployment.control_dt'):
-        positive(path)
+        if path.startswith('task.') and path != 'task.episode_length_s' and c.termination.kind == 'height_tilt_v1':
+            check(OmegaConf.select(c,path) is None,path,'native termination guards must be null for height_tilt_v1; use termination parameters')
+        else:
+            positive(path)
     from rl_infra.learning.action.scale import resolve_scale
     from rl_infra.learning.network.noise import resolve_noise_std_mode
     from rl_infra.environment.robot.gains import resolve_gain
@@ -120,6 +130,8 @@ def validate(c: DictConfig) -> None:
         'task.name':('motion_tracking','yaw_turn'), 'task.provider':('reference_tracking','commanded_yaw_turn'),
         'robot.name':('go2',), 'motion.required_profile':('training',),
         'motion.loop_mode':('repeat','manifest'), 'task.foot_error_frame':('base',), 'task.foot_metric_frame':('base',),
+        'action.standing_pose_source':('motion_first_frame','robot_definition'),
+        'action.previous_action':('raw','executed'),
         'action.kind':('reference_residual','default_pose_residual'), 'action.squash':('tanh','none'),
         'network.kind':('actor_critic_mlp',), 'network.activation':('elu','relu','tanh'),
         'algorithm.name':(('mimic_ppo','supermimic') if c.get('runtime') == 'go2_shared' else ('mimic_ppo','amp_ppo')), 'algorithm.runner':('on_policy','amp_on_policy'),
@@ -383,7 +395,8 @@ class ComposedExperiment:
 
 def compose_experiment(root=None, overrides=None) -> ComposedExperiment:
     root = locate_project(root)
-    overrides = list(overrides or [])
+    from rl_infra.config.migration import migrate_overrides
+    overrides = migrate_overrides(list(overrides or []))
     try:
         with initialize_config_dir(version_base='1.3', config_dir=str(root / 'configs')):
             raw = compose(config_name='config', overrides=overrides)

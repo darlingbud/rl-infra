@@ -60,9 +60,13 @@ def apply_transform(state, yaw, offset):
     刚体变换处理，其余键（`joint_pos`/`joint_vel`/`contact_state`…）原样返回。
     `yaw`/`offset` 形状为 (N,) / (N,3)，与 state 的第一维逐 env 对应。
     """
-    yaw_column, offset_row = yaw[:, None], offset[:, None, :]
     result = {}
     for name, value in state.items():
+        yaw_column,offset_row=yaw,offset
+        while yaw_column.ndim < value.ndim-1:
+            yaw_column=yaw_column.unsqueeze(-1)
+        while offset_row.ndim < value.ndim:
+            offset_row=offset_row.unsqueeze(-2)
         if name.endswith('_pos_w'):
             result[name] = rotate_xy(value, yaw_column)+offset_row
         elif name.endswith('_quat_w'):

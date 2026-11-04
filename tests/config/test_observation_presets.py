@@ -37,7 +37,7 @@ def test_explicit_single_frame_is_identical_to_original_mimic_inputs():
     ('single_frame',1,1),('history10',10,1),('future10',1,10),('history10_future10',10,10)])
 def test_g1_temporal_presets_are_algorithm_independent(profile,hist,future,algorithm):
     c = compose_experiment(ROOT,['experiment='+algorithm,
-        'learning/observation@observation=reference_'+profile]).config
+        'model/observation@observation=reference_'+profile]).config
     assert c.observation.history_length == hist
     assert c.observation.future_frames == future
     assert c.network.kind == 'reference_encoder_decoder'

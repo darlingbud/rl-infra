@@ -152,10 +152,15 @@ def main(argv=None):
         planned=torch.tensor([planned_steps(p,dt) for p in selected for _ in range(replicas)],device=device)
         active=torch.ones(n,device=device,dtype=torch.bool);steps=torch.zeros(n,device=device,dtype=torch.long)
         rewards=torch.zeros(n,device=device);tracking=torch.zeros_like(rewards);failed=torch.zeros_like(active);reasons={}
+        physical_sums={}
+        from rl_infra.learning.metrics.physical_tracking import errors as physical_errors, SEMANTICS
         with torch.no_grad():
             for t in range(int(planned.max())):
                 action=actor(obs['policy']);action[~active]=0
                 obs,_,term,trunc,_=env.step(action);transition=observer.last;observer.check_observations(obs)
+                current,reference,*_=task.terms(transition['s1'],transition['clock1'])
+                for key,value in physical_errors(current,reference).items():
+                    physical_sums[key]=physical_sums.get(key,torch.zeros_like(rewards))+torch.where(active,value,0.)
                 rewards+=torch.where(active,transition['reward'],0.)
                 tracking+=torch.where(active,transition['tracking'].mean(-1),0.)
                 steps+=active;failed|=active&term
@@ -170,10 +175,16 @@ def main(argv=None):
         upper=maximum_step_reward(original)
         per_clip,scalars=summarize_trials(selected,steps.tolist(),rewards.tolist(),tracking.tolist(),failed.tolist(),
             {k:v.tolist() for k,v in reasons.items()},upper,dt,replicas)
+        physical_means={key:value/steps.clamp_min(1) for key,value in physical_sums.items()}
+        for i,p in enumerate(per_clip):
+            p['tracking_semantics']=SEMANTICS
+            p['tracking']={key:float(value[i*replicas:(i+1)*replicas].mean()) for key,value in physical_means.items()}
+        physical_summary={key:sum(p['tracking'][key] for p in per_clip)/len(per_clip) for key in physical_means}
+        scalars.update({'Evaluation/'+SEMANTICS+'/'+key:value for key,value in physical_summary.items()})
         parity=dict(max_actor_parity_error=observer.max_actor_error,max_critic_parity_error=observer.max_critic_error,
             max_reward_parity_error=observer.max_reward_error,max_foot_fk_error_m=observer.max_foot_position_error)
         scalars.update({'Evaluation/'+k:v for k,v in parity.items()})
-        result=dict(status='completed',checkpoint=str(checkpoint) if checkpoint else 'actor.pt',iteration=iteration,
+        result=dict(status='completed',tracking_semantics=SEMANTICS,tracking=physical_summary,checkpoint=str(checkpoint) if checkpoint else 'actor.pt',iteration=iteration,
             real_vector_steps=vector_steps,physics_vector_steps=t+1,deterministic=True,start_frame=0,seed=seed,
             domain_randomization=False,backend='isaaclab',actor_dimension=obs['policy'].shape[-1],
             reward_upper_bound_per_step=upper,per_clip=per_clip,scalars=scalars,**parity,wall_time_s=time.perf_counter()-started)

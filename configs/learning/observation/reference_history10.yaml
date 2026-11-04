@@ -1,5 +1,3 @@
-# 来源 G1：当前在内的连续 10 帧本体 + 一个下一步参考。
+# Compatibility forwarding alias. Canonical source: configs/model/observation/reference_history10.yaml
 defaults:
-  - reference_single_frame
-  - _self_
-history_length: 10
+  - /model/observation@_here_: reference_history10

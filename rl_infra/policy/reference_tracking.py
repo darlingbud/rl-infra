@@ -20,7 +20,7 @@ def export_policy(policy, config, output):
     output = Path(output)
     if output.exists(): raise FileExistsError(output)
     contract = resolved_contract(config)
-    from rl_infra.learning.network.reference_tracking import Policy
+    from rl_infra.model.network.reference_tracking import Policy
     # Reconstruct the portable module instead of copying a compiled forward.
     # Preserve training RNG even though construction initializes temporary weights.
     with torch.random.fork_rng(devices=[]):
@@ -54,12 +54,19 @@ def export_policy(policy, config, output):
                       'shape':[None,contract['joint_count']]},
             'joint_names':list(config.robot.joint_names),'tracked_bodies':list(config.robot.tracked_bodies),
             'observation_reference_orientation':config.observation.reference_orientation,
+            'tracking_semantics':'physical_tracking_v1',
+            'state_semantics':{'coordinates':'right_handed_z_up','quaternion':'wxyz_local_to_world',
+                               'velocities':'world_at_base_link_origin',
+                               'keypoints':config.robot.keypoint_semantics},
             'control_dt':config.sim.control_dt,'normalization':'embedded_frozen_running_moments',
             'normalization_epsilon':config.normalization.epsilon,'noise_enabled':False,
             'normalization_metadata':{name:{'count':float(getattr(actor,name).count),
                 'max_count':getattr(actor,name).max_count,'epsilon':getattr(actor,name).eps,
                 'statistics_frozen_in_export':True} for name in ('obs_norm','goal_norm')},
-            'action':{'kind':config.action.kind,'clip':config.action.execution_clip,'default_q':profile['default_q'],
+            'action':{'kind':config.action.kind,'squash':config.action.squash,
+                      'clip_target_to_limits':config.action.clip_target_to_limits,
+                      'previous_action':config.action.previous_action,'calibration':'context_dq_additive_radians',
+                      'clip':config.action.execution_clip,'default_q':profile['default_q'],
                       'scale':profile['action_scale'],
                       'reference_frame_offset':1 if config.action.kind == 'reference_pose_scaled_residual' else None,
                       'pd_target':('reference_q(t+dt) + context_dq + scale * clipped_raw_action'

@@ -1,0 +1,32 @@
+# All in-place stepping/yaw demonstrations. The AMP task consumes these as expert
+# discriminator samples and random initial states, never as a trajectory to track.
+bundle: assets/motions/step/go2_step_yaw_000
+bundles:
+  - assets/motions/step/go2_step_yaw_m010
+  - assets/motions/step/go2_step_yaw_m020
+  - assets/motions/step/go2_step_yaw_m030
+  - assets/motions/step/go2_step_yaw_m040
+  - assets/motions/step/go2_step_yaw_m050
+  - assets/motions/step/go2_step_yaw_m060
+  - assets/motions/step/go2_step_yaw_m070
+  - assets/motions/step/go2_step_yaw_m080
+  - assets/motions/step/go2_step_yaw_m090
+  - assets/motions/step/go2_step_yaw_m100
+  - assets/motions/step/go2_step_yaw_p010
+  - assets/motions/step/go2_step_yaw_p020
+  - assets/motions/step/go2_step_yaw_p030
+  - assets/motions/step/go2_step_yaw_p040
+  - assets/motions/step/go2_step_yaw_p050
+  - assets/motions/step/go2_step_yaw_p060
+  - assets/motions/step/go2_step_yaw_p070
+  - assets/motions/step/go2_step_yaw_p080
+  - assets/motions/step/go2_step_yaw_p090
+  - assets/motions/step/go2_step_yaw_p100
+chain: none
+required_profile: training
+loop_mode: manifest
+loop_stationary_s: 0.0
+extend_mode: none
+extend_duration_s: 0.0
+extend_harmonics: 12
+extend_keep_travel: true

@@ -1,6 +1,3 @@
-kind: reference_encoder_decoder
-encoder_hidden: [2048, 1024, 512, 256]
-decoder_hidden: [2048, 1024, 512, 256]
-critic_hidden: [256, 128]
-world_hidden: [2048, 2048, 2048]
-latent_dim: 32
+# Compatibility forwarding alias. Canonical source: configs/model/network/reference_tracking.yaml
+defaults:
+  - /model/network@_here_: reference_tracking

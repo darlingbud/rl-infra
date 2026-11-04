@@ -99,7 +99,7 @@ def preflight(experiment):
 
 
 def contract_digest(c, policy):
-    sections = ['task','robot','action','observation','reward','network','algorithm','sim','motion',
+    sections = ['termination','task','robot','action','observation','reward','network','algorithm','sim','motion',
                 'randomization','initialization','assistive_wrench']
     if c.get('runtime') == 'go2_shared':
         sections.append('normalization')
@@ -113,6 +113,9 @@ def contract_digest(c, policy):
     contract['configuration']['robot'].pop('asset_manifest')
     for model in contract['configuration']['robot']['models'].values():
         model.pop('asset_manifest')
+    sim_robot=contract['configuration']['sim'].get('robot',{})
+    for model in sim_robot.get('models',{}).values():
+        model.pop('asset_manifest',None)
     contract['configuration']['motion'].pop('bundle')
     # 轨迹目录同样是机器相关的路径：身份由 policy.motion_hashes（逐轨迹文件哈希 + 轨迹集合）
     # 决定，因此这里把 bundle/bundles 都剔除 —— 单条轨迹的契约因此与改动前逐位一致。

@@ -31,3 +31,18 @@ Independent named MuJoCo maps are used by Warp reads, resets and target writes. 
 Validation so far: config/tracking/learning + anchor regression 292 passed / 28 skipped; subsequent trajectory metadata/source fixture tests 36 passed; Go2 data/gradient/public semantic checks 11 passed. These are CPU acceptance, not IsaacLab physical parity. The source-only anchor test fixture lacked the baseline transition_reward flag; its fixture now declares the actual contract explicitly.
 
 Remote observations: origin/supermimic is still aae3db41b95ec3c38710c54899bdf475189b02ea. server2 has an AMP long task in its original directory; server3 currently has no matching training process and 15 MiB GPU usage. Neither running source nor prior artifacts were modified.
+
+## Stage 2 — configuration ownership and integration
+
+- Canonical Hydra groups moved into robot/sim/task/model/algorithm/run. Legacy files forward, CLI aliases warn, and unknown fields remain strict.
+- MuJoCo/PhysX asset and passive-parameter ownership is under sim robot groups. Composed legacy robot fields remain checked aliases for existing consumers.
+- Added explicit standard joint order and standing pose. Named motion adaptation canonicalizes columns; missing/duplicate names fail. Continuous concatenated-clip sampling and rank-safe reset transforms are public and tested.
+- Added public task/tracking protocol selection, null native failure guards in public recipes, and common termination in the CPU evaluator. The native Go2 shared learner now uses control_transition_v1 on actual pre/post transition inputs when selected, rather than silently keeping native torque/acceleration semantics.
+- Reference actor/critic/world-model construction moved into model/network. Algorithm source schedules and normalization lifecycle remain distinct.
+- Source initialization/DR constants moved into strict task recipes with explicit strategies, distributions, triggers and validation; source values audited against HoloMotion f52dd81.
+- Standard-foot-link geometry is selected explicitly by new public comparison recipes; old native-contact geometry remains available. All54 standard FK checks use direct source body positions without offsets or relaxed tolerance.
+- Checkpoint/export contracts include actual resolved configuration, coordinate/keypoint/action/tracking semantics and relevant new source hashes. Recovery rejects contract changes and restarts physics episodes explicitly.
+
+Validation at the stage-2 snapshot: full local suite **380 passed, 28 skipped**, 11 subtests; four expected legacy-override migration warnings. Canonical Go2 Warp PPO/SuperMimic shared configurations compare equal. Five historical source recipe expansions compare equal for every pre-existing field against aae3db4 (Mimic, AMP yaw, AMP multi-turn, G1 HoloMotion, old Go2 Warp).
+
+An isolated source archive is running short server3 Warp validation in `/home/xiaoyang/work/rl-infra-public-task-20261104-stage2`. Assets are linked read-only by usage from the prior isolated reward directory; no old source/config/log/model is written. Final results are pending and must not be represented as accepted yet.

@@ -9,6 +9,29 @@ from rl_infra.config.runtime import check
 
 
 def validate(c):
+    from rl_infra.config.capabilities import validate_sim_route, validate_tracking_protocol
+    validate_sim_route(c)
+    validate_tracking_protocol(c)
+    init,dr = c.initialization,c.randomization
+    check(init.strategy in ('return_adaptive_v1','uniform','first_frame'), 'initialization.strategy', 'unsupported reference sampling strategy')
+    check(type(init.bin_frames) is int and init.bin_frames > 0,'initialization.bin_frames','positive integer required')
+    check(init.return_temperature > 0 and 0 < init.probability_ema_alpha <= 1 and 0 < init.return_ema_alpha <= 1,
+          'initialization','invalid adaptive sampling scales')
+    weights=[init.uniform_weight,init.current_weight,init.history_weight]
+    check(all(v >= 0 and math.isfinite(v) for v in weights) and math.isclose(sum(weights),1.),
+          'initialization','sampling mixture weights must sum to one')
+    for name in ('position_half_m','rotation_half_rad','linear_velocity_half_m_s','angular_velocity_half_rad_s'):
+        check(len(init[name]) == 3 and all(math.isfinite(v) and v >= 0 for v in init[name]),'initialization.'+name,'expected three finite nonnegative half widths')
+    check(math.isfinite(init.joint_position_half_rad) and init.joint_position_half_rad >= 0,'initialization.joint_position_half_rad','expected nonnegative half width')
+    check(dr.distribution == 'uniform' and dr.com_trigger == 'world_construction' and
+          dr.friction_trigger == dr.calibration_trigger == 'episode_reset','randomization','unsupported distribution/trigger')
+    for name in ('robot_friction','calibration_offset_rad'):
+        values=dr[name]
+        check(len(values)==2 and all(math.isfinite(v) for v in values) and values[0] <= values[1],
+              'randomization.'+name,'expected ordered finite interval')
+    check(dr.robot_friction[0] >= 0 and dr.ground_friction >= 0 and math.isfinite(dr.ground_friction),
+          'randomization','friction must be finite and nonnegative')
+    check(len(dr.com_half_m)==3 and all(math.isfinite(v) and v >= 0 for v in dr.com_half_m),'randomization.com_half_m','expected three finite nonnegative half widths')
     check(c.runtime == 'tracking_shared' and c.schema_version == '3.0', 'runtime', 'expected tracking_shared schema 3.0')
     check(bool(re.fullmatch(r'[\w.-]+', c.name)) and c.name not in ('.', '..'), 'name', 'expected experiment directory name')
     check(not c.collection.enabled, 'collection.enabled', 'native rollout collection is not available in tracking_shared')
@@ -17,7 +40,10 @@ def validate(c):
                 'action.execution_clip', 'algorithm.learning_rate', 'train.budget.wall_time_s',
                 'train.checkpoint_interval_s', 'evaluation.interval_s'):
         v = OmegaConf.select(c, key)
-        check(type(v) in (int, float) and math.isfinite(v) and v > 0, key, 'expected positive finite number')
+        if key in ('task.height_error_m','task.tilt_error') and c.termination.kind == 'height_tilt_v1':
+            check(v is None,key,'native threshold must be null; use termination parameters')
+        else:
+            check(type(v) in (int, float) and math.isfinite(v) and v > 0, key, 'expected positive finite number')
     for key in ('sim.control_substeps', 'task.max_episode_steps', 'observation.history_length',
                 'observation.future_frames', 'network.latent_dim', 'train.num_envs',
                 'train.budget.real_vector_steps', 'train.budget.algorithm_updates', 'execution.policy_microbatch', 'train.checkpoint_keep_last'):
@@ -32,6 +58,12 @@ def validate(c):
     profile = reference_robot(c.robot.name)
     check(list(c.robot.joint_names) == profile['joint_names'], 'robot.joint_names', 'reference robot SDK order mismatch')
     check(list(c.robot.tracked_bodies) == profile['tracked_bodies'], 'robot.tracked_bodies', 'reference tracked-body order mismatch')
+    check(c.robot.keypoint_semantics in ('native_contact_center_v1','standard_foot_link_origin_v1'),
+          'robot.keypoint_semantics','unknown keypoint geometry')
+    if c.robot.keypoint_semantics == 'standard_foot_link_origin_v1':
+        check(set(c.robot.keypoint_positions)==set(profile['tracked_bodies'][1:]) and
+              all(len(v)==3 and all(math.isfinite(x) for x in v) for v in c.robot.keypoint_positions.values()),
+              'robot.keypoint_positions','standard keypoints require one explicit three-vector per foot')
     if c.robot.name == 'go2_12dof_reference':
         check(c.sim.backend == 'mujoco_warp' and c.motion.format == 'board_npz',
               'robot.name', 'Go2 reference adaptation requires Warp and board_npz')
@@ -62,6 +94,7 @@ def validate(c):
         'motion.format': ('holomotion_hdf5', 'board_npz'), 'motion.quaternion_order': ('xyzw', 'wxyz'),
         'task.kind': ('reference_tracking',), 'observation.kind': ('reference_proprioception',),
         'observation.history_initialization': ('repeat_first',),
+        'action.squash': ('none','tanh'),
         'action.kind': ('default_pose_scaled_residual', 'reference_pose_scaled_residual'), 'action.previous_action': ('executed',),
         'reward.kind': ('reference_tracking', 'go2_mimic', 'zest'), 'network.kind': ('reference_encoder_decoder',),
         'normalization.kind': ('running_mean_variance',), 'normalization.actor_source': ('real_only',),

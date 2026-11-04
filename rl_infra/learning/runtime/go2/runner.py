@@ -1,5 +1,6 @@
 """Isaac Lab lifecycle, bounded training, snapshots and full learner restoration."""
 from datetime import datetime,timezone
+from rl_infra.learning.action.residual import history_value
 import json
 import os
 from pathlib import Path
@@ -93,7 +94,7 @@ def train(experiment,args):
                 for _ in range(c.train.steps_per_env):
                     phase_started=time.perf_counter()
                     with torch.no_grad():
-                        s0=task.capture(); clock=task.clock(); previous=env.raw.clone()
+                        s0=task.capture(); clock=task.clock(); previous=history_value(env.raw,c.action).clone()
                         tracking0=env.tracking_rewards.clone()
                         action,logp=learner.act(obs['policy'])
                         actor=obs['policy'].clone(); critic=obs['critic'].clone()

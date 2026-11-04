@@ -1,6 +1,6 @@
 # @package _global_
 defaults:
   - supermimic_go2
-  - override /learning/algorithm@algorithm: go2_ppo
+  - override /algorithm@algorithm: go2_ppo
   - _self_
 name: ppo_go2_shared

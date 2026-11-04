@@ -1,11 +1,3 @@
-# Shared by Go2 PPO, real SuperMimic collection and imagined SuperMimic rollouts.
-# Algorithm recipes select this group; they must not copy its term definitions.
+# Compatibility forwarding alias. Canonical source: configs/task/reward/go2_control_transition.yaml
 defaults:
-  - mimic
-  - /task/termination@_global_.termination: control_transition
-  - _self_
-zest:
-  input_semantics: control_transition_v1
-  transition_height_error_m: ${termination.height_error_m}
-  transition_tilt_error: ${termination.tilt_error}
-  keybody_names: [FL_foot, FR_foot, RL_foot, RR_foot]
+  - /task/reward@_here_: go2_control_transition

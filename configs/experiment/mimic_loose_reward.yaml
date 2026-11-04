@@ -5,19 +5,19 @@
 # 用法：python -m rl_infra.cli.train --run-name <name> experiment=mimic_loose_reward \
 #          motion.bundle=assets/motions/<bundle>
 defaults:
-  - /environment/robot@robot: go2_default
-  - /environment/sim@sim: isaaclab_default
-  - /environment/motion@motion: default
-  - /environment/task@task: motion_tracking
-  - /learning/observation@observation: mimic
-  - /learning/action@action: reference_residual
-  - /learning/reward@reward: mimic
-  - /learning/algorithm@algorithm: mimic_ppo
-  - /learning/network@network: mimic
-  - /learning/train@train: default
-  - /learning/initialization@initialization: reference_adaptive
-  - /learning/wrench@assistive_wrench: default
-  - /learning/dr/randomization@randomization: default
+  - /robot@robot: go2_default
+  - /sim@sim: isaaclab/default
+  - /task/motion@motion: default
+  - /task@task: motion_tracking
+  - /model/observation@observation: mimic
+  - /model/action@action: reference_residual
+  - /task/reward@reward: mimic
+  - /algorithm@algorithm: mimic_ppo
+  - /model/network@network: mimic
+  - /run/train@train: default
+  - /task/initialization@initialization: reference_adaptive
+  - /task/assistance@assistive_wrench: default
+  - /task/randomization@randomization: default
   - /validation/evaluation@evaluation: default
   - /validation/deployment@deployment: unitree
   - /infrastructure/machine@machine: local

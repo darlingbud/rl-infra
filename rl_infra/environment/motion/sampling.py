@@ -34,13 +34,13 @@ def wrap_phase(phase, period_s, *, periodic=True, sample_dt=None):
         if not bool(periodic.all()) and (sample_dt is None or sample_dt <= 0):
             raise ValueError('Nonperiodic clock requires sample_dt')
         follow = (period_s-sample_dt).clamp_min(0) if sample_dt else period_s
-        return torch.where(periodic, phase.remainder(period_s), torch.minimum(phase, follow))
+        return torch.where(periodic, phase.remainder(period_s), torch.minimum(phase.clamp_min(0), follow))
     if periodic:
         return phase.remainder(period_s)
     if sample_dt is None or sample_dt <= 0:
         raise ValueError('Nonperiodic clock requires sample_dt')
     if torch.is_tensor(period_s):
-        return torch.minimum(phase, (period_s-sample_dt).clamp_min(0))
+        return torch.minimum(phase.clamp_min(0), (period_s-sample_dt).clamp_min(0))
     return phase.clamp(0,max(0.,period_s-sample_dt))
 
 
@@ -74,7 +74,11 @@ def sample_uniform_reference(array, times, sample_dt, *, quaternion=False, discr
     if discrete:
         return a
     b = array[(left+1)%array.shape[0]]
-    fraction = (phase-phase.floor()).reshape(*times.shape,*([1]*(array.ndim-1)))
+    return interpolate(a,b,phase-phase.floor(),quaternion=quaternion)
+
+
+def interpolate(a,b,fraction,*,quaternion=False):
+    fraction = fraction.reshape(*fraction.shape,*([1]*(a.ndim-fraction.ndim)))
     if not quaternion:
         return a+(b-a)*fraction
     # Shortest-path SLERP; near identity use normalized lerp to avoid 0/0.
@@ -101,3 +105,19 @@ def offset_frames(frames, offsets, clip_id, clip_start, clip_end, *, boundary='c
     if boundary == 'loop':
         return start[...,None]+(value-start[...,None]).remainder((end-start+1)[...,None])
     raise ValueError('Unknown reference boundary: '+boundary)
+
+
+def sample_trajectory(arrays,times,clip_ids,starts,counts,sample_dt,*,boundary='clamp'):
+    """Sample concatenated clips at clip-local seconds; neighbours stay in clip."""
+    if boundary not in ('clamp','loop'):
+        raise ValueError('Unknown reference boundary: '+boundary)
+    start,count=starts[clip_ids],counts[clip_ids]
+    phase=wrap_phase(times,count*sample_dt,periodic=boundary == 'loop',sample_dt=sample_dt)/sample_dt
+    left=phase.floor().long().clamp_min(0)
+    right=(left+1).remainder(count) if boundary == 'loop' else torch.minimum(left+1,count-1)
+    left=torch.minimum(left,count-1)
+    result={}
+    for key,value in arrays.items():
+        a,b=value[start+left],value[start+right]
+        result[key]=a if key == 'contact_state' else interpolate(a,b,phase-phase.floor(),quaternion=key.endswith('_quat_w'))
+    return result

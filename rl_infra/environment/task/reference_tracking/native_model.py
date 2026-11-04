@@ -29,7 +29,8 @@ def build_native_model(manifest_path, output, *, robot, sim):
         parent = spec.body(contact['body_name'])
         if parent is None:
             raise ValueError('Missing native contact body: '+contact['body_name'])
-        parent.add_body(name=contact['name'], pos=contact['local_position_m'])
+        point=robot.keypoint_positions.get(contact['name'],contact['local_position_m'])
+        parent.add_body(name=contact['name'], pos=point)
     root = ET.fromstring(spec.to_xml())
     option = root.find('option')
     if option is None:

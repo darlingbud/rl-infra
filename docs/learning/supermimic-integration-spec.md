@@ -150,7 +150,7 @@ configs/
 # @package _global_
 defaults:
   - /experiment/_base@_global_: reference_g1
-  - /learning/algorithm@algorithm: supermimic
+  - /algorithm@algorithm: supermimic
   - _self_
 schema_version: "3.0"
 runtime: tracking_shared

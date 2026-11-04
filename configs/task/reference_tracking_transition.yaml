@@ -1,0 +1,6 @@
+defaults:
+  - reference_tracking
+  - _self_
+# Public termination owns the active thresholds; native aliases are absent.
+height_error_m: null
+tilt_error: null

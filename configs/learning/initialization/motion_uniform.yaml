@@ -1,9 +1,3 @@
-kind: motion_state
-start_mode: random
-bin_length: 5
-initial_failure: 0.0
-alpha: 0.005
-base_temperature: 1.0
-uniform_floor_weight: 0.15
-normalize_world_xy: true
-normalize_world_yaw: true
+# Compatibility forwarding alias. Canonical source: configs/task/initialization/motion_uniform.yaml
+defaults:
+  - /task/initialization@_here_: motion_uniform

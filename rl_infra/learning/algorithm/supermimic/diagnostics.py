@@ -35,7 +35,7 @@ def dynamics_diagnostics(learner, *, seed, batch_size=256, horizon=8):
     steps = []
     for step in range(horizon):
         state = learner.wm.step(
-            state, learner.mdp.world_action(window["a"][:, step], window['f'][:,step] if 'f' in window else None), normalize_xi(window["xi"][:, step])
+            state, learner.mdp.world_action(window["a"][:, step], window['f'][:,step] if 'f' in window else None,window['xi'][:,step]), normalize_xi(window["xi"][:, step])
         )
         target = unflatten_state(window["s1"][:, step])
         error = learner.wm.state_error(state, target)

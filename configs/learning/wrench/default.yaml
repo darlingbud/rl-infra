@@ -1,13 +1,3 @@
-# ZEST基座辅助：独立于DR；默认关闭，不改变现有训练。
-enabled: false
-# beta=clip(1-(1-f_bin)/eta,0,beta_max)，reset时确定，整个episode固定。
-# RSI initial_failure=0 时初始beta=0；不自动修改RSI初值。
-eta: 0.8
-beta_max: 0.6
-kp_linear: 0.0
-kd_linear: 10.0
-kp_angular: 200.0
-kd_angular: 10.0
-# 整机名义质量、基座刚体名义惯量在DR前读取一次。
-# 基座link原点的世界系wrench转换到PhysX刚体COM后施加。
-# 每控制步更新，物理子步保持；仅训练使用，play强制关闭。
+# Compatibility forwarding alias. Canonical source: configs/task/assistance/default.yaml
+defaults:
+  - /task/assistance@_here_: default

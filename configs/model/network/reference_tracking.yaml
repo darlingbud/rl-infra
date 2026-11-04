@@ -1,0 +1,4 @@
+defaults:
+  - actor@_here_: reference_tracking
+  - critic@_here_: reference_tracking
+  - world_model@_here_: reference_tracking

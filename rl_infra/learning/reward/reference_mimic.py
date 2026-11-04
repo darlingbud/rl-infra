@@ -25,8 +25,7 @@ def evaluate(mdp, state, frame, action, previous_action, previous_state, context
     target, _ = tracking(reference)
     act = mdp.reward_actuation
     n = mdp.num_joints
-    baseline = mdp.motion.q[frame] if mdp.action_kind == 'reference_pose_scaled_residual' else mdp.default_q
-    target_q = baseline + context[:, 1:1+n] + action * act['action_scale']
+    target_q = mdp.pd_target(action,frame,context)
     if mdp.zest_reward.zest.input_semantics == 'control_transition_v1':
         from .control_transition import evaluate_transition
         reward, weighted, _ = evaluate_transition(current,target,action,previous_action,

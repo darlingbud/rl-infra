@@ -26,7 +26,10 @@ def failure_reasons(current, reference, settings):
     rq = reference.base_quat_w / reference.base_quat_w.norm(dim=-1,keepdim=True)
     height,tilt = height_tilt_errors(current.base_pos_w,1-2*q[...,1:3].square().sum(-1),
                                     reference.base_pos_w,1-2*rq[...,1:3].square().sum(-1))
-    return height_tilt_failure(height,tilt,settings.transition_height_error_m,settings.transition_tilt_error)
+    reasons=height_tilt_failure(height,tilt,settings.transition_height_error_m,settings.transition_tilt_error)
+    reasons['nonfinite'] = ~(torch.isfinite(current.base_pos_w).all(-1) & torch.isfinite(q).all(-1) &
+                             torch.isfinite(reference.base_pos_w).all(-1) & torch.isfinite(rq).all(-1))
+    return reasons
 
 
 def boundaries(failed, elapsed_steps, max_steps, next_frame, clip_end):

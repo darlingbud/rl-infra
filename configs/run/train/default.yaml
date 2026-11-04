@@ -1,0 +1,18 @@
+num_envs: 4096
+randomize_initial_episode_length: true
+finetune_load_optimizer: false
+# 下列开关只对 resume_mode=finetune 生效；其他模式开启会报错。
+# 重置 Critic 时不能加载旧优化器；Actor 与归一化保留。
+finetune_reset_critic: false
+# 默认新阶段从迭代 0 计时；true 则保留检查点迭代计数。
+finetune_keep_iteration: false
+# 仅加载优化器时有意义；true 用 algorithm.learning_rate 覆盖保存的自适应学习率。
+finetune_override_learning_rate: false
+steps_per_env: 24
+iterations: 7000
+iteration_mode: additional
+save_interval: 500
+keep_last_checkpoints: 5
+seed: 42
+resume_mode: none
+checkpoint: null

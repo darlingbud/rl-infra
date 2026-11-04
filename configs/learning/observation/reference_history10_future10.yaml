@@ -1,5 +1,3 @@
-# 来源 G1 原方案的显式名称：连续 10 帧本体 + 10 帧未来参考。
-# 原 reference_tracking 与两个 G1 默认实验保持不变。
+# Compatibility forwarding alias. Canonical source: configs/model/observation/reference_history10_future10.yaml
 defaults:
-  - reference_tracking
-  - _self_
+  - /model/observation@_here_: reference_history10_future10

@@ -51,7 +51,7 @@ class MotionLib:
 
     @classmethod
     def from_hdf5(cls, manifest, kin, device, *, minimum_frames,
-                  normalize_initial_xy, normalize_initial_yaw):
+                  normalize_initial_xy, normalize_initial_yaw, bin_frames=BIN_FRAMES):
         from rl_infra.environment.motion.reference_hdf5 import read_manifest, read_complete_clips
         from .robot import G1_JOINT_NAMES
         metadata = read_manifest(manifest, joint_names=G1_JOINT_NAMES, minimum_frames=minimum_frames)
@@ -66,12 +66,12 @@ class MotionLib:
             lengths.append(len(p))
         result = cls.__new__(cls)
         result.device, result.names = device, names
-        result._initialize(ps, qs, js, lengths, kin, device)
+        result._initialize(ps, qs, js, lengths, kin, device,bin_frames=bin_frames)
         return result
 
     @classmethod
     def from_board(cls, manifest, kin, device, *, minimum_frames,
-                   normalize_initial_xy, normalize_initial_yaw):
+                   normalize_initial_xy, normalize_initial_yaw, bin_frames=BIN_FRAMES):
         from rl_infra.environment.motion.reference_board import read_board_arrays
         from .rotations import mat_to_quat
         names, ps, qs, js, lens, velocities = [], [], [], [], [], []
@@ -90,10 +90,11 @@ class MotionLib:
             velocities.append((v,w,a['joint_vel']))
         result = cls.__new__(cls)
         result.device, result.names = device, names
-        result._initialize(ps, qs, js, lens, kin, device, velocities=velocities)
+        result._initialize(ps, qs, js, lens, kin, device, velocities=velocities,bin_frames=bin_frames)
         return result
 
-    def _initialize(self, ps, qs, js, lens, kin, device, velocities=None):
+    def _initialize(self, ps, qs, js, lens, kin, device, velocities=None, *, bin_frames=BIN_FRAMES):
+        self.bin_frames = bin_frames
         if not lens or not (len(ps) == len(qs) == len(js) == len(lens)) or any(n < 2 for n in lens):
             raise ValueError('Motion library requires complete clips of at least two frames')
         from rl_infra.environment.motion.contract import TrajectoryContract
@@ -183,10 +184,10 @@ class MotionLib:
         for c in range(len(lens)):
             # Reset starts require a real following transition. A final frame
             # exactly on a bin boundary must not create an empty extra bin.
-            nb = int(np.ceil((lens[c] - 1) / BIN_FRAMES))
+            nb = int(np.ceil((lens[c] - 1) / self.bin_frames))
             for b in range(nb):
                 bin_clip.append(c)
-                bin_start.append(int(self.clip_start[c]) + b * BIN_FRAMES)
+                bin_start.append(int(self.clip_start[c]) + b * self.bin_frames)
         self.bin_clip = torch.tensor(bin_clip, device=device)
         self.bin_start = torch.tensor(bin_start, device=device)
         self.num_bins = len(bin_start)
@@ -196,7 +197,7 @@ class MotionLib:
         for b in range(self.num_bins):
             c = bin_clip[b]
             s = bin_start[b]
-            e = min(s + BIN_FRAMES, int(self.clip_end[c]) + 1)
+            e = min(s + self.bin_frames, int(self.clip_end[c]) + 1)
             self.frame_bin[s:e] = b
         for c in range(len(lens)):
             self.frame_bin[self.clip_end[c]] = self.frame_bin[
@@ -234,6 +235,14 @@ class MotionLib:
             -1,
         )  # (B,K,73)
         return feats.reshape(f.shape[0], -1)
+
+    def sample(self,times,clip_ids,*,boundary='clamp'):
+        """Public continuous-time snapshot, in the same coordinates as Board/PPO."""
+        from rl_infra.environment.motion.sampling import sample_trajectory
+        from .rotations import mat_to_quat
+        arrays=dict(joint_pos=self.q,joint_vel=self.qd,body_pos_w=self.body_p,
+                    body_quat_w=mat_to_quat(self.body_R),body_lin_vel_w=self.body_v,body_ang_vel_w=self.body_w)
+        return sample_trajectory(arrays,times,clip_ids,self.clip_start,self.clip_len,CONTROL_DT,boundary=boundary)
 
     def ref_state(self, f: torch.Tensor):
         return (

@@ -1,6 +1,6 @@
 # @package _global_
 defaults:
   - /experiment/_base@_global_: reference_g1
-  - /learning/algorithm@algorithm: reference_ppo
+  - /algorithm@algorithm: reference_ppo
   - _self_
 name: ppo_g1_reference

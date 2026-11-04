@@ -1,13 +1,3 @@
-dt: 0.005
-decimation: 4
-env_spacing: 2.5
-gpu_max_rigid_patch_count: 327680
-material:
-  friction_combine_mode: multiply
-  restitution_combine_mode: multiply
-  static_friction: 1.0
-  dynamic_friction: 1.0
-contact_sensor:
-  history_length: 3
-  track_air_time: true
-  force_threshold: 10.0
+# Compatibility forwarding alias. Canonical source: configs/sim/isaaclab/multi_turn.yaml
+defaults:
+  - /sim/isaaclab@_here_: multi_turn

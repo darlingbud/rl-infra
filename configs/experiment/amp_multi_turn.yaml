@@ -1,17 +1,17 @@
 # @package _global_
 # Isolated source-reproduction backend. Native experiments retain their own schema and RSL fork.
 defaults:
-- /environment/robot@robot: go2_multi_turn
-- /environment/sim@sim: isaaclab_multi_turn
-- /environment/motion@motion: amp_multi_turn
-- /environment/task@task: multi_turn
-- /learning/observation@observation: multi_turn
-- /learning/reward@reward: multi_turn
-- /learning/algorithm@algorithm: amp_multi_turn
-- /learning/network@network: amp_multi_turn
+- /robot@robot: go2_multi_turn
+- /sim@sim: isaaclab/multi_turn
+- /task/motion@motion: amp_multi_turn
+- /task@task: multi_turn
+- /model/observation@observation: multi_turn
+- /task/reward@reward: multi_turn
+- /algorithm@algorithm: amp_multi_turn
+- /model/network@network: amp_multi_turn
 - /learning/reward/amp@amp: multi_turn
-- /learning/dr/randomization@randomization: multi_turn
-- /learning/train@train: multi_turn
+- /task/randomization@randomization: multi_turn
+- /run/train@train: multi_turn
 - /infrastructure/machine@machine: local
 - _self_
 schema_version: '2.0'

@@ -1,0 +1,17 @@
+defaults:
+  - mimic_ppo
+  - _self_
+name: supermimic
+schedule: fixed
+# Physical vector steps are the scheduling clock. One model update and one
+# imagined policy/value update per step after the respective warmups.
+model:
+  replay_steps: 512
+  warmup_steps: 32
+  world_window: 3
+  world_batch: 128
+  world_batches: 1
+  imagination_horizon: 8
+  imagination_batch: 128
+  world_only_updates: 16
+  termination_temperature: 0.05

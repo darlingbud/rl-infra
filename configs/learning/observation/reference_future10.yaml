@@ -1,5 +1,3 @@
-# 来源 G1：单帧本体 + 连续未来 t+1..t+10 参考，由轨迹编码器压缩。
+# Compatibility forwarding alias. Canonical source: configs/model/observation/reference_future10.yaml
 defaults:
-  - reference_single_frame
-  - _self_
-future_frames: 10
+  - /model/observation@_here_: reference_future10

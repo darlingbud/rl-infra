@@ -35,9 +35,12 @@ def _unique_identities(identities):
 class MotionClip:
     """一条轨迹的运行时布局：参考数组 + 播放语义（帧数/fps/周期/是否闭合）。"""
     __slots__ = ('name', 'identity', 'motion', 'loop', 'arrays', 'frame_count', 'fps',
-                 'sample_dt', 'period_s', 'periodic', 'stationary_frames')
+                 'sample_dt', 'period_s', 'periodic', 'stationary_frames', 'contract')
 
     def __init__(self, name, motion, loop, arrays):
+        from rl_infra.environment.motion.contract import TrajectoryContract
+        self.contract = TrajectoryContract(float(arrays['fps']),tuple(arrays['joint_names']),
+                                          tuple(arrays['body_names']),motion.manifest['base_body_name'])
         self.name = name
         self.motion = motion
         self.loop = loop
@@ -120,7 +123,12 @@ class MotionLibrary:
         for name, motion in named_motions:
             loop = effective_loop(motion, motion_config.loop_mode, motion_config.loop_stationary_s,
                                   motion_config=motion_config)
-            clips.append(MotionClip(name, motion, loop, runtime_reference_arrays(motion, loop)))
+            arrays = runtime_reference_arrays(motion, loop)
+            if motion.manifest['robot_interface_id'] == 'go2-12dof-v1':
+                from rl_infra.environment.robot.definitions import GO2_JOINT_NAMES
+                from rl_infra.environment.motion.contract import reorder_joints
+                arrays = reorder_joints(arrays,GO2_JOINT_NAMES)
+            clips.append(MotionClip(name, motion, loop, arrays))
         return cls(clips, weights=weights)
 
     # ---- 联合帧空间 ----

@@ -1,7 +1,3 @@
-kind: running_mean_variance
-epsilon: 0.01
-world_output_epsilon: 0.0001
-max_count: 200000000.0
-actor_source: real_only
-critic_source: algorithm_reference
-update_boundary: algorithm_reference
+# Compatibility forwarding alias. Canonical source: configs/model/normalization/reference_running.yaml
+defaults:
+  - /model/normalization@_here_: reference_running

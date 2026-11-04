@@ -1,6 +1,3 @@
-kind: reference_proprioception
-history_length: 10
-future_frames: 10
-reference_orientation: false
-noise: true
-history_initialization: repeat_first
+# Compatibility forwarding alias. Canonical source: configs/model/observation/reference_tracking.yaml
+defaults:
+  - /model/observation@_here_: reference_tracking
