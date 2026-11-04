@@ -35,6 +35,7 @@ def build_native_model(manifest_path, output, *, robot, sim):
     if option is None:
         option = ET.SubElement(root, 'option')
     option.attrib.update(timestep=str(sim.physics_dt), integrator=sim.integrator,
+                         impratio=str(sim.impratio),
                          cone=sim.cone, iterations=str(sim.solver_iterations),
                          ls_iterations=str(sim.solver_ls_iterations))
     flag = option.find('flag')

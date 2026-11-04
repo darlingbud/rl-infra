@@ -30,6 +30,7 @@ class Simulation:
     solver_ls_iterations: Optional[int] = None
     multiccd: Optional[bool] = None
     nativeccd: Optional[bool] = None
+    impratio: Optional[float] = None
 
 
 @dataclass

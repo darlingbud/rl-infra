@@ -53,6 +53,8 @@ def validate(c):
         check(c.sim.physics_dt <= .002, 'sim.physics_dt', 'Go2 MuJoCo contact recipe requires <= 2 ms')
         check(type(c.sim.multiccd) is bool, 'sim.multiccd', 'requires an explicit MuJoCo CCD setting')
         check(type(c.sim.nativeccd) is bool, 'sim.nativeccd', 'requires an explicit MuJoCo CCD setting')
+        check(c.sim.impratio is not None and math.isfinite(c.sim.impratio) and c.sim.impratio>0,
+              'sim.impratio', 'expected positive finite MuJoCo friction impedance ratio')
     else:
         check(c.motion.format == 'holomotion_hdf5', 'motion.format', 'G1 requires source HDF5')
     for key, allowed in {

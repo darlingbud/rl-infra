@@ -28,6 +28,7 @@ def test_native_inertials_limits_meshes_and_actuation(native):
     assert e.config.robot.urdf is None
     assert m.nmesh==original.nmesh==16 and m.nmat==original.nmat
     assert m.opt.timestep==.002 and e.config.sim.control_substeps==10
+    assert m.opt.impratio==1.
     assert m.opt.disableflags & mujoco.mjtDisableBit.mjDSBL_MULTICCD
     assert m.opt.disableflags & mujoco.mjtDisableBit.mjDSBL_NATIVECCD
     np.testing.assert_allclose(m.geom_margin,original.geom_margin)
@@ -110,7 +111,7 @@ def test_export_uses_configured_mujoco_action_mapping(tmp_path):
 @pytest.mark.parametrize('override',[
     'robot.urdf=assets/robots/go2/isaaclab/urdf/go2_description.urdf',
     'robot.mjcf_manifest=null','robot.actuation.kp=[20.0]',
-    'sim.solver_iterations=0','sim.cone=unknown',
+    'sim.solver_iterations=0','sim.cone=unknown','sim.impratio=0',
 ])
 def test_unsupported_native_settings_fail_before_training(override):
     with pytest.raises(ConfigurationError):
