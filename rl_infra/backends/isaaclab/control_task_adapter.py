@@ -15,8 +15,8 @@ from rl_infra.environment.task.reference_tracking.rotations import quat_to_mat, 
 from rl_infra.environment.robot.foot_kinematics import FootKinematics
 from rl_infra.environment.robot.robot_asset import contained
 from rl_infra.environment.robot.auxiliary import episode_measurement
-from rl_infra.learning.observation.assembler import (reference_state, sample_motion_state,
-    reference_times, relative_rotation_6d, motion_end_mask)
+from rl_infra.learning.observation.assembler import reference_state, relative_rotation_6d
+from rl_infra.environment.motion.sampling import sample_motion_state, reference_times, motion_end_mask
 from rl_infra.learning.reward.tracking import TrackingState, evaluate
 from rl_infra.environment.task.motion_tracking import evaluate_termination
 
@@ -101,7 +101,7 @@ class Go2Task:
     def action_target(self,action,clock):
         from rl_infra.learning.action.tensor import action_target
         from rl_infra.learning.action.residual import standing_pose
-        baseline=(standing_pose(self.c.action,self.c.robot,self.env.robot.data.default_joint_pos[0,self.env.joint_ids])
+        baseline=(standing_pose(self.c.robot,self.env.robot.data.default_joint_pos[0,self.env.joint_ids])
                   if self.c.action.kind == 'default_pose_residual'
                   else self.references(self.advance(clock))['joint_pos'])
         return action_target(action,baseline,self.c.action,self.env.action_lower,self.env.action_upper,scale=self.action_scale)
@@ -163,7 +163,7 @@ class Go2Task:
             reward,components,tracking=evaluate_transition(current,reference,history_value(action,self.c.action),previous,
                 previous_joint_velocity,self.action_target(action,self.advance(clock,-1)),
                 e.transition_kp,e.transition_kd,e.effort,e.action_lower,e.action_upper,
-                e.reward_config,e.step_dt)
+                e.reward_config,e.step_dt,termination=self.c.termination)
         else:
             reward,components,tracking=evaluate(current,reference,history_value(action,self.c.action),previous,acc,tau,
                 e.action_lower,e.action_upper,-e.effort,e.effort,failed,e.reward_config,e.step_dt,

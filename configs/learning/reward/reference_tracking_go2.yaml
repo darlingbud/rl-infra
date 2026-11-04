@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/reward/reference_tracking_go2.yaml
-defaults:
-  - /task/reward@_here_: reference_tracking_go2

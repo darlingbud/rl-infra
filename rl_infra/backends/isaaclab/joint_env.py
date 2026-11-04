@@ -16,7 +16,9 @@ from isaaclab.utils import configclass
 from rl_infra.environment.robot.robot_asset import contained
 from rl_infra.learning.action.tensor import action_target
 from rl_infra.learning.action.residual import standing_pose, history_value
-from rl_infra.learning.observation.assembler import ObservationAssembler, widths, layout, reference_state, reference_times, sample_motion_state, clip_batches, merge_clip_batches, motion_end_mask
+from rl_infra.learning.observation.assembler import ObservationAssembler, reference_state
+from rl_infra.learning.observation.spec import widths, layout
+from rl_infra.environment.motion.sampling import reference_times, sample_motion_state, clip_batches, merge_clip_batches, motion_end_mask
 from rl_infra.environment.motion.transform import align_yaw_offset, apply_transform, identity_yaw_offset
 from rl_infra.learning.reward.tracking import TrackingState, evaluate as zest_reward
 from rl_infra.environment.motion.loop import effective_loop, runtime_reference_arrays
@@ -40,18 +42,18 @@ def environment_config(c, asset, asset_path, motion, cache):
     prefix = f"package://{asset['package_name']}/"
     for mesh in tree.getroot().iter('mesh'):
         mesh.attrib['filename'] = str(contained(asset_path.parent, mesh.attrib['filename'][len(prefix):]))
-    adapted = cache/'robot.urdf'
+    adapted = cache/'sim.robot.urdf'
     tree.write(adapted, encoding='utf-8', xml_declaration=True)
     names = motion.arrays['joint_names'].tolist()
     from rl_infra.environment.robot.gains import actuator_gain, effort_limits
     kp, kd = actuator_gain(c.robot.stiffness,names), actuator_gain(c.robot.damping,names)
     effort = dict(zip(names,effort_limits(c.robot,asset,names)))
-    armature = (None if c.robot.armature is None else
-                actuator_gain(c.robot.armature,names,allow_zero=True))
+    armature = (None if c.sim.robot.armature is None else
+                actuator_gain(c.sim.robot.armature,names,allow_zero=True))
     # 注意单位：IsaacLab 的 friction 是**无量纲**的静摩擦系数（见 IdealPDActuatorCfg 文档：
     # 它与"父子体之间传递的空间力"相乘得到最大静摩擦），所以接的是 joint_friction_coeff
     # （系数，scripts/physx_mu_from_motion.py 标定），而不是 N·m 的 joint_friction。
-    coeff = actuator_gain(c.robot.joint_friction_coeff,names,allow_zero=True)
+    coeff = actuator_gain(c.sim.robot.models.isaaclab.joint_friction_coeff,names,allow_zero=True)
     actuator = IdealPDActuatorCfg(joint_names_expr=names, stiffness=kp, damping=kd,
         friction=coeff, dynamic_friction=0.0, viscous_friction=0.0, armature=armature,
         effort_limit=effort,
@@ -66,22 +68,22 @@ def environment_config(c, asset, asset_path, motion, cache):
     material = sim.RigidBodyMaterialCfg(static_friction=c.sim.friction,dynamic_friction=c.sim.friction,
         friction_combine_mode=c.sim.material_combine_mode,restitution_combine_mode=c.sim.material_combine_mode)
     rigid = None
-    if c.robot.models.isaaclab.mimic_rigid_properties:
+    if c.sim.robot.models.isaaclab.mimic_rigid_properties:
         rigid = sim.RigidBodyPropertiesCfg(disable_gravity=False,retain_accelerations=False,
             linear_damping=0.,angular_damping=0.,max_linear_velocity=1000.,max_angular_velocity=1000.,
             max_depenetration_velocity=1.)
     robot = ArticulationCfg(
         prim_path='/World/envs/env_.*/Robot',
         soft_joint_pos_limit_factor=c.robot.soft_joint_limit_factor,
-        spawn=sim.UrdfFileCfg(asset_path=str(adapted), usd_dir=str(cache/'usd'), fix_base=c.robot.models.isaaclab.fix_base,
+        spawn=sim.UrdfFileCfg(asset_path=str(adapted), usd_dir=str(cache/'usd'), fix_base=c.sim.robot.models.isaaclab.fix_base,
                              activate_contact_sensors=True,
-                             replace_cylinders_with_capsules=c.robot.models.isaaclab.replace_cylinders_with_capsules,
+                             replace_cylinders_with_capsules=c.sim.robot.models.isaaclab.replace_cylinders_with_capsules,
                              rigid_props=rigid,
-                             root_link_name=asset['base_body_name'], merge_fixed_joints=c.robot.models.isaaclab.merge_fixed_joints,
+                             root_link_name=asset['base_body_name'], merge_fixed_joints=c.sim.robot.models.isaaclab.merge_fixed_joints,
                              joint_drive=sim.UrdfConverterCfg.JointDriveCfg(
                                  gains=sim.UrdfConverterCfg.JointDriveCfg.PDGainsCfg(stiffness=0, damping=0)),
                              articulation_props=sim.ArticulationRootPropertiesCfg(
-                                 enabled_self_collisions=c.robot.models.isaaclab.self_collisions,
+                                 enabled_self_collisions=c.sim.robot.models.isaaclab.self_collisions,
                                  solver_position_iteration_count=c.sim.solver_position_iterations,
                                  solver_velocity_iteration_count=c.sim.solver_velocity_iterations)),
         init_state=ArticulationCfg.InitialStateCfg(joint_pos={n: float(motion.arrays['joint_pos'][0,i]) for i,n in enumerate(names)}),
@@ -94,7 +96,7 @@ def environment_config(c, asset, asset_path, motion, cache):
         seed=c.train.seed, robot_cfg=robot,
         scene=InteractiveSceneCfg(num_envs=c.train.num_envs, env_spacing=c.sim.env_spacing, replicate_physics=True),
         sim=sim.SimulationCfg(dt=c.sim.dt, render_interval=c.sim.decimation, device=c.machine.device,
-            physics_material=material if c.robot.models.isaaclab.mimic_rigid_properties else sim.RigidBodyMaterialCfg(),
+            physics_material=material if c.sim.robot.models.isaaclab.mimic_rigid_properties else sim.RigidBodyMaterialCfg(),
             physx=sim.PhysxCfg(gpu_max_rigid_patch_count=c.sim.gpu_max_rigid_patch_count)))
 
 
@@ -292,7 +294,7 @@ class JointReferenceEnv(DirectRLEnv):
         if self.is_yaw_turn:
             self.previous.copy_(history_value(self.raw,self.project_config.action))
             self.raw.copy_(actions)
-            baseline = standing_pose(self.project_config.action,self.project_config.robot,self.robot.data.default_joint_pos[:,self.joint_ids])
+            baseline = standing_pose(self.project_config.robot,self.robot.data.default_joint_pos[:,self.joint_ids])
             self.target = action_target(self.raw,baseline,self.project_config.action,
                                         self.action_lower,self.action_upper,scale=self.action_scale)
             self.dr.step()
@@ -313,7 +315,7 @@ class JointReferenceEnv(DirectRLEnv):
         self.global_frames = self.clip_starts[self.clip_ids]+self.frames
         self.previous.copy_(history_value(self.raw,self.project_config.action))
         self.raw.copy_(actions)
-        baseline = (standing_pose(self.project_config.action,self.project_config.robot,self.robot.data.default_joint_pos[:,self.joint_ids])
+        baseline = (standing_pose(self.project_config.robot,self.robot.data.default_joint_pos[:,self.joint_ids])
                     if self.project_config.action.kind == 'default_pose_residual'
                     else self.step_reference['joint_pos'])
         self.target = action_target(self.raw, baseline,
@@ -433,7 +435,7 @@ class JointReferenceEnv(DirectRLEnv):
             effort_limit = self.effort
             result, components, self.tracking_rewards = evaluate_transition(current,reference,
                 history_value(self.raw,self.project_config.action),self.previous,self.transition_previous_qd,self.target,self.transition_kp,
-                self.transition_kd,self.effort,self.action_lower,self.action_upper,config,self.step_dt)
+                self.transition_kd,self.effort,self.action_lower,self.action_upper,config,self.step_dt,termination=self.termination_settings)
         else:
             result, components, self.tracking_rewards = zest_reward(current, reference, history_value(self.raw,self.project_config.action), self.previous,
                      data.joint_acc[:,self.joint_ids], torque[:,self.joint_ids],
@@ -716,12 +718,12 @@ class JointReferenceEnv(DirectRLEnv):
         self.robot.write_joint_state_to_sim(q,dq,env_ids=env_ids)
         self._fill_amp_disc_history(env_ids)
         self.raw[env_ids], self.previous[env_ids] = 0, 0
-        baseline = (standing_pose(self.project_config.action,self.project_config.robot,self.robot.data.default_joint_pos[env_ids][:,self.joint_ids])
+        baseline = (standing_pose(self.project_config.robot,self.robot.data.default_joint_pos[env_ids][:,self.joint_ids])
                     if self.project_config.action.kind == 'default_pose_residual' else r['joint_pos'][index])
         self.target[env_ids] = action_target(self.raw[env_ids], baseline,
                                             self.project_config.action, self.action_lower, self.action_upper, scale=self.action_scale)
         if self.is_yaw_turn:
-            baseline=standing_pose(self.project_config.action,self.project_config.robot,self.robot.data.default_joint_pos[env_ids][:,self.joint_ids])
+            baseline=standing_pose(self.project_config.robot,self.robot.data.default_joint_pos[env_ids][:,self.joint_ids])
             self.target[env_ids]=action_target(self.raw[env_ids],baseline,self.project_config.action,
                                                self.action_lower,self.action_upper,scale=self.action_scale)
             self._reset_yaw_command(env_ids,root_pos=root[:,:3],root_quat=root[:,3:7])

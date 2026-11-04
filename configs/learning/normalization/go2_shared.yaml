@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/model/normalization/go2_shared.yaml
-defaults:
-  - /model/normalization@_here_: go2_shared

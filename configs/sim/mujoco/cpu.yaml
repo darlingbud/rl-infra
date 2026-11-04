@@ -2,5 +2,5 @@
 purpose: evaluation
 engine: mujoco
 executor: cpu
-asset_manifest: ${robot.models.mujoco.asset_manifest}
-physics_dt: ${robot.models.mujoco.timestep}
+asset_manifest: ${sim.robot.models.mujoco.asset_manifest}
+physics_dt: ${sim.robot.models.mujoco.timestep}

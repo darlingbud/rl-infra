@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/model/network/reference_tracking.yaml
-defaults:
-  - /model/network@_here_: reference_tracking

@@ -9,28 +9,7 @@ import torch
 from rl_infra.environment.motion.reference_hdf5 import read_manifest, read_complete_clips
 from rl_infra.environment.task.reference_tracking.motion import MotionLib
 from rl_infra.environment.task.reference_tracking.robot import G1_JOINT_NAMES
-from tests.tracking.test_source_reference import FixtureKinematics
-
-
-def make_bundle(tmp_path):
-    # Deliberately nonalphabetic clip order, nonzero shard offsets and headings.
-    length = 64
-    time = np.arange(2*length, dtype=np.float32)*.02
-    yaw = .7 + time*.1
-    p = np.stack((3+time*.1, -2+time*.02, .8+np.sin(time)*.01), -1)
-    q = np.stack((yaw*0, yaw*0, np.sin(yaw/2), np.cos(yaw/2)), -1)
-    joints = np.sin(time[:, None] + np.arange(29, dtype=np.float32)[None, :])*.02
-    with h5py.File(tmp_path/'motion.h5', 'w') as stream:
-        for name, value in zip(('ref_root_pos', 'ref_root_rot', 'ref_dof_pos'), (p,q,joints)):
-            stream[name] = value.astype(np.float32)
-        stream['frame_flag'] = np.tile([0]+[1]*62+[2], 2)
-    metadata = dict(dof_names=G1_JOINT_NAMES, root_quaternion_order='xyzw', motion_fps=50,
-        hdf5_shards=[dict(file='motion.h5')], clips={
-            'z_clip': dict(shard=0, start=64, length=64, metadata=dict(motion_fps=50)),
-            'a_clip': dict(shard=0, start=0, length=64, motion_fps=50)})
-    path = tmp_path/'manifest.json'
-    path.write_text(json.dumps(metadata))
-    return path, metadata, (p,q,joints)
+from tests.support.reference import FixtureKinematics, make_bundle
 
 
 def load(path, **options):

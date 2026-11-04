@@ -1,6 +1,0 @@
-# Symmetric to reference_tracking_residual; calibration offsets remain explicit context.
-kind: default_pose_scaled_residual
-execution_clip: 20.0
-previous_action: executed
-squash: none
-clip_target_to_limits: false

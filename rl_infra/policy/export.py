@@ -10,7 +10,7 @@ from omegaconf import OmegaConf
 import torch
 
 from rl_infra.learning.algorithm.rsl import load_rsl, runner_config
-from rl_infra.learning.action.tensor import validate_interface
+from rl_infra.policy.contract import validate_interface
 
 
 def sha256(path):
@@ -18,40 +18,14 @@ def sha256(path):
 
 
 def load_export_contract(config_path, interface_path):
-    """Load a run snapshot, migrating only known non-numerical contract renames.
-
-    Runs created immediately before the task/algorithm split used ``ppo``,
-    ``joint_tracking`` and an inactive ``amp.enabled`` field.  Those names do
-    not change the actor or normalization tensors.  Interface additions below
-    are descriptive fields only; every pre-existing field is still checked by
-    ``validate_interface`` and may not be silently rewritten.
-    """
+    """Load the current strict run snapshot and verify its exported interface."""
     from rl_infra.config.schema import Experiment
-    raw = OmegaConf.load(config_path)
-    migrations = []
-    if OmegaConf.select(raw, 'amp.enabled') is not None:
-        del raw.amp.enabled
-        migrations.append('remove_inactive_amp.enabled')
-    if OmegaConf.select(raw, 'algorithm.name') == 'ppo':
-        raw.algorithm.name = 'mimic_ppo'
-        migrations.append('algorithm.ppo_to_mimic_ppo')
-    if OmegaConf.select(raw, 'task.name') == 'joint_tracking':
-        raw.task.name = 'motion_tracking'
-        migrations.append('task.joint_tracking_to_motion_tracking')
-    config = OmegaConf.merge(OmegaConf.structured(Experiment), raw)
-    metadata = json.loads(Path(interface_path).read_text())
-
-    # Fill only fields introduced as explicit documentation after schema 2.0.
-    # Their expected values are derived from the snapshot itself.
-    from rl_infra.policy.contract import interface
-    expected = interface(config, metadata['joint_names'], metadata.get('physical_topology'))
-    for section, name in (('action', 'baseline'),
-                          ('semantics', 'reference_rotation_error_6d')):
-        if name not in metadata.get(section, {}):
-            metadata.setdefault(section, {})[name] = expected[section][name]
-            migrations.append(f'policy_interface.{section}.{name}')
-    validate_interface(config, metadata, metadata['joint_names'])
-    return config, metadata, migrations
+    from rl_infra.config.runtime import validate
+    config=OmegaConf.merge(OmegaConf.structured(Experiment),OmegaConf.load(config_path))
+    validate(config)
+    metadata=json.loads(Path(interface_path).read_text())
+    validate_interface(config,metadata,metadata['joint_names'])
+    return config,metadata
 
 
 def build_policy(config, metadata, project_root):
@@ -74,10 +48,10 @@ def export_checkpoint(checkpoint, output, project_root):
         raise FileExistsError(f'Export directory already exists: {output}')
     for candidate in (checkpoint.parent/'resolved_config.yaml',checkpoint.parent.parent/'resolved_config.yaml'):
         if candidate.is_file() and OmegaConf.select(OmegaConf.load(candidate),'runtime') == 'tracking_shared':
-            raise ValueError('tracking_shared uses a two-input history/goal policy; use its policy_export artifact. The legacy Go2 exporter does not support this interface.')
+            raise ValueError('tracking_shared uses a two-input history/goal policy; use its policy_export artifact. The single-input Go2 exporter does not support this interface.')
     config_path, interface_path = checkpoint.parent/'resolved_config.yaml', checkpoint.parent/'policy_interface.json'
     # Schema defaults only (e.g. zero future frames), never current experiment YAML.
-    config, metadata, migrations = load_export_contract(config_path, interface_path)
+    config, metadata = load_export_contract(config_path, interface_path)
     checkpoint_hash = sha256(checkpoint)
     # Only tensor/basic Python data are needed; do not unpickle arbitrary classes.
     data = torch.load(checkpoint, map_location='cpu', weights_only=True)
@@ -125,7 +99,6 @@ def export_checkpoint(checkpoint, output, project_root):
                 'output':{'name':'raw_action_mean', 'shape':['batch',len(metadata['joint_names'])],
                           'stochastic':False, 'action_postprocessing':'external; see policy_interface.json'},
                 'parity_max_abs_error':max_error, 'files':{},
-                'contract_migrations':migrations,
                 'source_resolved_config_sha256':sha256(config_path),
                 'source_policy_interface_sha256':sha256(interface_path)}
     manifest['files'] = {p.name:sha256(p) for p in output.iterdir() if p.is_file()}

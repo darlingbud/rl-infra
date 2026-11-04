@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/sim/isaaclab/multi_turn.yaml
-defaults:
-  - /sim/isaaclab@_here_: multi_turn

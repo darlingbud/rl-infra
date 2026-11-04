@@ -53,8 +53,8 @@ class PassiveDynamicsTests(unittest.TestCase):
         apply_passive_dynamics(config, model, self.indices, self.names)
         np.testing.assert_array_equal(model.dof_damping, np.full(9, 2.))
         np.testing.assert_array_equal(model.dof_frictionloss, np.full(9, .2))
-        config.robot.joint_friction = {'hip_joint': .25, 'thigh_joint': .15, 'calf_joint': .9}
-        config.robot.viscous_friction = {'hip_joint': .1, 'thigh_joint': 0., 'calf_joint': .2}
+        config.sim.robot.models.mujoco.joint_friction = {'hip_joint': .25, 'thigh_joint': .15, 'calf_joint': .9}
+        config.sim.robot.models.mujoco.viscous_friction = {'hip_joint': .1, 'thigh_joint': 0., 'calf_joint': .2}
         apply_passive_dynamics(config, model, self.indices, self.names)
         np.testing.assert_allclose(model.dof_frictionloss[self.indices], [.9, .25, .15])
         np.testing.assert_allclose(model.dof_damping[self.indices], [.2, .1, 0.])

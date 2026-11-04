@@ -121,3 +121,32 @@ def sample_trajectory(arrays,times,clip_ids,starts,counts,sample_dt,*,boundary='
         a,b=value[start+left],value[start+right]
         result[key]=a if key == 'contact_state' else interpolate(a,b,phase-phase.floor(),quaternion=key.endswith('_quat_w'))
     return result
+
+
+def merge_clip_batches(into, mask, values):
+    """把某条轨迹小批的采样结果写回整批张量（首次出现时按该小批的形状/类型分配）。
+
+    `into` 为空字典开始、逐轨迹累积；每条 env 恰好属于一条轨迹，所以不会漏填。
+    """
+    for name, value in values.items():
+        if name not in into:
+            into[name] = torch.zeros((int(mask.numel()),)+tuple(value.shape[1:]),
+                                     dtype=value.dtype, device=value.device)
+        into[name][mask] = value
+    return into
+
+
+def clip_batches(reference, clip_ids, clip_starts, clip_counts):
+    """按 env 所属轨迹产出 `(轨迹号, 掩码, 该轨迹的参考表切片)`。
+
+    参考表是把各轨迹首尾拼接而成的，需要按轨迹切开再用单轨迹的采样函数 —— 否则
+    插值会跨过轨迹边界（例如第一条轨迹的末帧与第二条的首帧混合）。
+    """
+    for index, (start, count) in enumerate(zip(clip_starts, clip_counts)):
+        mask = clip_ids == index
+        if not bool(mask.any()):
+            continue
+        # 起点/长度可能是 numpy 标量、0 维张量或 CUDA 张量：一律转成 python int 再切片，
+        # 否则张量切片会被 numpy/torch 来回转换（CUDA 张量转 numpy 会直接报错）。
+        start, count = int(start), int(count)
+        yield index, mask, {name: value[start:start+count] for name, value in reference.items()}

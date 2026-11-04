@@ -31,11 +31,7 @@ def root_errors(current, reference):
 
 def failure_reasons(current, reference, settings):
     height,tilt,q,rq=root_errors(current,reference)
-    height_limit=getattr(settings,'height_error_m',None)
-    tilt_limit=getattr(settings,'tilt_error',None)
-    if height_limit is None:height_limit=settings.transition_height_error_m
-    if tilt_limit is None:tilt_limit=settings.transition_tilt_error
-    reasons=height_tilt_failure(height,tilt,height_limit,tilt_limit)
+    reasons=height_tilt_failure(height,tilt,settings.height_error_m,settings.tilt_error)
     reasons['nonfinite'] = ~(torch.isfinite(current.base_pos_w).all(-1) & torch.isfinite(q).all(-1) &
                              torch.isfinite(reference.base_pos_w).all(-1) & torch.isfinite(rq).all(-1))
     return reasons

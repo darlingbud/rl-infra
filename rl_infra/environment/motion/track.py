@@ -20,8 +20,7 @@ import torch
 from rl_infra.environment.motion.library import MotionLibrary, REFERENCE_KEYS
 from rl_infra.environment.motion.playback import PlaybackClock
 from rl_infra.environment.motion.transform import align_yaw_offset, apply_transform, identity_yaw_offset
-from rl_infra.learning.observation.assembler import (clip_batches, merge_clip_batches, motion_end_mask,
-                                          reference_times, sample_motion_state, wrap_phase)
+from rl_infra.environment.motion.sampling import clip_batches, merge_clip_batches, motion_end_mask, reference_times, sample_motion_state, wrap_phase
 
 
 class MotionSource(Protocol):

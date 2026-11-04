@@ -33,7 +33,7 @@ def test_algorithms_share_one_task_recipe():
 
 def test_algorithm_group_can_be_switched_without_changing_task():
     original = compose()
-    switched = compose('supermimic_g1_reference', 'algorithm@algorithm=reference_ppo')
+    switched = compose('supermimic_g1_reference', 'algorithm=reference_ppo')
     assert switched.config.algorithm.name == 'reference_ppo'
     assert not compare_shared(original.config, switched.config)
 
@@ -77,7 +77,7 @@ def fixture_resources(tmp_path):
         ET.SubElement(robot, 'link', name=name)
     for name in c.robot.joint_names:
         ET.SubElement(robot, 'joint', name=name, type='revolute')
-    urdf = tmp_path/'robot.urdf'
+    urdf = tmp_path/'sim.robot.urdf'
     urdf.write_text(ET.tostring(robot, encoding='unicode'))
     (tmp_path/'motion.h5').write_bytes(b'metadata-only fixture, not a physical preflight')
     manifest = {'dof_names': list(c.robot.joint_names), 'root_quaternion_order': 'xyzw',
@@ -90,13 +90,13 @@ def fixture_resources(tmp_path):
 
 def test_resource_metadata_and_snapshot_do_not_claim_training_ready(tmp_path):
     urdf, manifest, _ = fixture_resources(tmp_path)
-    experiment = compose('supermimic_g1_reference', 'robot.urdf='+str(urdf), 'motion.manifest='+str(manifest))
+    experiment = compose('supermimic_g1_reference', 'sim.robot.urdf='+str(urdf), 'motion.manifest='+str(manifest))
     report = experiment.resources(strict=True)
     assert report['issues'] == [] and report['training_ready'] is False
     saved = experiment.snapshot(tmp_path/'snapshot')
     metadata = json.loads((saved/'config_manifest.json').read_text())
     assert metadata['resources']['training_ready'] is False
-    assert metadata['resolved_paths']['robot.urdf'] == str(urdf)
+    assert metadata['resolved_paths']['sim.robot.urdf'] == str(urdf)
     with pytest.raises(FileExistsError):
         experiment.snapshot(saved)
 
@@ -104,7 +104,7 @@ def test_resource_metadata_and_snapshot_do_not_claim_training_ready(tmp_path):
 def test_g1_preflight_is_explicitly_metadata_only(tmp_path):
     urdf, manifest, _ = fixture_resources(tmp_path)
     result = subprocess.run([sys.executable, '-m', 'rl_infra.cli.train', '--preflight',
-        'experiment=supermimic_g1_reference', 'robot.urdf='+str(urdf), 'motion.manifest='+str(manifest)],
+        'experiment=supermimic_g1_reference', 'sim.robot.urdf='+str(urdf), 'motion.manifest='+str(manifest)],
         cwd=ROOT, text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
@@ -117,8 +117,8 @@ def test_g1_preflight_is_explicitly_metadata_only(tmp_path):
 def test_g1_physx_never_falls_back(tmp_path):
     urdf, manifest, _ = fixture_resources(tmp_path)
     result = subprocess.run([sys.executable, '-m', 'rl_infra.cli.train', '--preflight',
-        'experiment=supermimic_g1_reference', 'environment/sim@sim=reference_physx',
-        'robot.urdf='+str(urdf), 'motion.manifest='+str(manifest)],
+        'experiment=supermimic_g1_reference', 'sim=isaaclab/reference',
+        'sim.robot.urdf='+str(urdf), 'motion.manifest='+str(manifest)],
         cwd=ROOT, text=True, capture_output=True)
     assert result.returncode == 1
     assert 'No backend fallback' in result.stderr

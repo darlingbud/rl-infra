@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/randomization/stand_strong.yaml
-defaults:
-  - /task/randomization@_here_: stand_strong

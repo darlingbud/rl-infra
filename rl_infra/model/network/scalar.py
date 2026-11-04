@@ -2,10 +2,10 @@
 import torch
 from torch import nn
 from rl_infra.learning.normalization.reference import RunningNorm
-from rl_infra.model.network.reference_tracking import mlp
+from rl_infra.model.network.common import mlp
 from rl_infra.environment.task.reference_tracking.rotations import (quat_to_mat,mat_to_quat,
     so3_exp,so3_log,yaw_mat)
-from rl_infra.learning.network.initialization import apply_init
+from rl_infra.model.network.initialization import apply_init
 from rl_infra.environment.robot.auxiliary import episode_measurement
 
 

@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/robot/go2_stand.yaml
-defaults:
-  - /robot@_here_: go2_stand

@@ -20,7 +20,9 @@ from rl_infra.environment.task.reference_tracking.mdp import (
 )
 
 from .imagination import set_requires_grad
-from rl_infra.model.network.reference_tracking import Critic, Policy, WorldModel
+from rl_infra.model.network.critic.reference_tracking import Critic
+from rl_infra.model.network.actor.reference_tracking import Policy
+from rl_infra.model.network.world_model.reference_tracking import WorldModel
 
 
 class ReferenceLearner:
@@ -127,7 +129,7 @@ class ReferenceLearner:
         return torch.cat((self.mdp.critic_features(S, f, xi_n), g), -1)
 
     def wm_update(self):
-        kwargs = {'include_frames':True} if self.mdp.action_kind == 'reference_pose_scaled_residual' else {}
+        kwargs = {'include_frames':True} if self.mdp.action_kind == 'reference_residual' else {}
         w = self.buffer.sample_windows(self.args.wm_batch, self.args.wm_window, **kwargs)
         loss_context = {} if 'f' not in w else {'frames':w['f']}
         loss, e_last = self.world_loss(

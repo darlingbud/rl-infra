@@ -148,7 +148,7 @@ def export_package(args):
     arrays = runtime_reference_arrays(motion, loop)
     if args.static_standby:
         validate_static_standby(arrays, loop, c.task.terminate_at_motion_end)
-    robot_path = args.project_root.resolve() / c.robot.asset_manifest
+    robot_path = args.project_root.resolve() / c.sim.robot.models.isaaclab.asset_manifest
     if sha(robot_path) != interface['asset_manifest_sha256']:
         raise ValueError('Robot asset differs from training snapshot')
     robot = read_json(robot_path)

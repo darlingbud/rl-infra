@@ -7,7 +7,7 @@ from pathlib import Path
 from omegaconf import OmegaConf
 from rl_infra.environment.robot.robot_asset import resolve_asset, check_motion_asset, sha256, contained
 from rl_infra.environment.motion.validation import inspect_motion, require
-from rl_infra.learning.action.tensor import interface
+from rl_infra.policy.contract import interface
 
 
 def check_resume_files(config, checkpoint_path):
@@ -58,7 +58,7 @@ def preflight(experiment):
     from rl_infra.environment.motion.loop import runtime_reference_arrays
     from rl_infra.environment.robot.kinematics import reference_fk_report
     from rl_infra.environment.robot.robot_asset import contained
-    asset_path = Path(paths['robot.asset_manifest'])
+    asset_path = Path(paths['sim.robot.models.isaaclab.asset_manifest'])
     asset = resolve_asset(asset_path)
     fk_reports, loops = {}, {}
     for identity, clip in zip(motion.identities, motion.clips):
@@ -110,9 +110,6 @@ def contract_digest(c, policy):
     contract = {'policy': policy, 'configuration': {k: OmegaConf.to_container(c[k], resolve=True)
                 for k in sections}}
     # Artifact identity is determined by hashes; file location is machine-specific.
-    contract['configuration']['robot'].pop('asset_manifest')
-    for model in contract['configuration']['robot']['models'].values():
-        model.pop('asset_manifest')
     sim_robot=contract['configuration']['sim'].get('robot',{})
     for model in sim_robot.get('models',{}).values():
         model.pop('asset_manifest',None)

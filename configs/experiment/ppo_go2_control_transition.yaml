@@ -1,6 +1,6 @@
 # @package _global_
 defaults:
   - supermimic_go2_control_transition
-  - override /algorithm@algorithm: go2_ppo_public
+  - override /algorithm@algorithm: go2_ppo
   - _self_
 name: ppo_go2_control_transition

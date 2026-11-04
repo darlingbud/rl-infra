@@ -36,12 +36,12 @@ def main(argv=None):
     args = parser.parse_intermixed_args(argv)
     try:
         experiment = compose_experiment(args.project_root, args.overrides)
-        asset = experiment.paths()['robot.models.mujoco.asset_manifest']
+        asset = experiment.paths()['sim.robot.models.mujoco.asset_manifest']
         motion = project_path(experiment.root, args.motion) if args.motion else experiment.paths()['motion.bundle']
         if asset is None or motion is None:
-            raise ValueError('Select robot.models.mujoco.asset_manifest and --motion (or motion.bundle)')
+            raise ValueError('Select sim.robot.models.mujoco.asset_manifest and --motion (or motion.bundle)')
         from rl_infra.backends.mujoco.playback import ReferencePlayer
-        player = ReferencePlayer(motion, asset, experiment.config.robot.models.mujoco.timestep,
+        player = ReferencePlayer(motion, asset, experiment.config.sim.robot.models.mujoco.timestep,
                                  experiment.config.motion.loop_stationary_s,
                                  experiment.config.motion,
                                  cycle_transform=args.loop_transform == 'derive')

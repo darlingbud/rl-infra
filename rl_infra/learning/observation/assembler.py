@@ -4,6 +4,7 @@ No backend imports. Training and deployment must share this layout and clock.
 """
 import math
 import torch
+from rl_infra.environment.motion import sampling
 
 
 from rl_infra.learning.observation.spec import PROPRIOCEPTION, REFERENCE, widths, validate_observation, layout
@@ -94,8 +95,8 @@ def reference_observations(arrays, times, sample_dt, base_index):
     spacing. World velocities are rotated, not differentiated or made relative.
     """
     from rl_infra.environment.robot.quaternion import conjugate, rotate
-    pos = sample_uniform_reference(arrays['body_pos_w'][:,base_index],times,sample_dt)
-    quat = sample_uniform_reference(arrays['body_quat_w'][:,base_index],times,sample_dt,quaternion=True)
+    pos = sampling.sample_uniform_reference(arrays['body_pos_w'][:,base_index],times,sample_dt)
+    quat = sampling.sample_uniform_reference(arrays['body_quat_w'][:,base_index],times,sample_dt,quaternion=True)
     inverse = conjugate(quat)
     gravity = torch.zeros_like(pos)
     gravity[...,2] = -1
@@ -104,10 +105,10 @@ def reference_observations(arrays, times, sample_dt, base_index):
         # 用它与仿真真实姿态计算 Critic-only 的相对旋转 6D。
         'reference_base_quat_w':quat,
         'reference_base_height':pos[...,2:3],
-        'reference_base_lin_vel_b':rotate(inverse,sample_uniform_reference(arrays['body_lin_vel_w'][:,base_index],times,sample_dt)),
-        'reference_base_ang_vel_b':rotate(inverse,sample_uniform_reference(arrays['body_ang_vel_w'][:,base_index],times,sample_dt)),
+        'reference_base_lin_vel_b':rotate(inverse,sampling.sample_uniform_reference(arrays['body_lin_vel_w'][:,base_index],times,sample_dt)),
+        'reference_base_ang_vel_b':rotate(inverse,sampling.sample_uniform_reference(arrays['body_ang_vel_w'][:,base_index],times,sample_dt)),
         'reference_gravity_b':rotate(inverse,gravity),
-        'reference_joint_pos':sample_uniform_reference(arrays['joint_pos'],times,sample_dt),
+        'reference_joint_pos':sampling.sample_uniform_reference(arrays['joint_pos'],times,sample_dt),
     }
 
 
@@ -131,45 +132,10 @@ def relative_rotation_6d(actual_quat, reference_quat):
 def reference_state(arrays, start_phase_s, elapsed_steps, config, control_dt, horizon_s, sample_dt, base_index, *, periodic=True):
     """Current reference plus step-major preview using one episode-aware clock."""
     offsets = [config.reference_time_offset_steps]+list(config.future_reference_offsets)
-    times = reference_times(start_phase_s,elapsed_steps,offsets,control_dt,horizon_s,
+    times = sampling.reference_times(start_phase_s,elapsed_steps,offsets,control_dt,horizon_s,
                             arrays['joint_pos'].shape[0]*sample_dt,periodic=periodic,sample_dt=sample_dt)
     fields = reference_observations(arrays,times,sample_dt,base_index)
     state = {name:value[:,0] for name,value in fields.items()}
     if config.future_reference_offsets:
         state['future_reference'] = torch.cat([fields[name][:,1:] for name in REFERENCE],dim=-1).flatten(1)
     return state
-
-
-# Compatibility imports: reference sampling is owned by the task, not observations.
-from rl_infra.environment.motion.sampling import (
-    reference_times, wrap_phase, sample_motion_state, motion_end_mask, sample_uniform_reference,
-)
-
-
-def merge_clip_batches(into, mask, values):
-    """把某条轨迹小批的采样结果写回整批张量（首次出现时按该小批的形状/类型分配）。
-
-    `into` 为空字典开始、逐轨迹累积；每条 env 恰好属于一条轨迹，所以不会漏填。
-    """
-    for name, value in values.items():
-        if name not in into:
-            into[name] = torch.zeros((int(mask.numel()),)+tuple(value.shape[1:]),
-                                     dtype=value.dtype, device=value.device)
-        into[name][mask] = value
-    return into
-
-
-def clip_batches(reference, clip_ids, clip_starts, clip_counts):
-    """按 env 所属轨迹产出 `(轨迹号, 掩码, 该轨迹的参考表切片)`。
-
-    参考表是把各轨迹首尾拼接而成的，需要按轨迹切开再用单轨迹的采样函数 —— 否则
-    插值会跨过轨迹边界（例如第一条轨迹的末帧与第二条的首帧混合）。
-    """
-    for index, (start, count) in enumerate(zip(clip_starts, clip_counts)):
-        mask = clip_ids == index
-        if not bool(mask.any()):
-            continue
-        # 起点/长度可能是 numpy 标量、0 维张量或 CUDA 张量：一律转成 python int 再切片，
-        # 否则张量切片会被 numpy/torch 来回转换（CUDA 张量转 numpy 会直接报错）。
-        start, count = int(start), int(count)
-        yield index, mask, {name: value[start:start+count] for name, value in reference.items()}

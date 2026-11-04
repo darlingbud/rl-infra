@@ -10,7 +10,3 @@ def action_target(raw, reference, config, lower, upper, *, scale=None):
                      squash=config.squash,clip=config.clip,
                      clip_target_to_limits=getattr(config,'clip_target_to_limits',True),
                      lower=lower,upper=upper)[1]
-
-
-
-from rl_infra.policy.contract import interface, validate_interface

@@ -15,7 +15,7 @@ from rl_infra.environment.task.reference_tracking.rotations import quat_to_mat
 @pytest.fixture(scope='module')
 def task(tmp_path_factory):
     torch.set_num_threads(1)
-    e = compose_experiment(overrides=['experiment=supermimic_go2_warp54', 'execution.precision=fp32',
+    e = compose_experiment(overrides=['experiment=supermimic_go2_warp54_mimic', 'execution.precision=fp32',
         'execution.compile=false', 'train.num_envs=2', 'algorithm.replay.capacity_vector_steps=64',
         'network.encoder_hidden=[16]', 'network.decoder_hidden=[16]', 'network.world_hidden=[16]',
         'network.critic_hidden=[16]'])
@@ -40,11 +40,7 @@ def test_all54_preserve_named_joints_velocities_and_fk(task):
             v, w = (torch.from_numpy(z[k][:,0]).float() for k in ('body_lin_vel_w','body_ang_vel_w'))
             q = motion.q[start:end]; qd = motion.qd[start:end]
             actual = mdp.kin.forward(p,R,v,w,q,qd)
-            # Native contact frames are 2 mm behind the URDF foot origins.
-            # Apply that declared frame change, then retain the exact FK check.
-            expected_body = torch.from_numpy(z['body_pos_w']).float().clone()
-            foot_rotation = quat_to_mat(torch.from_numpy(z['body_quat_w'][:,1:]).float())
-            expected_body[:,1:] += (foot_rotation @ torch.tensor([-.002,0.,0.])[...,None]).squeeze(-1)
+            expected_body = torch.from_numpy(z['body_pos_w']).float()
             assert (actual[0]-expected_body).abs().max() < 1e-5
             assert (actual[1]-quat_to_mat(torch.from_numpy(z['body_quat_w']).float())).abs().max() < 1e-5
             # Root velocities undergo only the declared initial heading rotation.
@@ -107,30 +103,6 @@ def test_reference_identity_rejects_changed_npz(tmp_path):
     with (tmp_path/clip['path']/'motion.npz').open('ab') as f: f.write(b'changed')
     with pytest.raises(ValueError,match='hash mismatch'):
         read_board_manifest(path,joint_names=GO2_JOINT_NAMES,minimum_frames=44)
-
-
-def test_formal_go2_recipe_preserves_g1_learning_schedule():
-    from omegaconf import OmegaConf
-    g1 = compose_experiment(overrides=['experiment=supermimic_g1_holomotion']).config
-    go2 = compose_experiment(overrides=['experiment=supermimic_go2_warp54']).config
-    for group in ['network','algorithm','observation','normalization','execution','train']:
-        assert OmegaConf.to_container(g1[group]) == OmegaConf.to_container(go2[group])
-    assert go2.sim.backend == 'mujoco_warp'
-
-
-def test_standard_keypoints_match_board_urdf_without_hidden_correction(tmp_path):
-    e=compose_experiment(overrides=['experiment=supermimic_go2_warp54_mimic'])
-    _,motion,mdp=load_task(e.config,e.paths(),tmp_path,device='cpu')
-    index=json.loads(Path(e.paths()['motion.manifest']).read_text())
-    for i,clip in enumerate(index['clips']):
-        with np.load(Path(e.paths()['motion.manifest']).parent/clip['path']/'motion.npz') as z:
-            order=[list(z['joint_names']).index(n) for n in e.config.robot.joint_names]
-            state=(torch.from_numpy(z['body_pos_w'][:,0]).float(),quat_to_mat(torch.from_numpy(z['body_quat_w'][:,0]).float()),
-                   torch.from_numpy(z['body_lin_vel_w'][:,0]).float(),torch.from_numpy(z['body_ang_vel_w'][:,0]).float(),
-                   torch.from_numpy(z['joint_pos'][:,order]).float(),torch.from_numpy(z['joint_vel'][:,order]).float())
-            actual=mdp.kin.forward(*state)[0]
-            expected=torch.from_numpy(z['body_pos_w']).float()
-            assert (actual-expected).abs().max() < 1e-5
 
 
 def test_go2_ppo_uses_robot_dimensions_and_performs_real_rollout_update(tmp_path):

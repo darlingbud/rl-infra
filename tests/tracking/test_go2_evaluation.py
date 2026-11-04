@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import pytest
 from omegaconf import OmegaConf
-from tests.tracking.test_go2_shared import config
+from tests.support.go2 import config
 from rl_infra.learning.runtime.go2.evaluate import (planned_steps,maximum_step_reward,
     summarize_trials,load_run)
 from rl_infra.learning.runtime.go2.watch import eligible_checkpoints,main as watch

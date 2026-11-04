@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/motion/g1_reference.yaml
-defaults:
-  - /task/motion@_here_: g1_reference

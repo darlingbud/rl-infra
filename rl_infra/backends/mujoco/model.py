@@ -224,9 +224,9 @@ def apply_reference_ghost(model, data, ghost, joint_positions, base_position, ba
 
 
 def load_configured(experiment):
-    path = experiment.paths()['robot.models.mujoco.asset_manifest']
-    require(path is not None, 'robot.models.mujoco.asset_manifest', 'not selected')
+    path = experiment.paths()['sim.robot.models.mujoco.asset_manifest']
+    require(path is not None, 'sim.robot.models.mujoco.asset_manifest', 'not selected')
     manifest = inspect_model(path)
     require(manifest['robot_interface_id'] == experiment.config.robot.interface_id,
             'mujoco.interface', 'robot configuration mismatch')
-    return load_model(path, experiment.config.robot.models.mujoco.timestep)
+    return load_model(path, experiment.config.sim.robot.models.mujoco.timestep)

@@ -5,7 +5,7 @@
     Linear(obs_dim → 1024) + activation → Linear(1024 → 512) + activation → Linear(512 → 1)
 注意层数：`fc_2layers_1024units` 的 `layer_sizes = [1024, 512]`（名字里的 1024 只指首层宽度）。
 
-初始化（复用 `rl_infra/learning/network/initialization.py`，与 `configs/learning/amp/default.yaml` 的 init 段一致）：
+初始化（复用 `rl_infra/model/network/initialization.py`，与 `configs/task/reward/amp/default.yaml` 的 init 段一致）：
 - 隐藏层：权重保持 PyTorch 默认（kaiming_uniform），**bias 显式置 0**
 - logit 头：权重 `uniform(-1, 1)`，**bias 置 0**
 
@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import torch
 from torch import nn
 
-from rl_infra.learning.network.initialization import apply_init
+from rl_infra.model.network.initialization import apply_init
 
 ACTIVATIONS = {'relu': nn.ReLU, 'elu': nn.ELU, 'tanh': nn.Tanh}
 

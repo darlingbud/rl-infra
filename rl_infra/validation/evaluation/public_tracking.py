@@ -8,7 +8,7 @@ from rl_infra.environment.motion.sampling import sample_motion_state
 
 class CpuTransitionTracking:
     def __init__(self, arrays, base, feet, sample_dt):
-        self.arrays={k:torch.as_tensor(v,dtype=torch.float64) for k,v in arrays.items()
+        self.arrays={k:torch.tensor(v,dtype=torch.float64) for k,v in arrays.items()
                      if k in ('joint_pos','joint_vel','body_pos_w','body_quat_w','body_lin_vel_w','body_ang_vel_w','contact_state')}
         self.base,self.feet,self.sample_dt=base,feet,sample_dt
         self.metrics=RolloutMetrics()

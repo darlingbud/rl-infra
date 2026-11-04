@@ -238,7 +238,7 @@ class WarpTrackingBackend:
         from rl_infra.learning.action.reference_tracking import transform
         raw_action = action.clone()
         reference_q = None
-        if getattr(self.mdp, 'action_kind', None) == 'reference_pose_scaled_residual':
+        if getattr(self.mdp, 'action_kind', None) == 'reference_residual':
             target_frame = torch.minimum(frame+1, self.motion.clip_end[self.motion.clip_id[frame]])
             reference_q = self.motion.q[target_frame]
         action, target = transform(raw_action, context, execution_clip=self.execution_clip,

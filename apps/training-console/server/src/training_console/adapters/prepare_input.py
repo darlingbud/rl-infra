@@ -20,7 +20,7 @@ def main():
     from rl_infra.environment.robot.robot_asset import check_motion_asset
     from rl_infra.environment.motion.prepare_npz import prepare_npz
     experiment = compose_experiment(args.root, ['experiment=mimic'])
-    asset = args.root / experiment.config.robot.asset_manifest
+    asset = args.root / experiment.config.sim.robot.models.isaaclab.asset_manifest
     bundle = args.work / 'bundle'
     if args.format == 'keyframe_studio_npz_v1':
         import numpy as np

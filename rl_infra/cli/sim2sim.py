@@ -1,4 +1,4 @@
-"""Command-line compatibility entrypoint; implementation: rl_infra.validation.evaluation.mujoco."""
+"""Public command-line entrypoint for rl_infra.validation.evaluation.mujoco."""
 from rl_infra.validation.evaluation.mujoco import main
 
 

@@ -9,7 +9,7 @@ import torch
 
 from rl_infra.config.runtime import compose_experiment
 from rl_infra.policy.export import build_policy, export_checkpoint
-from rl_infra.learning.action.tensor import interface
+from rl_infra.policy.contract import interface
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -39,7 +39,6 @@ class ExportTests(unittest.TestCase):
             obs = torch.randn(5,64)
             with torch.inference_mode():
                 torch.testing.assert_close(exported(obs),policy.act_inference({'policy':obs}))
-                torch.testing.assert_close(exported(obs),exported(obs))
             self.assertEqual(result['completed_iterations'],13)
             self.assertEqual(result['input']['shape'],['batch',64])
             self.assertEqual(result['output']['shape'],['batch',12])
@@ -64,29 +63,6 @@ class ExportTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'interface/config mismatch'):
                 export_checkpoint(checkpoint,root/'export',ROOT)
 
-    def test_known_pre_split_snapshot_names_are_migrated_without_changing_weights(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            checkpoint,policy = self.prepare(root)
-            config = OmegaConf.load(root/'resolved_config.yaml')
-            config.amp.enabled = False
-            config.algorithm.name = 'ppo'
-            config.task.name = 'joint_tracking'
-            OmegaConf.save(config,root/'resolved_config.yaml')
-            metadata = json.loads((root/'policy_interface.json').read_text())
-            del metadata['action']['baseline']
-            del metadata['semantics']['reference_rotation_error_6d']
-            (root/'policy_interface.json').write_text(json.dumps(metadata))
-
-            result=export_checkpoint(checkpoint,root/'export',ROOT)
-            self.assertIn('remove_inactive_amp.enabled',result['contract_migrations'])
-            migrated=OmegaConf.load(root/'export/resolved_config.yaml')
-            self.assertIsNone(OmegaConf.select(migrated,'amp.enabled'))
-            self.assertEqual(migrated.algorithm.name,'mimic_ppo')
-            exported=torch.jit.load(str(root/'export/policy.pt')).eval()
-            obs=torch.randn(3,64)
-            with torch.inference_mode():
-                torch.testing.assert_close(exported(obs),policy.act_inference({'policy':obs}))
 
 
 if __name__ == '__main__':

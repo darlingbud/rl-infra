@@ -50,7 +50,7 @@ def prepare_fixture(tmp_path,monkeypatch):
     motion_path = ROOT/'assets/motions/dstudio/dstudio_jumping_jacks_8patterns'
     c = compose_experiment(ROOT,['experiment=mimic',f'motion.bundle={motion_path}','motion.loop_mode=manifest']).config
     motion = inspect_motion(motion_path);names=motion.arrays['joint_names'].tolist()
-    asset = json.loads((ROOT/c.robot.asset_manifest).read_text())
+    asset = json.loads((ROOT/c.sim.robot.models.isaaclab.asset_manifest).read_text())
     metadata = {'joint_names':names,'control_dt':.02,'observations':{'actor':{'dimension':64}}}
     class ZeroResidual:
         def run(self,*args):return [np.zeros((1,12),dtype=np.float32)]
@@ -117,5 +117,7 @@ def test_console_recorder_uses_post_tick_callback_without_mj_step_patch(tmp_path
     assert mujoco.mj_step is original
     np.testing.assert_allclose(frames,[.02,.04,.08,.1])
     result=json.loads((output/'result.json').read_text())
+    assert result['tracking_semantics']=='physical_tracking_v1'
+    assert result['keypoint_semantics']=='standard_foot_link_origin_v1'
     assert result['video']['frames']==4
     assert result['video']['decode_verified']

@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/algorithm/go2_supermimic.yaml
-defaults:
-  - /algorithm@_here_: go2_supermimic

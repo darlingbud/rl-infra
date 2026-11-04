@@ -75,7 +75,7 @@ reset_fill: repeat_first
 normalization: running
 # q 是实际关节位置，不减去站姿偏置。
 
-# 观测噪声统一由 learning/dr/randomization/default.yaml 的 observation_noise 管理。
+# 观测噪声统一由 task/randomization/default.yaml 的 observation_noise 管理。
 # 此处不重复配置；输入项和维度不随 DR 等级改变。
 
 # 坐标系/实现约定：

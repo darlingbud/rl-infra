@@ -14,12 +14,12 @@ def export_policy(policy, config, output):
     from omegaconf import OmegaConf
     from rl_infra.config.tracking.validate import resolved_contract
     from rl_infra.environment.task.reference_tracking.robot import reference_robot
-    from rl_infra.environment.robot.control import effective_reference_profile, is_reference_action, execution_clip
+    from rl_infra.environment.robot.control import effective_reference_profile, is_reference_action
     profile = effective_reference_profile(config.robot,config.action)
     output = Path(output)
     if output.exists(): raise FileExistsError(output)
     contract = resolved_contract(config)
-    from rl_infra.model.network.reference_tracking import Policy
+    from rl_infra.model.network.actor.reference_tracking import Policy
     # Reconstruct the portable module instead of copying a compiled forward.
     # Preserve training RNG even though construction initializes temporary weights.
     with torch.random.fork_rng(devices=[]):
@@ -67,7 +67,7 @@ def export_policy(policy, config, output):
             'action':{'kind':config.action.kind,'squash':config.action.squash,
                       'clip_target_to_limits':config.action.clip_target_to_limits,
                       'previous_action':config.action.previous_action,'calibration':'context_dq_additive_radians',
-                      'clip':execution_clip(config.action),'default_q':profile['default_q'],
+                      'clip':config.action.clip,'default_q':profile['default_q'],
                       'scale':profile['action_scale'],
                       'nominal_pd':{k:profile[k] for k in ('kp','kd','effort')},
                       'reference_frame_offset':1 if is_reference_action(config.action.kind) else None,

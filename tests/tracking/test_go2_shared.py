@@ -6,58 +6,15 @@ import torch
 from omegaconf import OmegaConf
 from rl_infra.config.runtime import compose_experiment,ConfigurationError
 from rl_infra.learning.preflight import preflight
-from rl_infra.learning.runtime.go2.task import Go2Task
-from rl_infra.learning.runtime.go2.task import foot_boundary_disagreements
-from rl_infra.learning.runtime.go2.learner import Learner
-from rl_infra.learning.runtime.go2.replay import Replay
-from rl_infra.learning.runtime.go2.networks import Dynamics
+from rl_infra.backends.isaaclab.control_task_adapter import Go2Task
+from rl_infra.backends.isaaclab.control_task_adapter import foot_boundary_disagreements
+from rl_infra.learning.algorithm.go2_shared.learner import Learner
+from rl_infra.learning.algorithm.go2_shared.replay import Replay
+from rl_infra.model.network.world_model.go2 import Dynamics
 from rl_infra.config.reward import tracking_names
 
 
-def config(method='supermimic_go2',extra=()):
-    return compose_experiment(overrides=[f'experiment={method}',
-        'motion.bundle=assets/motions/go2_stand_10s','train.num_envs=4','train.steps_per_env=4',
-        'train.iterations=2','network.actor_hidden_dims=[16,16]','network.critic_hidden_dims=[16,16]',
-        'network.world_hidden_dims=[32,32]','algorithm.model.world_batch=4',
-        'algorithm.model.imagination_batch=4','algorithm.model.world_window=2',
-        'algorithm.model.imagination_horizon=3','algorithm.model.warmup_steps=2',
-        'algorithm.model.world_only_updates=0',*extra])
-
-
-@pytest.fixture
-def task():
-    ex=config(); c=ex.config
-    motion,asset,_,_=preflight(ex)
-    e=SimpleNamespace(project_config=c,asset=asset,motion=motion,joint_ids=list(range(12)),
-        step_dt=.02,sample_dt=.02,clip_layout=motion.layout(),base_index=0,
-        reward_config=OmegaConf.to_object(c.reward),tracking_names=tracking_names(c.reward))
-    e.base_index=motion.arrays['body_names'].tolist().index(asset['base_body_name'])
-    e.reference_keybody_ids=[motion.arrays['body_names'].tolist().index(n) for n in c.robot.keybody_names]
-    e.reference_keybody_contact_ids=[motion.arrays['contact_names'].tolist().index(n) for n in c.robot.keybody_names]
-    meta=motion.metadata('cpu')
-    e.clip_starts=meta['clip_starts']; e.clip_periodic=meta['periodic']; e.clip_period_s=meta['period_s']
-    e.clip_frame_counts=meta['frame_counts']
-    e.reference={k:torch.tensor(v.copy(),dtype=torch.float32) for k,v in motion.clips[0].arrays.items()
-                 if k in ('joint_pos','joint_vel','body_pos_w','body_quat_w','body_lin_vel_w','body_ang_vel_w','contact_state')}
-    # Context is injected explicitly, not read from config ranges.
-    e.dr=SimpleNamespace(critic_state=lambda:{'dr_link_masses':torch.ones(4,1),
-        'dr_shape_materials':torch.ones(4,3),'dr_base_com_offset_b':torch.zeros(4,3),
-        'dr_joint_stiffness':torch.ones(4,12)*20,'dr_joint_damping':torch.ones(4,12),
-        'dr_applied_base_delta_v_xy_w':torch.zeros(4,2),'dr_applied_foot_forces_w':torch.zeros(4,12),
-        'dr_observation_noise_std':torch.zeros(4,4),'dr_strength':torch.zeros(4,1)})
-    e.action_lower=torch.tensor([asset['joints'][n]['lower'] for n in motion.arrays['joint_names']])
-    e.action_upper=torch.tensor([asset['joints'][n]['upper'] for n in motion.arrays['joint_names']])
-    e.effort=torch.ones(12)*23.5
-    return Go2Task(e,ex.paths()['robot.asset_manifest'])
-
-
-def physical(task):
-    clock=torch.zeros(4,3)
-    ref=task.references(clock); bi=task.env.base_index
-    state=torch.cat((ref['body_pos_w'][:,bi],ref['body_quat_w'][:,bi],
-        ref['body_lin_vel_w'][:,bi],ref['body_ang_vel_w'][:,bi],ref['joint_pos'],ref['joint_vel'],
-        torch.ones(4,12)*.2,torch.ones(4,12)*.3,torch.zeros(4,3),torch.ones(4,12)*10),-1)
-    return state,clock
+from tests.support.go2 import config, task, physical
 
 
 def test_capture_excludes_reset_caches_and_preserves_first_physical_step(task):
@@ -89,7 +46,7 @@ def test_capture_excludes_reset_caches_and_preserves_first_physical_step(task):
     assert (task.capture()[0,49:61]==98.).all()
 
 
-def test_legacy_replay_reset_auxiliaries_cannot_enter_model_or_critic(task):
+def test_reset_auxiliaries_cannot_enter_model_or_critic(task):
     s,clock=physical(task);clock[:,2]=torch.tensor([0,1,0,5])
     s[:,37:]=13878.
     clean=s.clone();clean[clock[:,2]==0,37:]=0

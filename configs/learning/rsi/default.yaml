@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/sampling/default.yaml
-defaults:
-  - /task/sampling@_here_: default

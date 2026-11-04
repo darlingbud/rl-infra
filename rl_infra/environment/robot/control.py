@@ -1,32 +1,17 @@
-"""Normalize canonical robot/action controls at the legacy runtime boundary."""
+"""Normalize canonical robot/action controls at the simulator boundary."""
 import math
 from numbers import Real
 from rl_infra.learning.action.scale import resolve_scale
 
 
-def reference_action_kind(kind):
-    aliases={'reference_residual':'reference_pose_scaled_residual',
-             'default_pose_residual':'default_pose_scaled_residual'}
-    return aliases.get(kind,kind)
-
-
 def is_reference_action(kind):
-    return reference_action_kind(kind)=='reference_pose_scaled_residual'
-
-
-def execution_clip(action):
-    clip=getattr(action,'clip',None)
-    if action.kind in ('reference_residual','default_pose_residual'):
-        return clip
-    return action.execution_clip if clip is None else clip
+    return kind=='reference_residual'
 
 
 def effective_reference_profile(robot,action=None):
     from rl_infra.environment.task.reference_tracking.robot import reference_robot
     name='go2_12dof_reference' if robot.name=='go2' else robot.name
     profile=reference_robot(name)
-    if getattr(robot,'actuation',None) is not None:
-        profile.update({k:list(v) for k,v in robot.actuation.items()})
     names=list(robot.joint_names)
     for field,key,zero in [('stiffness','kp',False),('damping','kd',True),('effort_limit','effort',False)]:
         value=getattr(robot,field,None)

@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/motion/board_actions54.yaml
-defaults:
-  - /task/motion@_here_: board_actions54

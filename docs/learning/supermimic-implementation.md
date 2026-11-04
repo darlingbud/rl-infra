@@ -1,5 +1,7 @@
 # SuperMimic 接入实现进度
 
+> 本文为接入阶段历史记录。当前配置与接口已清理，旧 URI 字段与导入转发不再支持；使用 `sim.robot.urdf`。当前入口和验证见 [核心清理记录](core-cleanup-20261104.md)。
+
 更新：2026-11-03。对应 [接入 Spec](supermimic-integration-spec.md)。
 
 ## 当前状态

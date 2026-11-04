@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/model/action/residual_tanh.yaml
-defaults:
-  - /model/action@_here_: residual_tanh

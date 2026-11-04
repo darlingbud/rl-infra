@@ -137,6 +137,12 @@ def validate(c):
 
 
 class MultiTurnComposedExperiment(ComposedExperiment):
+    def paths(self):
+        from rl_infra.config.runtime import project_path
+        paths=super().paths()
+        paths['sim.robot.models.isaaclab.asset_manifest']=str(project_path(self.root,self.config.robot.asset_manifest))
+        return paths
+
     def resources(self, strict=False):
         import numpy as np
         from rl_infra.environment.robot.robot_asset import resolve_asset, contained
@@ -144,7 +150,7 @@ class MultiTurnComposedExperiment(ComposedExperiment):
         issues = []
         paths = self.paths()
         try:
-            asset_path = Path(paths['robot.asset_manifest'])
+            asset_path = Path(paths['sim.robot.models.isaaclab.asset_manifest'])
             asset = resolve_asset(asset_path)
             bundle = Path(paths['motion.bundle'])
             manifest = json.loads((bundle / 'motion_manifest.json').read_text())
@@ -164,7 +170,7 @@ class MultiTurnComposedExperiment(ComposedExperiment):
                     contained(asset_path.parent, asset['entrypoint']).read_bytes()
                 ).hexdigest()
                 == manifest['urdf_sha256'],
-                'robot.asset_manifest',
+                'sim.robot.models.isaaclab.asset_manifest',
                 'reference FK requires the original URDF',
             )
             check(

@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/yaw_turn.yaml
-defaults:
-  - /task@_here_: yaw_turn

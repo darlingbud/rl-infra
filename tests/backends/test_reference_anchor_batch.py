@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import torch
 from rl_infra.learning.action.tensor import action_target
 from rl_infra.learning.action.residual import history_value
-from rl_infra.learning.observation.assembler import reference_times,clip_batches,merge_clip_batches,sample_motion_state
+from rl_infra.environment.motion.sampling import reference_times, clip_batches, merge_clip_batches, sample_motion_state
 from rl_infra.environment.motion.transform import apply_transform
 
 

@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/initialization/motion_uniform.yaml
-defaults:
-  - /task/initialization@_here_: motion_uniform

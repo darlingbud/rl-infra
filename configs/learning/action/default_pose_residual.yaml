@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/model/action/default_pose_residual.yaml
-defaults:
-  - /model/action@_here_: default_pose_residual

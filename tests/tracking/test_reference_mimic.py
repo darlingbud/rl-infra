@@ -129,7 +129,7 @@ def test_ppo_common_entry_and_supermimic_adapter_match_all_terms_and_gradients(t
     current,target=tracking(state),tracking(ref);act=mdp.reward_actuation
     pd_target=motion.q[f]+.01+act['action_scale']*action.clamp(-20,20)
     direct,terms,_=evaluate_transition(current,target,action,previous,ref[5],pd_target,
-        act['kp'],act['kd'],act['effort'],mdp.soft_lo,mdp.soft_hi,mdp.zest_reward,mdp.reward_dt)
+        act['kp'],act['kd'],act['effort'],mdp.soft_lo,mdp.soft_hi,mdp.zest_reward,mdp.reward_dt,termination=mdp.termination_settings)
     wrapped,wrapped_terms=mdp.reward(tuple(state),f,action,previous,terms=True,previous_state=ref,context=xi)
     assert terms.keys()==wrapped_terms.keys()
     for k in terms:torch.testing.assert_close(terms[k],wrapped_terms[k],rtol=1e-5,atol=1e-7)

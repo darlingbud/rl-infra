@@ -18,7 +18,7 @@ class IsaacCollector:
         self.foot_contacts = [env.foot_contact.body_names.index(n) for n in env.project_config.task.foot_names]
 
     def reference(self, env):
-        from rl_infra.learning.observation.assembler import sample_motion_state
+        from rl_infra.environment.motion.sampling import sample_motion_state
         r = sample_motion_state(env.reference,self.reference_time,env.sample_dt)
         b, feet = env.base_index, env.reference_foot_ids
         contacts = [env.motion.arrays['contact_names'].tolist().index(n) for n in env.project_config.task.foot_names]
@@ -54,7 +54,7 @@ class IsaacCollector:
         if self.pending:
             raise RuntimeError('Previous action has no post-physics sample')
         self.pending = True
-        from rl_infra.learning.observation.assembler import reference_times
+        from rl_infra.environment.motion.sampling import reference_times
         self.reference_time = reference_times(env.rsi_start_frames*env.sample_dt,env.metric_steps,[1],
             env.step_dt,env.project_config.task.episode_length_s,env.period_s,
             periodic=env.periodic,sample_dt=env.sample_dt)[:,0]

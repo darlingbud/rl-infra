@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/initialization/reference_adaptive.yaml
-defaults:
-  - /task/initialization@_here_: reference_adaptive

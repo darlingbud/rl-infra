@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/model/network/amp_multi_turn.yaml
-defaults:
-  - /model/network@_here_: amp_multi_turn

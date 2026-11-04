@@ -25,14 +25,9 @@ def construct(raw, baseline, scale, *, calibration=0., squash='none', clip=None,
     return executed,target
 
 
-def standing_pose(config, robot, legacy_default):
-    """Explicit legacy compatibility; new standing recipes use robot definitions."""
-    source=config.standing_pose_source
-    if source == 'motion_first_frame':
-        return legacy_default
-    if source == 'robot_definition':
-        return torch.as_tensor(robot.standing_joint_pos,device=legacy_default.device,dtype=legacy_default.dtype).expand_as(legacy_default)
-    raise ValueError('Unsupported standing pose source: '+source)
+def standing_pose(robot, like):
+    """Robot-defined standing pose in the same batch/device layout as state."""
+    return torch.as_tensor(robot.standing_joint_pos,device=like.device,dtype=like.dtype).expand_as(like)
 
 
 def history_value(raw, config):

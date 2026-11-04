@@ -72,7 +72,7 @@ def validate(c):
     check(c.task.provider=='reference_tracking','task.provider','Go2 shared runtime supports reference tracking only')
     check(c.runtime == 'go2_shared', 'runtime', 'expected go2_shared')
     # Explicit first integration contract. Other presets remain available in the
-    # legacy runtime; there is no hidden history truncation here.
+    # native PPO runtime; there is no hidden history truncation here.
     check(c.observation.history_length == 1 and not c.observation.actor_history_terms
           and not c.observation.critic_history_terms and not c.observation.future_reference_offsets,
           'observation', 'go2_shared currently requires single-frame Mimic')

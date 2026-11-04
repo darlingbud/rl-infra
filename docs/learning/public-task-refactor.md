@@ -1,5 +1,7 @@
 # Public Mimic / SuperMimic task implementation
 
+> 后续清理已删除本文中历史阶段的旧配置转发、字段读别名和导入桥接；当前路径及支持边界以 [核心清理记录](core-cleanup-20261104.md) 和 [配置说明](../../configs/README.md) 为准。下面的物理验收结果对应其记录的原始提交。
+
 Implementation starts from aae3db4 in the existing supermimic checkout. The progress ledger is [mimic-supermimic-refactor-progress.md](../mimic-supermimic-refactor-progress.md). Unrelated panda motion data is excluded.
 
 ## Ownership and calls

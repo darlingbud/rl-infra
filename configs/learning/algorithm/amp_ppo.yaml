@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/algorithm/amp_ppo.yaml
-defaults:
-  - /algorithm@_here_: amp_ppo

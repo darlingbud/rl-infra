@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/randomization/default.yaml
-defaults:
-  - /task/randomization@_here_: default

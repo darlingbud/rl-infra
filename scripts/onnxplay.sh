@@ -33,8 +33,8 @@ if [[ ! -f "$model/policy.onnx" ]]; then
 fi
 mkdir -p "$root/outputs/sdk"
 run_dir="$(mktemp -d "$root/outputs/sdk/onnxplay_XXXXXXXX")"
-"$prepare_python" -B -m rl_infra.cli.sdk_validate prepare "$model" --project-root "$root" \
+"$prepare_python" -B -m rl_infra.validation.evaluation.sdk prepare "$model" --project-root "$root" \
   --output "$run_dir/runtime.json" "${prepare_args[@]}"
 echo "SDK record directory: $run_dir"
-exec "$sdk_python" -B -m rl_infra.cli.sdk_validate run "$run_dir/runtime.json" \
+exec "$sdk_python" -B -m rl_infra.validation.evaluation.sdk run "$run_dir/runtime.json" \
   --simulator "$simulator" "${run_args[@]}"

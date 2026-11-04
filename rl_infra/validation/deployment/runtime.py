@@ -140,7 +140,7 @@ def attach_foot_asset(runtime, config, asset, root):
     from rl_infra.environment.robot.foot_kinematics import FOOT_TERMS
     from rl_infra.environment.robot.robot_asset import contained
     if set(config.observation.actor_terms) & FOOT_TERMS:
-        urdf = contained((root/config.robot.asset_manifest).parent,asset['entrypoint']).resolve()
+        urdf = contained((root/config.sim.robot.models.isaaclab.asset_manifest).parent,asset['entrypoint']).resolve()
         runtime['foot_urdf'] = str(urdf)
         runtime['foot_urdf_sha256'] = digest(urdf)
 

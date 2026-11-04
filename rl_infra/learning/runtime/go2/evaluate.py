@@ -144,9 +144,9 @@ def main(argv=None):
             app=AppLauncher(headless=True,device=c.machine.device).app
         from rl_infra.backends.isaaclab.joint_env import JointReferenceEnv,environment_config
         from rl_infra.backends.isaaclab.control_task_adapter import Go2Task,TransitionObserver
-        cfg=environment_config(c,asset,Path(ex.paths()['robot.asset_manifest']),library,args.output/'asset_cache')
+        cfg=environment_config(c,asset,Path(ex.paths()['sim.robot.models.isaaclab.asset_manifest']),library,args.output/'asset_cache')
         env=JointReferenceEnv(cfg,c,library,asset,evaluation_start_frames=starts)
-        task=Go2Task(env,ex.paths()['robot.asset_manifest']);observer=TransitionObserver(task);env.collection_observer=observer
+        task=Go2Task(env,ex.paths()['sim.robot.models.isaaclab.asset_manifest']);observer=TransitionObserver(task);env.collection_observer=observer
         obs,_=env.reset();observer.check_observations(obs)
         device=env.device;n=c.train.num_envs
         planned=torch.tensor([planned_steps(p,dt) for p in selected for _ in range(replicas)],device=device)

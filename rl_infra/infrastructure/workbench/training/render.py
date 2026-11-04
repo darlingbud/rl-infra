@@ -79,9 +79,6 @@ MODULE_CSS = """
 @media(max-width:760px) { .training-page .hero { align-items:flex-start; flex-direction:column; } .training-page .kpis { grid-template-columns:1fr 1fr; } .training-page .main .cols-tight { grid-template-columns:1fr!important; } }
 """
 
-# Backwards-compatible public name used by snapshot/tests from the original dashboard.
-STYLE = MODULE_CSS
-
 FRAGMENT = """<div class="training-page">
   <section class="hero">
     <div class="hero-copy">

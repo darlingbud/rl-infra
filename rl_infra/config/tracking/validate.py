@@ -44,7 +44,7 @@ def validate(c):
     check(not c.collection.enabled, 'collection.enabled', 'native rollout collection is not available in tracking_shared')
     for key in ('sim.physics_dt', 'sim.control_dt', 'motion.fps', 'task.height_error_m', 'task.tilt_error',
                 'normalization.epsilon', 'normalization.world_output_epsilon', 'normalization.max_count',
-                'action.execution_clip', 'algorithm.learning_rate', 'train.budget.wall_time_s',
+                'action.clip', 'algorithm.learning_rate', 'train.budget.wall_time_s',
                 'train.checkpoint_interval_s', 'evaluation.interval_s'):
         v = OmegaConf.select(c, key)
         if key in ('task.height_error_m','task.tilt_error') and c.termination.kind == 'height_tilt_v1':
@@ -67,7 +67,7 @@ def validate(c):
     check(c.robot.interface_id in (None,interface_id),'robot.interface_id','robot profile/interface mismatch')
     check(list(c.robot.joint_names) == profile['joint_names'], 'robot.joint_names', 'reference robot SDK order mismatch')
     check(list(c.robot.tracked_bodies) == profile['tracked_bodies'], 'robot.tracked_bodies', 'reference tracked-body order mismatch')
-    check(c.robot.keypoint_semantics in ('native_contact_center_v1','standard_foot_link_origin_v1','tracked_link_origins_v1'),
+    check(c.robot.keypoint_semantics in ('standard_foot_link_origin_v1','tracked_link_origins_v1'),
           'robot.keypoint_semantics','unknown keypoint geometry')
     if c.robot.keypoint_semantics == 'standard_foot_link_origin_v1':
         from rl_infra.config.capabilities import validate_standard_go2_keypoints
@@ -79,17 +79,8 @@ def validate(c):
         check(c.robot.keypoint_semantics != 'tracked_link_origins_v1','robot.keypoint_semantics','Go2 requires an explicit foot point definition')
         check(c.sim.backend == 'mujoco_warp' and c.motion.format == 'board_npz',
               'robot.name', 'Go2 reference adaptation requires Warp and board_npz')
-        check(c.robot.urdf is None and c.robot.mjcf_manifest is not None,
-              'robot.mjcf_manifest', 'Go2 MuJoCo training requires native MJCF; Isaac Lab URDF fallback is forbidden')
-        expected = {'default_q','action_scale','kp','kd','effort','armature','friction'}
-        check(c.robot.actuation is not None and set(c.robot.actuation) == expected,
-              'robot.actuation', 'requires explicit MuJoCo actuation arrays')
-        for name, values in c.robot.actuation.items():
-            check(len(values) == len(c.robot.joint_names) and all(math.isfinite(v) for v in values),
-                  'robot.actuation.'+name, 'expected one finite value per joint')
-            if name != 'default_q':
-                check(all(v >= 0 if name in ('kd','armature','friction') else v > 0 for v in values),
-                      'robot.actuation.'+name, 'invalid control or passive dynamics')
+        check(c.sim.robot.urdf is None and c.sim.robot.mjcf_manifest is not None,
+              'sim.robot.mjcf_manifest', 'Go2 MuJoCo training requires native MJCF; Isaac Lab URDF fallback is forbidden')
         check(c.sim.cone in ('pyramidal','elliptic') and c.sim.integrator in ('implicitfast','implicit','Euler'),
               'sim', 'requires explicit MuJoCo cone and integrator')
         for key in ('solver_iterations','solver_ls_iterations'):
@@ -101,51 +92,40 @@ def validate(c):
               'sim.impratio', 'expected positive finite MuJoCo friction impedance ratio')
     else:
         check(c.motion.format == 'holomotion_hdf5', 'motion.format', 'G1 requires source HDF5')
-    if c.robot.name == 'g1_29dof_reference':
-        check(c.robot.actuation is not None and set(c.robot.actuation)=={'default_q','action_scale','kp','kd','effort'},
-              'robot.actuation','G1 requires explicit standard-order nominal actuation')
-        for name,values in c.robot.actuation.items():
-            check(len(values)==len(c.robot.joint_names) and all(math.isfinite(v) for v in values),
-                  'robot.actuation.'+name,'expected one finite value per joint')
-            if name != 'default_q':
-                check(all(v >= 0 if name == 'kd' else v > 0 for v in values),'robot.actuation.'+name,'invalid nominal control parameter')
-        if c.sim.engine == 'mujoco':
-            for name in ('armature','frictionloss'):
-                values=c.sim.robot[name]
-                check(values is not None and len(values)==len(c.robot.joint_names) and all(math.isfinite(v) and v >= 0 for v in values),
-                      'sim.robot.'+name,'expected nonnegative MuJoCo parameters per standard joint')
+    if c.sim.engine == 'mujoco':
+        for name in ('armature','frictionloss'):
+            values=c.sim.robot[name]
+            check(values is not None and len(values)==len(c.robot.joint_names) and all(math.isfinite(v) and v >= 0 for v in values),
+                  'sim.robot.'+name,'expected nonnegative MuJoCo parameters per standard joint')
     for key, allowed in {
         'sim.backend': ('mujoco_warp', 'isaac_physx'),
         'motion.format': ('holomotion_hdf5', 'board_npz'), 'motion.quaternion_order': ('xyzw', 'wxyz'),
         'task.kind': ('reference_tracking',), 'observation.kind': ('reference_proprioception',),
         'observation.history_initialization': ('repeat_first',),
         'action.squash': ('none','tanh'),
-        'action.standing_pose_source': ('robot_definition',),
-        'action.kind': ('default_pose_scaled_residual', 'reference_pose_scaled_residual','default_pose_residual','reference_residual'), 'action.previous_action': ('executed',),
+        'action.kind': ('default_pose_residual','reference_residual'), 'action.previous_action': ('executed',),
         'reward.kind': ('reference_tracking', 'go2_mimic', 'zest'), 'network.kind': ('reference_encoder_decoder',),
         'normalization.kind': ('running_mean_variance',), 'normalization.actor_source': ('real_only',),
         'normalization.critic_source': ('algorithm_reference',), 'normalization.update_boundary': ('algorithm_reference',),
         'algorithm.name': ('supermimic', 'reference_ppo'), 'train.resume_mode': ('none','weights_only','episode_boundary'),
         'execution.precision': ('fp32', 'bf16'), 'evaluation.kind': ('full_clip',),
     }.items():
-        check(OmegaConf.select(c, key) in allowed, key, 'unsupported value in source migration')
+        check(OmegaConf.select(c, key) in allowed, key, 'unsupported reference-task setting')
     check(c.motion.quaternion_order == ('wxyz' if c.motion.format == 'board_npz' else 'xyzw'), 'motion.quaternion_order', 'format quaternion order mismatch')
-    from rl_infra.environment.robot.control import effective_reference_profile,execution_clip
+    from rl_infra.environment.robot.control import effective_reference_profile
     try:
         effective=effective_reference_profile(c.robot,c.action)
-        if c.robot.keypoint_semantics == 'standard_foot_link_origin_v1':
-            check(all(list(c.robot.actuation[key])==effective[key] for key in ('default_q','kp','kd','effort','action_scale')),
-                  'robot.actuation','legacy control read aliases must match canonical robot/action fields')
+        for key in ('default_q','kp','kd','effort','action_scale'):
+            values=effective[key]
+            check(len(values)==len(c.robot.joint_names) and all(math.isfinite(v) for v in values),
+                  'robot/action','expected one finite nominal control per joint')
+            if key != 'default_q':
+                check(all(v >= 0 if key=='kd' else v > 0 for v in values),'robot/action','invalid nominal control')
     except ValueError as exc:
         check(False,'robot/action',str(exc))
-    actual_clip=execution_clip(c.action)
-    check(actual_clip is not None and math.isfinite(actual_clip) and actual_clip>0,'action.clip','positive finite execution clip required')
-    if c.action.kind in ('reference_residual','default_pose_residual'):
-        check(c.action.execution_clip is None or c.action.execution_clip==c.action.clip,
-              'action.execution_clip','legacy clip alias must match action.clip')
-        check(c.action.clip is not None and math.isfinite(c.action.clip) and c.action.clip>0,
-              'action.clip','tracking canonical modes require an explicit positive execution clip')
-    check(c.action.kind != 'reference_pose_scaled_residual' or c.robot.name == 'go2_12dof_reference',
+    check(c.action.clip is not None and math.isfinite(c.action.clip) and c.action.clip>0,
+          'action.clip','positive finite execution clip required')
+    check(c.action.kind != 'reference_residual' or c.robot.name == 'go2_12dof_reference',
           'action.kind', 'reference residual is the Go2 recipe; preserve the G1 source action contract')
     if c.reward.kind in ('go2_mimic','zest'):
         from rl_infra.config.reward import validate_config
@@ -155,10 +135,8 @@ def validate(c):
         validate_config(recipe)
         check(0 < c.robot.soft_joint_limit_factor <= 1., 'robot.soft_joint_limit_factor', 'expected fraction in (0,1]')
         if recipe.zest.input_semantics == 'control_transition_v1':
-            check(c.termination.kind == 'height_tilt_v1' and c.termination.height_error_m == recipe.zest.transition_height_error_m and
-                  c.termination.tilt_error == recipe.zest.transition_tilt_error,
-                  'reward.zest', 'transition termination must use public termination thresholds')
-            check(execution_clip(c.action) == 20., 'action.clip', 'transition reward version requires clip 20')
+            check(c.termination.kind == 'height_tilt_v1','termination.kind','transition reward requires public termination')
+            check(c.action.clip == 20., 'action.clip', 'transition reward version requires clip 20')
         check(list(recipe.zest.keybody_names) == profile['tracked_bodies'][1:],
               'reward.zest.keybody_names', 'requires the four feet in SDK order')
         check(recipe.zest.torque_source == 'computed', 'reward.zest.torque_source', 'requires reconstructed PD demand')

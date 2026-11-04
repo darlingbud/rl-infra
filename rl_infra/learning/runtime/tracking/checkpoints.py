@@ -18,14 +18,14 @@ def make_contract(experiment, runtime):
     from rl_infra.environment.motion.reference_hdf5 import read_manifest
     import xml.etree.ElementTree as ET
     c,paths = experiment.config,experiment.paths()
-    urdf = None if paths['robot.urdf'] is None else Path(paths['robot.urdf'])
+    urdf = None if paths['sim.robot.urdf'] is None else Path(paths['sim.robot.urdf'])
     if c.motion.format == 'board_npz':
         from rl_infra.environment.motion.reference_board import read_board_manifest
         _, files = read_board_manifest(paths['motion.manifest'], joint_names=c.robot.joint_names, minimum_frames=2)
         assets = set(files)
-        if paths['robot.mjcf_manifest'] is not None:
+        if paths['sim.robot.mjcf_manifest'] is not None:
             from rl_infra.backends.mujoco.model import inspect_model
-            asset_path = Path(paths['robot.mjcf_manifest'])
+            asset_path = Path(paths['sim.robot.mjcf_manifest'])
             asset = inspect_model(asset_path)
             assets.update([asset_path, *((asset_path.parent/name).resolve() for name in asset['files'])])
         else:
@@ -42,7 +42,7 @@ def make_contract(experiment, runtime):
             code[str(path.relative_to(experiment.root))] = file_digest(path)
     for name in ('environment/motion/reference_hdf5.py','environment/motion/reference_board.py',
                  'backends/mujoco/model.py','environment/robot/robot_asset.py','environment/motion/validation.py','backends/mujoco_warp/tracking.py',
-                 'learning/network/reference_tracking.py','learning/normalization/reference.py',
+                 'learning/normalization/reference.py',
                  'learning/action/reference_tracking.py','learning/observation/reference_tracking.py',
                  'learning/reward/reference_tracking.py','learning/reward/reference_mimic.py',
                  'learning/reward/tracking.py','learning/reward/control_transition.py','config/reward.py','environment/robot/quaternion.py',

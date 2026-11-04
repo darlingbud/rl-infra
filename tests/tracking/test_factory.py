@@ -5,18 +5,10 @@ from rl_infra.config.runtime import compose_experiment
 from rl_infra.learning.action.reference_tracking import transform
 from rl_infra.learning.normalization.reference import RunningNorm
 from rl_infra.learning.runtime.tracking.factory import make_learner, make_schedule, make_task
-from rl_infra.learning.network.reference_tracking import RunningNorm as NetworkRunningNorm
-from tests.tracking.test_source_reference import fixture_motion
+from tests.support.reference import fixture_motion
 
 
-def config(name, *extra):
-    return compose_experiment(overrides=[
-        'experiment='+name, 'execution.compile=false', 'execution.precision=fp32',
-        'network.encoder_hidden=[16]', 'network.decoder_hidden=[16]',
-        'network.world_hidden=[16]', 'network.critic_hidden=[16]', 'network.latent_dim=4',
-        'train.num_envs=2', 'observation.history_length=3', 'observation.future_frames=2',
-        'normalization.epsilon=0.02', 'normalization.max_count=100', *extra,
-    ]).config
+from tests.support.reference import config
 
 
 def test_factory_preserves_same_initial_policy_and_critic():
@@ -62,7 +54,6 @@ def test_task_uses_configured_reward_noise_and_termination():
 
 
 def test_running_norm_update_has_no_graph_but_forward_is_differentiable():
-    assert RunningNorm is NetworkRunningNorm
     norm = RunningNorm(3, max_count=4)
     values = torch.arange(12.).reshape(4, 3).requires_grad_()
     norm.update(values)
@@ -97,7 +88,9 @@ def test_noise_configuration_does_not_mutate_another_task_or_source_defaults():
 
 
 def test_network_precision_belongs_to_each_instance():
-    from rl_infra.learning.network.reference_tracking import Policy, Critic, WorldModel
+    from rl_infra.model.network.actor.reference_tracking import Policy
+    from rl_infra.model.network.critic.reference_tracking import Critic
+    from rl_infra.model.network.world_model.reference_tracking import WorldModel
     fp32 = Policy(93,146,hist=3,encoder_hidden=[8],decoder_hidden=[8])
     bf16 = Policy(93,146,hist=3,encoder_hidden=[8],decoder_hidden=[8],amp_dtype=torch.bfloat16)
     assert fp32.amp_dtype is None and bf16.amp_dtype is torch.bfloat16

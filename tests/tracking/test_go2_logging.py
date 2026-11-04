@@ -6,8 +6,8 @@ import pytest
 from rl_infra.learning.metrics.tracking import RolloutMetrics
 from rl_infra.learning.normalization.reference import RunningNorm
 from rl_infra.learning.runtime.go2.logging import RunLogger,record,value_diagnostics
-from rl_infra.learning.runtime.go2.learner import Learner
-from tests.tracking.test_go2_shared import config,task,physical
+from rl_infra.learning.algorithm.go2_shared.learner import Learner
+from tests.support.go2 import config,task,physical
 
 
 class Writer:

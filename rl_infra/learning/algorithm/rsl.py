@@ -23,7 +23,7 @@ def load_rsl(path):
 
 
 def runner_config(c):
-    from rl_infra.learning.network.noise import resolve_noise_std_mode
+    from rl_infra.model.network.noise import resolve_noise_std_mode
     algorithm = OmegaConf.to_container(c.algorithm, resolve=True)
     algorithm.pop('name')
     algorithm.pop('runner')
@@ -61,7 +61,7 @@ def make_runner(env, config, directory, contract_hash):
             policy = getattr(self, 'policy', None)
             if policy is None:
                 return
-            from rl_infra.learning.network.initialization import apply_network_init
+            from rl_infra.model.network.initialization import apply_network_init
             apply_network_init(policy, config)
 
         def _prepare_logging_writer(self):
@@ -200,7 +200,7 @@ def restore(runner, config, path, contract_hash):
     elif mode == 'finetune':
         # Stage transition: preserve Actor/Critic AND observation statistics;
         # intentionally start a new optimizer and a stage-local iteration clock.
-        from rl_infra.learning.action.tensor import validate_interface
+        from rl_infra.policy.contract import validate_interface
         saved = json.loads((Path(path).parent/'policy_interface.json').read_text())
         names = runner.env.unwrapped.motion.arrays['joint_names'].tolist()
         if config.train.finetune_reset_critic:

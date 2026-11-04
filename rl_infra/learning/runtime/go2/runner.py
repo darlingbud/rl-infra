@@ -36,9 +36,9 @@ def train(experiment,args):
         from rl_infra.backends.isaaclab.joint_env import JointReferenceEnv,environment_config
         from rl_infra.backends.isaaclab.control_task_adapter import Go2Task,TransitionObserver
         from rl_infra.learning.algorithm.go2_shared.learner import Learner
-        cfg=environment_config(c,asset,Path(paths['robot.asset_manifest']),motion,out/'asset_cache')
+        cfg=environment_config(c,asset,Path(paths['sim.robot.models.isaaclab.asset_manifest']),motion,out/'asset_cache')
         env=JointReferenceEnv(cfg,c,motion,asset)
-        task=Go2Task(env,paths['robot.asset_manifest']); observer=TransitionObserver(task)
+        task=Go2Task(env,paths['sim.robot.models.isaaclab.asset_manifest']); observer=TransitionObserver(task)
         env.collection_observer=observer
         obs,_=env.reset()
         observer.check_observations(obs)
@@ -55,7 +55,7 @@ def train(experiment,args):
                 'root_angular_velocity_world','joint_position','joint_velocity','joint_acceleration_physx',
                 'computed_torque','base_contact_force_world','feet_contact_force_world'),task.widths)),
             precision='fp32',backend='isaaclab',
-            auxiliary_reset_policy='zero before first physical control step; measured thereafter; legacy replay masked on read',
+            auxiliary_reset_policy='zero before first physical control step; measured thereafter; reset samples masked on read',
             resume_physics='fresh episodes; learning/replay/RNG restored'))
         completed=vector_steps=0
         if c.train.resume_mode == 'full':

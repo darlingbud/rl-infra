@@ -18,9 +18,9 @@ def test_action_bounds_distinguish_elements_trajectories_and_valid_prefix():
 
 def test_paired_state_errors_exclude_failure_tail_but_return_keeps_denominator():
     from types import SimpleNamespace
-    from tests.tracking.test_source_reference import fixture_motion
+    from tests.support.reference import fixture_motion
     from rl_infra.environment.task.reference_tracking.mdp import MDP, flatten_state
-    from rl_infra.learning.network.reference_tracking import WorldModel
+    from rl_infra.model.network.world_model.reference_tracking import WorldModel
     from rl_infra.validation.evaluation.reference_tracking.paired import paired_rollout
 
     kin, motion = fixture_motion()

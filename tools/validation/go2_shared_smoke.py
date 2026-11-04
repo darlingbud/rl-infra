@@ -31,16 +31,17 @@ def main():
         with (archive/(label+'.log')).open('w') as f:
             result=subprocess.run(cmd,cwd=root,stdout=f,stderr=subprocess.STDOUT,timeout=180)
         if result.returncode: raise RuntimeError(f'{label} failed; see {archive/(label+".log")}')
-    clips=dict(stand='assets/motions/go2_stand_10s',dynamic='assets/motions/dstudio/dstudio_diagonal_foot_taps')
-    for algorithm in ('supermimic_go2','ppo_go2_shared'):
+    clips=dict(stand='assets/motions/go2_stand_10s',dynamic='assets/motions/board_actions54/dstudio_sequential_foot_lift_taps')
+    for algorithm in ('supermimic_go2_control_transition','ppo_go2_control_transition'):
         for clip,bundle in clips.items():
             name=f'{args.tag}-{clip}'
-            overrides=[f'experiment={algorithm}',f'motion.bundle={bundle}',*common]
+            selected=common if algorithm.startswith('supermimic') else [v for v in common if not v.startswith('algorithm.model.')]
+            overrides=[f'experiment={algorithm}',f'motion.bundle={bundle}',*selected]
             run(f'{algorithm}-{clip}','rl_infra.cli.train',['--run-name',name,*overrides])
             directory=root/'runs'/algorithm/name
             result=json.loads((directory/'training_result.json').read_text())
             assert result['actor_dimension']==64 and result['actor_updates']>0 and result['critic_updates']>0
-            assert result['world_updates']>0 if algorithm=='supermimic_go2' else result['world_updates']==0
+            assert result['world_updates']>0 if algorithm.startswith('supermimic') else result['world_updates']==0
             run(f'{algorithm}-{clip}-eval','rl_infra.learning.runtime.go2.evaluate',
                 ['--run',str(directory),'--output',str(archive/(algorithm+'-'+clip+'-eval'))])
             eval_result=json.loads((archive/(algorithm+'-'+clip+'-eval')/'evaluation_result.json').read_text())

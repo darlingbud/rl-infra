@@ -60,23 +60,15 @@ class Robot:
     keypoint_positions: Dict[str,List[float]] = field(default_factory=dict)
     joint_names: List[str] = field(default_factory=list)
     standing_joint_pos: List[float] = field(default_factory=list)
-    armature: Any = None  # None preserves model value; scalar or joint-type mapping.
     effort_limit: Any = None  # None uses asset effort; explicit values override it.
     actuator_kind: str = 'ideal_pd'
     soft_joint_limit_factor: float = 1.0
-    joint_friction: Any = 0.0  # 库仑力矩 N·m（real2sim 回填）；仅用于 MuJoCo frictionloss。
-    viscous_friction: Any = 0.0  # 黏性力矩 N·m·s/rad；仅用于 MuJoCo damping。
-    # PhysX/IsaacLab 侧的关节摩擦**系数**（无量纲）。PhysX 模型：可用摩擦冲量 =
-    # mu * |关节传递力| * dt，所以它与 N·m 的 joint_friction 不同纲，需独立标定。
-    joint_friction_coeff: Any = 0.0
     torque_speed: Dict[str, float] = field(default_factory=dict)
     name: str = MISSING
     interface_id: str = MISSING
-    asset_manifest: Optional[str] = MISSING
     stiffness: Any = MISSING
     damping: Any = MISSING
     keybody_names: List[str] = MISSING
-    models: RobotModels = field(default_factory=RobotModels)
     reference_position_tolerance_m: float = MISSING
     reference_orientation_tolerance_rad: float = MISSING
 
@@ -90,16 +82,6 @@ class AssistiveWrench:
     kd_linear: float = 10.0
     kp_angular: float = 200.0
     kd_angular: float = 10.0
-
-
-@dataclass
-class RSI:
-    start_mode: str = 'adaptive'
-    bin_length: int = 5
-    initial_failure: float = 0.0
-    alpha: float = 0.005
-    base_temperature: float = 1.0
-    uniform_floor_weight: float = 0.15
 
 
 @dataclass
@@ -162,8 +144,6 @@ class Observation:
 
 @dataclass
 class Action:
-    execution_clip: Optional[float] = None  # legacy read alias in public recipes
-    standing_pose_source: str = 'motion_first_frame'
     previous_action: str = 'raw'
     kind: str = MISSING
     scale: Any = MISSING  # Scalar or hip_joint/thigh_joint/calf_joint mapping (rad).
@@ -187,8 +167,6 @@ class ZestSettings:
     torque_source: str = MISSING
     keybody_frame: str = 'base'
     input_semantics: str = 'backend_native'
-    transition_height_error_m: float = 0.25
-    transition_tilt_error: float = 0.8
 
 
 @dataclass
@@ -371,6 +349,7 @@ class Algorithm:
 
 @dataclass
 class SimRobot:
+    armature: Any = None
     models: RobotModels = field(default_factory=RobotModels)
 
 
@@ -499,7 +478,6 @@ class Experiment:
     tracking: TrackingMetrics = field(default_factory=TrackingMetrics)
     robot: Robot = field(default_factory=Robot)
     motion: Motion = field(default_factory=Motion)
-    rsi: RSI = field(default_factory=RSI)
     initialization: Initialization = field(default_factory=Initialization)
     assistive_wrench: AssistiveWrench = field(default_factory=AssistiveWrench)
     observation: Observation = field(default_factory=Observation)

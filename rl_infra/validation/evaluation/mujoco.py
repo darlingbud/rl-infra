@@ -93,7 +93,7 @@ def prepare(folder, root, motion_name=None):
     motion = select_trained_motion(c,metadata,root,motion_name)
     if motion.arrays['joint_names'].tolist() != metadata['joint_names']:
         raise ValueError('Reference/policy joint order mismatch')
-    asset_path = root/c.robot.asset_manifest
+    asset_path = root/c.sim.robot.models.isaaclab.asset_manifest
     if sha(asset_path) != metadata['asset_manifest_sha256']:
         raise ValueError('Training asset changed since export')
     asset = resolve_asset(asset_path)
@@ -118,7 +118,7 @@ def apply_passive_dynamics(config,model,vi,names):
     """
     from rl_infra.environment.robot.gains import resolve_gain
     for cfg_name,attr in (('joint_friction','dof_frictionloss'),('viscous_friction','dof_damping')):
-        value = getattr(config.robot,cfg_name,None)
+        value = getattr(config.sim.robot.models.mujoco,cfg_name)
         if value is not None:
             getattr(model,attr)[vi] = resolve_gain(value,names,allow_zero=True)
 
@@ -149,15 +149,14 @@ def run(args, *, frame_callback=None):
     mj_manifest = inspect_model(mj_path)
     if mj_manifest['robot_interface_id'] != c.robot.interface_id:
         raise ValueError('MuJoCo robot interface mismatch')
-    public_contract = c.termination.kind == 'height_tilt_v1'
     model,data,mapping = load_model(mj_path,cpu_sim.physics_dt,
                                     reference_ghost=args.show_reference,
-                                    keypoint_positions=c.robot.keypoint_positions if public_contract else None)
+                                    keypoint_positions=c.robot.keypoint_positions)
     ghost = mapping.get('ghost')
     inertial_report = None
     if args.dynamics_model == 'training':
         from rl_infra.backends.mujoco.training_model import verify_inertials
-        source_path=root/c.robot.asset_manifest
+        source_path=root/c.sim.robot.models.isaaclab.asset_manifest
         urdf_path=contained(source_path.parent,asset['entrypoint'])
         if mj_manifest['source_asset_manifest_sha256'] != sha(source_path) or mj_manifest['source_urdf_sha256'] != sha(urdf_path):
             raise ValueError('Same-source MJCF was not converted from this policy training asset')
@@ -167,8 +166,8 @@ def run(args, *, frame_callback=None):
     qi,vi,ai = [np.asarray(mapping[k])[order] for k in ('qpos_indices','qvel_indices','actuator_ids')]
     joint_ids = np.asarray(mapping['joint_ids'])[order]
     from rl_infra.environment.robot.gains import resolve_gain
-    if args.dynamics_model == 'training' and c.robot.armature is not None:
-        model.dof_armature[vi] = resolve_gain(c.robot.armature,names,allow_zero=True)
+    if args.dynamics_model == 'training' and c.sim.robot.armature is not None:
+        model.dof_armature[vi] = resolve_gain(c.sim.robot.armature,names,allow_zero=True)
     apply_passive_dynamics(c,model,vi,names)
     base_id = mapping['base_body_id']; free=model.body_jntadr[base_id]
     if model.jnt_type[free] != mujoco.mjtJoint.mjJNT_FREE:
@@ -216,15 +215,13 @@ def run(args, *, frame_callback=None):
     action_scale = resolve_scale(c.action.scale,names)
     from rl_infra.environment.robot.gains import resolve_gain
     kp, kd = np.asarray(resolve_gain(c.robot.stiffness,names)), np.asarray(resolve_gain(c.robot.damping,names))
-    raw=np.zeros(12,np.float32); target=action_target(raw,select_baseline(r['joint_pos'][frame],c.action,robot_standing=c.robot.standing_joint_pos,initial_reference=r['joint_pos'][0]),c.action,lower,upper,scale=action_scale)
+    raw=np.zeros(12,np.float32); target=action_target(raw,select_baseline(r['joint_pos'][frame],c.action,robot_standing=c.robot.standing_joint_pos),c.action,lower,upper,scale=action_scale)
     foot_order=[mapping['keybody_names'].index(n) for n in c.task.foot_names]
     ref_feet=[r['body_names'].tolist().index(n) for n in c.task.foot_names]
     def feet():
         return np.array([data.xpos[mapping['keybody_parent_ids'][i]]+data.xmat[mapping['keybody_parent_ids'][i]].reshape(3,3)@np.asarray(mapping['keybody_local_positions'][i]) for i in foot_order])
-    public_tracking=None
-    if public_contract:
-        from rl_infra.validation.evaluation.public_tracking import CpuTransitionTracking
-        public_tracking=CpuTransitionTracking(r,base,ref_feet,builder.sample_dt)
+    from rl_infra.validation.evaluation.public_tracking import CpuTransitionTracking
+    public_tracking=CpuTransitionTracking(r,base,ref_feet,builder.sample_dt)
     initial_fk_error=float(np.linalg.norm(feet()-r['body_pos_w'][frame,ref_feet],axis=-1).max())
     stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
     output=args.output or root/'outputs'/'sim2sim'/f'{c.name}-{stamp}'
@@ -252,7 +249,7 @@ def run(args, *, frame_callback=None):
                 raw=policy.run(None,{'observation_history':obs})[0][0]
                 if raw.shape != (12,) or not np.isfinite(raw).all():
                     raise ValueError('Invalid ONNX action')
-                target=action_target(raw,select_baseline(builder.target_reference(step),c.action,robot_standing=c.robot.standing_joint_pos,initial_reference=r['joint_pos'][0]),c.action,lower,upper,scale=action_scale)
+                target=action_target(raw,select_baseline(builder.target_reference(step),c.action,robot_standing=c.robot.standing_joint_pos),c.action,lower,upper,scale=action_scale)
                 saturation=[]
                 for _ in range(round(ratio)):
                     dq=data.qvel[vi]; demand=kp*(target-data.qpos[qi])-kd*dq
@@ -276,12 +273,9 @@ def run(args, *, frame_callback=None):
                     raise ValueError('Non-finite simulation state')
                 # Diagnose the completed action against t+dt, in each base's own frame.
                 reference_time=builder.times(step,[1])
-                reference_pos=sample(r['body_pos_w'],reference_time,builder.sample_dt)[0]
-                reference_quat=sample(r['body_quat_w'][:,base],reference_time,builder.sample_dt,quaternion=True)[0]
-                if public_tracking is not None:
-                    reference_snapshot=public_tracking.sample(reference_time)
-                    reference_pos=reference_snapshot['body_pos_w'][0].numpy()
-                    reference_quat=reference_snapshot['body_quat_w'][0,base].numpy()
+                reference_snapshot=public_tracking.sample(reference_time)
+                reference_pos=reference_snapshot['body_pos_w'][0].numpy()
+                reference_quat=reference_snapshot['body_quat_w'][0,base].numpy()
                 error=(feet()-data.xpos[base_id])@quaternion_matrix(data.xquat[base_id])-\
                       (reference_pos[ref_feet]-reference_pos[base])@quaternion_matrix(reference_quat)
                 norms=np.linalg.norm(error,axis=-1)
@@ -316,11 +310,10 @@ def run(args, *, frame_callback=None):
                     all_feet_within_2cm=int((norms<=.02).all()),base_height_error_m=float(height),
                     torque_saturation_fraction=float(np.mean(saturation)))
                 row.update({f'threshold_{name}':int(value) for name,value in failed.items()})
-                if public_tracking is not None:
-                    current=public_tracking.current(data.xpos[base_id],data.xquat[base_id],data.qvel[bv:bv+3],
-                        quaternion_matrix(data.xquat[base_id])@base_angular_velocity(model,data,base_id),
-                        data.qpos[qi],data.qvel[vi],feet())
-                    row.update(public_tracking.record(current,reference_snapshot,any(failed.values())))
+                current=public_tracking.current(data.xpos[base_id],data.xquat[base_id],data.qvel[bv:bv+3],
+                    quaternion_matrix(data.xquat[base_id])@base_angular_velocity(model,data,base_id),
+                    data.qpos[qi],data.qvel[vi],feet())
+                row.update(public_tracking.record(current,reference_snapshot,any(failed.values())))
                 if any(failed.values()):
                     threshold_steps += 1
                     if first_threshold_s is None: first_threshold_s=(step+1)*dt
@@ -374,8 +367,7 @@ def run(args, *, frame_callback=None):
             scope='display/replay only: the export, its saved configuration and the trained policy contract are unchanged',
             note='the policy was trained under the training values; this is not a validation result')
             if viewing_changes else None))
-    if public_tracking is not None:
-        result.update(public_tracking.finish(),keypoint_semantics=c.robot.keypoint_semantics)
+    result.update(public_tracking.finish(),keypoint_semantics=c.robot.keypoint_semantics)
     (output/'result.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps({'output':str(output),**result},indent=2))
     return 0 if status in ('completed','viewer_closed','motion_end') else 2

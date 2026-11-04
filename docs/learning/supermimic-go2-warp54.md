@@ -1,5 +1,7 @@
 # Go2 Warp SuperMimic 配置与验证
 
+> 本文保留早期源码快照的配置与物理验收历史，其中旧的 `supermimic_go2_warp54` / 原生接触中心入口已删除。当前使用 `supermimic_go2_warp54_mimic`、`ppo_go2_warp54_mimic` 和 `supermimic_go2_warp54_mimic_smoke`，统一标准足端与公共任务。当前配置规则见 [核心清理记录](core-cleanup-20261104.md)，物理证据按其原始提交读取。
+
 `supermimic_go2_warp54` 将已核对 HoloMotion 的 G1 学习流程适配到 Go2，使用用户确认的 Board54 参考轨迹、MuJoCo Warp、10 帧历史和 10 帧未来参考。旧的 `supermimic_go2_expert54` 仍是 Isaac Lab 单帧配置。
 
 ## 配置与数据

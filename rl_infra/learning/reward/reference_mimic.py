@@ -30,7 +30,7 @@ def evaluate(mdp, state, frame, action, previous_action, previous_state, context
         from .control_transition import evaluate_transition
         reward, weighted, _ = evaluate_transition(current,target,action,previous_action,
             previous_state[5],target_q,act['kp'],act['kd'],act['effort'],mdp.soft_lo,mdp.soft_hi,
-            mdp.zest_reward,mdp.reward_dt,execution_clip=mdp.imagination_action_clip)
+            mdp.zest_reward,mdp.reward_dt,termination=mdp.termination_settings,execution_clip=mdp.imagination_action_clip)
         return (reward,weighted) if terms else reward
     torque = act['kp'] * (target_q-state[4]) - act['kd']*state[5]
     acceleration = (state[5]-previous_state[5])/mdp.reward_dt

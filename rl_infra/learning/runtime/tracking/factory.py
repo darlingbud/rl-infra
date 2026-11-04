@@ -31,26 +31,26 @@ def make_task(c, kinematics, motion, *, device):
                         term_tilt=c.task.tilt_error)
     if c.termination.kind == 'height_tilt_v1':
         cfg.term_height, cfg.term_tilt = c.termination.height_error_m, c.termination.tilt_error
-    from rl_infra.environment.robot.control import effective_reference_profile, reference_action_kind, execution_clip
+    from rl_infra.environment.robot.control import effective_reference_profile
     profile = effective_reference_profile(c.robot,c.action)
     mdp = MDP(kinematics, motion, torch.tensor(profile["default_q"], device=device), cfg,
               reference_orientation=c.observation.reference_orientation)
     mdp.initialization, mdp.randomization = c.initialization,c.randomization
     mdp.robot_name = c.robot.name
     mdp.actuation_profile = profile
-    mdp.action_kind = reference_action_kind(c.action.kind)
+    mdp.action_kind = c.action.kind
     from omegaconf import OmegaConf
     mdp.action_config = OmegaConf.to_object(c.action)
     mdp.termination_settings = OmegaConf.to_object(c.termination)
     mdp.action_scale = torch.tensor(profile['action_scale'], device=device)
-    if mdp.action_kind == 'reference_pose_scaled_residual' or c.action.kind in ('reference_residual','default_pose_residual'):
-        mdp.imagination_action_clip = execution_clip(c.action)
+    if c.robot.name == 'go2_12dof_reference':
+        mdp.imagination_action_clip = c.action.clip
     if r.kind in ('go2_mimic','zest'):
         from omegaconf import OmegaConf
         recipe = r if r.kind == 'zest' else r.mimic
         mdp.zest_reward = OmegaConf.to_object(recipe)
         mdp.reward_dt = c.sim.control_dt
-        mdp.imagination_action_clip = execution_clip(c.action)
+        mdp.imagination_action_clip = c.action.clip
         mdp.reward_actuation = {k: torch.tensor(profile[k], device=device)
                                for k in ('kp','kd','effort','action_scale')}
         # Every positive kernel is <= 1; all other terms are nonpositive.
@@ -78,7 +78,7 @@ def make_learner(c, motion, mdp, *, device):
         from rl_infra.learning.algorithm.reference_ppo.learner import SimulatorPPOLearner
         # Preserve the source initialization prefix until independent RNG streams
         # are introduced as an explicitly tested recipe change.
-        from rl_infra.model.network.reference_tracking import WorldModel
+        from rl_infra.model.network.world_model.reference_tracking import WorldModel
         initialization_prefix = WorldModel(**options['world'])
         del initialization_prefix
         return SimulatorPPOLearner(mdp, motion, device=device, hist=c.observation.history_length,
@@ -130,11 +130,11 @@ def load_task(c, paths, output, *, device):
     from rl_infra.environment.task.reference_tracking.motion import MotionLib
     from rl_infra.environment.robot.control import effective_reference_profile
     profile=effective_reference_profile(c.robot,c.action)
-    if c.robot.mjcf_manifest is not None:
+    if c.sim.robot.mjcf_manifest is not None:
         from rl_infra.environment.task.reference_tracking.native_model import build_native_model
-        model = build_native_model(paths['robot.mjcf_manifest'], Path(output)/'go2.xml', robot=c.robot, sim=c.sim)
+        model = build_native_model(paths['sim.robot.mjcf_manifest'], Path(output)/'go2.xml', robot=c.robot, sim=c.sim)
     else:
-        model = build_model(paths['robot.urdf'], Path(output)/'g1.xml',
+        model = build_model(paths['sim.robot.urdf'], Path(output)/'g1.xml',
                             self_collisions=c.sim.self_collisions, physics_dt=c.sim.physics_dt, robot_name=c.robot.name,actuation={k:profile[k] for k in ('default_q','action_scale','kp','kd','effort','armature','friction')},
                             armature=c.sim.robot.armature,frictionloss=c.sim.robot.frictionloss)
     kin = G1Kinematics(device, model, tracked=list(c.robot.tracked_bodies),

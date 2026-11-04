@@ -1,4 +1,0 @@
-# q_target(t+dt) = q_reference(t+dt) + context_dq + scale * clipped_residual.
-kind: reference_pose_scaled_residual
-execution_clip: 20.0
-previous_action: executed

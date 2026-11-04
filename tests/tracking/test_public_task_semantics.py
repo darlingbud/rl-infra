@@ -29,7 +29,7 @@ def test_failure_timeout_and_end_are_independent():
     q=torch.tensor([[1.,0,0,0]])
     current=SimpleNamespace(base_pos_w=torch.tensor([[0.,0.,.3]]),base_quat_w=q)
     ref=SimpleNamespace(base_pos_w=torch.zeros(1,3),base_quat_w=q)
-    cfg=SimpleNamespace(transition_height_error_m=.15,transition_tilt_error=.8)
+    cfg=SimpleNamespace(height_error_m=.15,tilt_error=.8)
     reason=failure_reasons(current,ref,cfg);assert reason['base_height'].item()
     b=boundaries(reason['base_height'],torch.tensor([5]),5,torch.tensor([2]),torch.tensor([2]))
     assert all(v.item() for v in b.values())
@@ -40,7 +40,7 @@ def test_failure_timeout_and_end_are_independent():
 def test_public_threshold_override_reaches_both_algorithms():
     for recipe in ('mimic_control_transition','supermimic_go2_warp54_mimic'):
         c=compose_experiment(overrides=['experiment='+recipe,'termination.height_error_m=.21']).config
-        assert c.reward.zest.transition_height_error_m==c.termination.height_error_m==.21
+        assert c.termination.height_error_m==.21
 
 
 def test_public_native_ppo_has_no_world_model_algorithm_configuration():

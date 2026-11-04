@@ -47,10 +47,6 @@ def validate_config(config):
     if config.zest.input_semantics == 'control_transition_v1':
         if config.zest.torque_source != 'computed':
             raise ValueError('Transition rewards require nominal computed PD demand')
-        for name in ('transition_height_error_m','transition_tilt_error'):
-            value = getattr(config.zest,name)
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError('Transition failure thresholds must be positive and finite')
         if any(config.terms[name].weight != 0 for name in ('feet_slip','feet_contact_force')):
             raise ValueError('contact rewards require measured/predicted forces; unavailable in transition state')
     names = list(config.zest.keybody_names)

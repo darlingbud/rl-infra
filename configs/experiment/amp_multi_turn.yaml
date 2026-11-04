@@ -9,7 +9,7 @@ defaults:
 - /task/reward@reward: multi_turn
 - /algorithm@algorithm: amp_multi_turn
 - /model/network@network: amp_multi_turn
-- /learning/reward/amp@amp: multi_turn
+- /task/reward/amp@amp: multi_turn
 - /task/randomization@randomization: multi_turn
 - /run/train@train: multi_turn
 - /infrastructure/machine@machine: local

@@ -6,8 +6,8 @@ import torch
 
 from rl_infra.learning.runtime.tracking.checkpoints import restore
 from rl_infra.learning.runtime.tracking.factory import make_learner,make_task
-from tests.tracking.test_factory import config
-from tests.tracking.test_source_reference import fixture_motion
+from tests.support.reference import config
+from tests.support.reference import fixture_motion
 
 
 @pytest.mark.parametrize('mismatch',['task','nan','shape','valid'])

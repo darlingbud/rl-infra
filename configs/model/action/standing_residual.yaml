@@ -1,6 +1,5 @@
 # Symmetric to reference_residual: change only the baseline source.
 kind: default_pose_residual
-standing_pose_source: robot_definition
 previous_action: executed
 scale: 0.25
 squash: none

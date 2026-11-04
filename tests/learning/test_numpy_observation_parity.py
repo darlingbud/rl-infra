@@ -6,7 +6,8 @@ import pytest
 import torch
 from omegaconf import OmegaConf
 from rl_infra.config.schema import Observation
-from rl_infra.learning.observation.assembler import ObservationAssembler,widths,reference_state
+from rl_infra.learning.observation.assembler import ObservationAssembler, reference_state
+from rl_infra.learning.observation.spec import widths
 from rl_infra.backends.mujoco.observations import ActorObservation
 
 
@@ -52,13 +53,11 @@ def test_actor_numpy_matches_training_through_history_wrap_and_horizon(sparse,ex
 
 def test_portable_standing_baseline_stays_fixed_when_reference_advances():
     from rl_infra.learning.action.numpy import select_baseline,action_target
-    c=SimpleNamespace(kind='default_pose_residual',standing_pose_source='robot_definition',squash='none',clip=20.,scale=.25,clip_target_to_limits=False)
+    c=SimpleNamespace(kind='default_pose_residual',squash='none',clip=20.,scale=.25,clip_target_to_limits=False)
     raw=np.array([100.,-100.]);initial=np.array([.1,.2]);stand=np.array([.8,-1.5])
-    target=lambda ref:action_target(raw,select_baseline(ref,c,robot_standing=stand,initial_reference=initial),c,-10.,10.)
+    target=lambda ref:action_target(raw,select_baseline(ref,c,robot_standing=stand),c,-10.,10.)
     np.testing.assert_array_equal(target(np.array([1.,2.])),target(np.array([2.,3.])))
     np.testing.assert_allclose(target(np.array([1.,2.])),stand+np.array([5.,-5.]))
-    c.standing_pose_source='motion_first_frame'
-    np.testing.assert_allclose(target(np.array([9.,8.])),initial+np.array([5.,-5.]))
     c.kind='reference_residual'
     np.testing.assert_allclose(target(np.array([2.,3.]))-target(np.array([1.,2.])),[1.,1.])
 

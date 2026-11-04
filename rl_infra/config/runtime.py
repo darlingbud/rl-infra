@@ -18,18 +18,6 @@ if not OmegaConf.has_resolver('termination_fraction'):
     OmegaConf.register_new_resolver('termination_fraction',lambda threshold,ratio: float(threshold)*float(ratio))
 
 
-def _joint_vector(field, names, *, _root_):
-    from numbers import Real
-    from rl_infra.learning.action.scale import resolve_scale
-    joint_names=list(OmegaConf.select(_root_,names))
-    value=resolve_scale(OmegaConf.select(_root_,field),joint_names,allow_zero=field == 'robot.damping')
-    return [float(value)]*len(joint_names) if isinstance(value,Real) else value
-
-
-if not OmegaConf.has_resolver('joint_vector'):
-    OmegaConf.register_new_resolver('joint_vector',_joint_vector)
-
-
 class ConfigurationError(ValueError):
     pass
 
@@ -80,16 +68,12 @@ def validate(c: DictConfig) -> None:
     validate_tracking_protocol(c)
     check(c.termination.kind in ('backend_native','height_tilt_v1'),'termination.kind','unsupported failure protocol')
     check(c.schema_version in ('1.0','2.0'), 'schema_version', 'unsupported version')
-    if c.action.execution_clip is not None:
-        check(c.action.execution_clip==c.action.clip,'action.execution_clip','legacy clip alias must match action.clip')
     if c.reward.zest is not None and c.reward.zest.input_semantics == 'control_transition_v1':
         check(c.robot.effort_limit is not None,'robot.effort_limit','public transitions require explicit static rated effort')
         check(c.action.clip == 20.,'action.clip','control_transition_v1 requires execution clip 20')
         check(c.action.previous_action == 'executed','action.previous_action','control_transition_v1 requires executed residual history')
-        check(c.termination.kind == 'height_tilt_v1' and
-              c.reward.zest.transition_height_error_m == c.termination.height_error_m and
-              c.reward.zest.transition_tilt_error == c.termination.tilt_error,
-              'termination', 'control_transition_v1 requires the public termination thresholds; override termination, not reward aliases')
+        check(c.termination.kind == 'height_tilt_v1',
+              'termination', 'control_transition_v1 requires public termination')
     from rl_infra.config.capabilities import validate_standard_go2_keypoints
     validate_standard_go2_keypoints(c.robot)
     from rl_infra.environment.robot.definitions import GO2_JOINT_NAMES
@@ -121,7 +105,7 @@ def validate(c: DictConfig) -> None:
                  'sim.solver_position_iterations','sim.solver_velocity_iterations','sim.gpu_max_rigid_patch_count'):
         positive(path,True)
     for path in ('sim.dt','sim.env_spacing','sim.ground_size','sim.friction',
-                 'robot.models.mujoco.timestep','robot.reference_position_tolerance_m','robot.reference_orientation_tolerance_rad',
+                 'sim.robot.models.mujoco.timestep','robot.reference_position_tolerance_m','robot.reference_orientation_tolerance_rad',
                  'task.episode_length_s','task.base_contact_force_n','task.foot_position_error_m',
                  'task.base_roll_pitch_rad','task.base_speed_m_s','task.base_position_error_m',
                  'task.base_height_error_m','task.base_horizontal_error_m',
@@ -134,15 +118,16 @@ def validate(c: DictConfig) -> None:
         else:
             positive(path)
     from rl_infra.learning.action.scale import resolve_scale
-    from rl_infra.learning.network.noise import resolve_noise_std_mode
+    from rl_infra.model.network.noise import resolve_noise_std_mode
     from rl_infra.environment.robot.gains import resolve_gain
-    for name in ('stiffness','damping','effort_limit','armature'):
-        if name in ('effort_limit','armature') and c.robot[name] is None:
+    for path in ('robot.stiffness','robot.damping','robot.effort_limit','sim.robot.armature'):
+        value=OmegaConf.select(c,path)
+        if value is None and path in ('robot.effort_limit','sim.robot.armature'):
             continue
         try:
-            resolve_gain(c.robot[name], c.robot.joint_names, allow_zero=name in ('damping','armature'))
+            resolve_gain(value,c.robot.joint_names,allow_zero=path in ('robot.damping','sim.robot.armature'))
         except ValueError as exc:
-            check(False, 'robot.'+name, str(exc))
+            check(False,path,str(exc))
     try:
         resolve_scale(c.action.scale, c.robot.joint_names)
     except ValueError as exc:
@@ -151,7 +136,6 @@ def validate(c: DictConfig) -> None:
         'task.name':('motion_tracking','yaw_turn'), 'task.provider':('reference_tracking','commanded_yaw_turn'),
         'robot.name':('go2',), 'motion.required_profile':('training',),
         'motion.loop_mode':('repeat','manifest'), 'task.foot_error_frame':('base',), 'task.foot_metric_frame':('base',),
-        'action.standing_pose_source':('motion_first_frame','robot_definition'),
         'action.previous_action':('raw','executed'),
         'action.kind':('reference_residual','default_pose_residual'), 'action.squash':('tanh','none'),
         'network.kind':('actor_critic_mlp',), 'network.activation':('elu','relu','tanh'),
@@ -169,19 +153,20 @@ def validate(c: DictConfig) -> None:
     check(type(c.initialization.normalize_world_xy) is bool
           and type(c.initialization.normalize_world_yaw) is bool,
           'initialization.normalize_world', 'expected booleans')
-    check(not c.robot.models.isaaclab.fix_base and c.robot.models.isaaclab.merge_fixed_joints,
-          'robot.models.isaaclab','requires floating base and fixed-joint merging; URDF dont_collapse preserves feet')
+    check(not c.sim.robot.models.isaaclab.fix_base and c.sim.robot.models.isaaclab.merge_fixed_joints,
+          'sim.robot.models.isaaclab','requires floating base and fixed-joint merging; URDF dont_collapse preserves feet')
     reward_keybodies = list(c.reward.zest.keybody_names) if c.reward.zest is not None else list(c.task.foot_names)
     check(list(c.robot.keybody_names) == list(c.task.foot_names) == reward_keybodies,
           'task.foot_names','robot, reward, termination and critic must share keybody ordering')
     check(len(c.robot.keybody_names)==4 and len(set(c.robot.keybody_names))==4,
           'robot.keybody_names','Go2 requires four unique feet')
     check(0 < c.robot.soft_joint_limit_factor <= 1,'robot.soft_joint_limit_factor','must be in (0,1]')
-    for name in ('joint_friction','viscous_friction','joint_friction_coeff'):
+    for path in ('sim.robot.models.mujoco.joint_friction','sim.robot.models.mujoco.viscous_friction',
+                 'sim.robot.models.isaaclab.joint_friction_coeff'):
         try:
-            resolve_gain(c.robot[name], c.robot.joint_names, allow_zero=True)
+            resolve_gain(OmegaConf.select(c,path),c.robot.joint_names,allow_zero=True)
         except ValueError as exc:
-            check(False, 'robot.'+name, str(exc))
+            check(False,path,str(exc))
     if c.robot.actuator_kind == 'unitree_go2':
         curve=c.robot.torque_speed
         check(set(curve)=={'x1','x2','y1','y2'} and all(math.isfinite(v) and v > 0 for v in curve.values())
@@ -197,7 +182,7 @@ def validate(c: DictConfig) -> None:
     for name in ('actor_hidden_dims','critic_hidden_dims'):
         values=c.network[name]
         check(bool(values) and all(type(v) is int and v>0 for v in values),'network.'+name,'positive integer widths required')
-    from rl_infra.learning.network.initialization import resolve_hidden_bias, resolve_output_init
+    from rl_infra.model.network.initialization import resolve_hidden_bias, resolve_output_init
     for path, spec in (('network.init.actor_output', c.network.init.actor_output),
                        ('network.init.critic_output', c.network.init.critic_output),
                        ('amp.discriminator_output', c.amp.discriminator_output)):
@@ -335,8 +320,7 @@ class ComposedExperiment:
 
     def paths(self):
         paths = {}
-        for key in ('robot.asset_manifest', 'robot.models.mujoco.asset_manifest',
-                    'robot.models.isaaclab.asset_manifest', 'motion.bundle', 'train.checkpoint',
+        for key in ('sim.robot.models.isaaclab.asset_manifest', 'sim.robot.models.mujoco.asset_manifest', 'motion.bundle', 'train.checkpoint',
                     'machine.runs_dir', 'machine.imports_dir', 'machine.releases_dir', 'machine.rsl_rl_dir'):
             value = OmegaConf.select(self.config, key)
             check(value is None or bool(value.strip()), key, 'empty path is not allowed')
@@ -350,11 +334,11 @@ class ComposedExperiment:
     def resources(self, strict=False):
         paths = self.paths()
         issues = []
-        value = paths['robot.asset_manifest']
+        value = paths['sim.robot.models.isaaclab.asset_manifest']
         if value is None:
-            issues.append('robot.asset_manifest: not selected')
+            issues.append('sim.robot.models.isaaclab.asset_manifest: not selected')
         elif not Path(value).is_file():
-            issues.append(f'robot.asset_manifest: missing {value}')
+            issues.append(f'sim.robot.models.isaaclab.asset_manifest: missing {value}')
         clips = paths['motion.clips']
         if not clips:
             issues.append('motion.bundle: not selected')
@@ -370,16 +354,16 @@ class ComposedExperiment:
             from rl_infra.environment.motion.requirements import check_reward_reference
             from rl_infra.environment.robot.kinematics import reference_fk_report
             from rl_infra.environment.robot.robot_asset import contained
-            asset = resolve_asset(Path(paths['robot.asset_manifest']))
+            asset = resolve_asset(Path(paths['sim.robot.models.isaaclab.asset_manifest']))
             for clip in clips:
                 try:
                     motion = inspect_motion(clip)
                     check_training_rate(motion)
                     check(motion.manifest['profile'] == 'training', 'motion.required_profile', 'training package required')
-                    check_motion_asset(motion, Path(paths['robot.asset_manifest']))
+                    check_motion_asset(motion, Path(paths['sim.robot.models.isaaclab.asset_manifest']))
                     if self.config.task.provider == 'reference_tracking':
                         check_reward_reference(self.config.reward, motion, asset)
-                    reference_fk_report(motion, contained(Path(paths['robot.asset_manifest']).parent,asset['entrypoint']),
+                    reference_fk_report(motion, contained(Path(paths['sim.robot.models.isaaclab.asset_manifest']).parent,asset['entrypoint']),
                                         self.config.robot.reference_position_tolerance_m,
                                         self.config.robot.reference_orientation_tolerance_rad)
                     check(motion.manifest['robot_interface_id'] == self.config.robot.interface_id,
@@ -416,8 +400,7 @@ class ComposedExperiment:
 
 def compose_experiment(root=None, overrides=None) -> ComposedExperiment:
     root = locate_project(root)
-    from rl_infra.config.migration import migrate_overrides
-    overrides = migrate_overrides(list(overrides or []))
+    overrides = list(overrides or [])
     try:
         # These typed controls accept scalar/map/vector forms. Hydra's ordinary
         # merge cannot replace a DictConfig with a ListConfig; apply only this

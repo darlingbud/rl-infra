@@ -3,7 +3,7 @@ import torch
 from omegaconf import OmegaConf
 from rl_infra.learning.dr.wrench_curriculum import assistance_scale, nominal_wrench, reference_acceleration, torque_at_com
 from rl_infra.environment.robot.quaternion import rotate
-from rl_infra.learning.observation.assembler import sample_uniform_reference
+from rl_infra.environment.motion.sampling import sample_uniform_reference
 
 
 class AssistiveWrench:

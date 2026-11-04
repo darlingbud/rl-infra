@@ -69,7 +69,7 @@ def main(argv=None):
         from rl_infra.backends.isaaclab.joint_env import JointReferenceEnv, environment_config
         stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
         directory = experiment.snapshot(Path(paths['machine.runs_dir'])/c.name/f'play-{stamp}')
-        env_cfg = environment_config(c,asset,Path(paths['robot.asset_manifest']),motion,directory/'asset_cache')
+        env_cfg = environment_config(c,asset,Path(paths['sim.robot.models.isaaclab.asset_manifest']),motion,directory/'asset_cache')
         base = motion.arrays['body_names'].tolist().index(asset['base_body_name'])
         position = motion.arrays['body_pos_w'][0,base]
         env_cfg.viewer.eye = tuple(float(v) for v in position+[2.5,2.5,1.5])

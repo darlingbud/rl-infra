@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/reward/go2_control_transition.yaml
-defaults:
-  - /task/reward@_here_: go2_control_transition

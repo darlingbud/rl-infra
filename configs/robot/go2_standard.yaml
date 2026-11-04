@@ -1,13 +1,5 @@
-# Canonical tracked points shared with IsaacLab; physical collision geoms are unchanged.
 defaults:
-  - go2_reference
-  - go2_nominal
-  - go2_keypoints
-  - _self_
-# Strict legacy read views; canonical robot/action fields own these values.
-actuation:
-  default_q: ${robot.standing_joint_pos}
-  kp: ${joint_vector:robot.stiffness,robot.joint_names}
-  kd: ${joint_vector:robot.damping,robot.joint_names}
-  effort: ${joint_vector:robot.effort_limit,robot.joint_names}
-  action_scale: ${joint_vector:action.scale,robot.joint_names}
+- go2_nominal
+- go2_keypoints
+- _self_
+name: go2_12dof_reference

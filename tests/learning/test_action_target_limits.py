@@ -11,7 +11,8 @@ from rl_infra.config.runtime import compose_experiment
 from rl_infra.environment.motion.validation import inspect_motion
 from rl_infra.environment.motion.loop import effective_loop, runtime_reference_arrays
 from rl_infra.learning.action.numpy import action_target as numpy_target
-from rl_infra.learning.action.tensor import action_target, interface
+from rl_infra.learning.action.tensor import action_target
+from rl_infra.policy.contract import interface
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -23,7 +24,7 @@ class ActionTargetLimitsTests(unittest.TestCase):
         motion = inspect_motion(ROOT / c.motion.bundle)
         arrays = runtime_reference_arrays(motion, effective_loop(motion, c.motion.loop_mode, c.motion.loop_stationary_s))
         reference = arrays['joint_pos'].copy()
-        asset = json.loads((ROOT / c.robot.asset_manifest).read_text())
+        asset = json.loads((ROOT / c.sim.robot.models.isaaclab.asset_manifest).read_text())
         names = arrays['joint_names'].tolist()
         lower = np.array([asset['joints'][n]['lower'] for n in names], dtype=np.float32)
         upper = np.array([asset['joints'][n]['upper'] for n in names], dtype=np.float32)

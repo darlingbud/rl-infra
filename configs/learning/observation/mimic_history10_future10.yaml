@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/model/observation/mimic_history10_future10.yaml
-defaults:
-  - /model/observation@_here_: mimic_history10_future10

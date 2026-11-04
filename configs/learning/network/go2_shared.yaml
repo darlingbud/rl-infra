@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/model/network/go2_shared.yaml
-defaults:
-  - /model/network@_here_: go2_shared

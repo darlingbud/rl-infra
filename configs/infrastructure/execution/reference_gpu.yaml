@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/run/execution/reference_gpu.yaml
-defaults:
-  - /run/execution@_here_: reference_gpu

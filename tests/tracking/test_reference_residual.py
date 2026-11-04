@@ -85,7 +85,7 @@ def test_physical_pd_target_uses_next_frame_and_reward_uses_same_drive(tmp_path)
     ex=compose_experiment(overrides=['experiment=supermimic_go2_warp54_mimic_smoke'])
     c=ex.config;model,motion,mdp=load_task(c,ex.paths(),tmp_path,device='cuda:0')
     env=WarpTrackingBackend(model,motion,mdp,2,device='cuda:0',evaluation=True,
-        capture_graph=True,control_substeps=c.sim.control_substeps,execution_clip=c.action.execution_clip)
+        capture_graph=True,control_substeps=c.sim.control_substeps,execution_clip=c.action.clip)
     frame=torch.tensor([40,70],device='cuda:0')
     env.reset(torch.arange(2,device='cuda:0'),frames=frame)
     transition=env.step(torch.zeros(2,12,device='cuda:0'))

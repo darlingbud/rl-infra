@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/motion_tracking.yaml
-defaults:
-  - /task@_here_: motion_tracking

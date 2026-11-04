@@ -67,7 +67,7 @@ def main(argv=None):
                   reference_horizon_override_s=c.task.episode_length_s, seed=42)
     try:
         from rl_infra.backends.isaaclab.joint_env import environment_config, JointReferenceEnv
-        env_cfg = environment_config(c, asset, Path(experiment.paths()['robot.asset_manifest']), motion, args.output/'asset_cache')
+        env_cfg = environment_config(c, asset, Path(experiment.paths()['sim.robot.models.isaaclab.asset_manifest']), motion, args.output/'asset_cache')
         env = JointReferenceEnv(env_cfg, c, motion, asset)
         policy = torch.jit.load(str(model), map_location=env.device).eval()
         observer = ExpertObserver(env, reference.arrays['body_names'].tolist(), reference.arrays['contact_names'].tolist())
@@ -104,7 +104,7 @@ def main(argv=None):
                                           randomization=False, automatic_resets_included=False,
                                           reference_horizon_override_s=c.task.episode_length_s))
         _, validation = write_expert(args.output/'expert', observer.rows, reference,
-                                     Path(experiment.paths()['robot.asset_manifest']), provenance)
+                                     Path(experiment.paths()['sim.robot.models.isaaclab.asset_manifest']), provenance)
         report.update(status='accepted', validation=validation, expert=str(args.output/'expert'))
         return 0
     except Exception as exc:

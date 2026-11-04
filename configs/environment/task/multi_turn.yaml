@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/multi_turn.yaml
-defaults:
-  - /task@_here_: multi_turn

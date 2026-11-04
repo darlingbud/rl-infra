@@ -2,10 +2,10 @@
 import torch
 from torch import nn
 from rl_infra.learning.normalization.reference import RunningNorm
-from rl_infra.model.network.reference_tracking import mlp
+from rl_infra.model.network.common import mlp
 from rl_infra.environment.task.reference_tracking.rotations import (quat_to_mat,mat_to_quat,
     so3_exp,so3_log,yaw_mat)
-from rl_infra.learning.network.initialization import apply_init
+from rl_infra.model.network.initialization import apply_init
 from rl_infra.environment.robot.auxiliary import episode_measurement
 from rl_infra.learning.action.residual import history_value
 
@@ -35,7 +35,7 @@ class Dynamics(nn.Module):
 
     def inputs(self,s,a,ctx,clock):
         p,q,v,w,j,dj,acc,tau,bf,ff=self.task.unpack(s)
-        # Read-time validity covers fresh capture and legacy replay alike. Do not
+        # Read-time validity covers physical capture and replay alike. Do not
         # mask outputs/targets: s1 has already completed its physical step.
         acc,tau,bf,ff=(episode_measurement(value,clock[:,2]) for value in (acc,tau,bf,ff))
         R=quat_to_mat(q); inv=R.transpose(-1,-2)

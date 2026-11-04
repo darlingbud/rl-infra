@@ -1,5 +1,0 @@
-defaults:
-  - go2_ppo
-  - _self_
-# No world-model loss, replay or imagination lifecycle in PPO.
-model: null

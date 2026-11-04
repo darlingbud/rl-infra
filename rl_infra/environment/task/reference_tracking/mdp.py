@@ -126,7 +126,7 @@ class MDP:
         self.default_q = default_q
         self.zest_reward = None
         self.max_step_reward = MAX_STEP_REWARD
-        self.action_kind = 'default_pose_scaled_residual'
+        self.action_kind = 'default_pose_residual'
         mid, half = (kin.q_lo + kin.q_hi) / 2, (kin.q_hi - kin.q_lo) / 2
         self.soft_lo, self.soft_hi = (
             mid - half * cfg.soft_limit_factor,
@@ -153,7 +153,7 @@ class MDP:
 
     def pd_target(self, executed, frame, context=None):
         from rl_infra.learning.action.residual import construct
-        baseline=self.motion.q[frame] if self.action_kind == 'reference_pose_scaled_residual' else self.default_q
+        baseline=self.motion.q[frame] if self.action_kind == 'reference_residual' else self.default_q
         calibration=0. if context is None else context[...,1:1+self.num_joints]
         return construct(executed,baseline,self.action_scale,calibration=calibration,
                          clip_target_to_limits=getattr(getattr(self,'action_config',None),'clip_target_to_limits',False),
@@ -162,7 +162,7 @@ class MDP:
     def world_action(self, executed_residual, frame, context=None):
         """Normalized PD target with calibration represented separately by context."""
         clip_target=getattr(getattr(self,'action_config',None),'clip_target_to_limits',False)
-        if self.action_kind != 'reference_pose_scaled_residual' and not clip_target:
+        if self.action_kind != 'reference_residual' and not clip_target:
             return executed_residual
         if frame is None:
             raise ValueError('Reference-residual world inputs require current frame indices')
@@ -188,12 +188,6 @@ class MDP:
             current=SimpleNamespace(base_pos_w=S[0],base_quat_w=mat_to_quat(S[1]))
             reference=SimpleNamespace(base_pos_w=self.motion.root_p[f],base_quat_w=mat_to_quat(self.motion.root_R[f]))
             return torch.stack(list(failure_reasons(current,reference,settings).values())).any(0)
-        if self.zest_reward is not None and self.zest_reward.zest.input_semantics == 'control_transition_v1':
-            from types import SimpleNamespace
-            from rl_infra.environment.task.termination import failure_reasons
-            current = SimpleNamespace(base_pos_w=S[0],base_quat_w=mat_to_quat(S[1]))
-            reference = SimpleNamespace(base_pos_w=self.motion.root_p[f],base_quat_w=mat_to_quat(self.motion.root_R[f]))
-            return torch.stack(list(failure_reasons(current,reference,self.zest_reward.zest).values())).any(0)
         from rl_infra.environment.task.termination import height_tilt_errors, height_tilt_failure
         h,t = height_tilt_errors(S[0],S[1][...,2,2],self.motion.root_p[f],self.motion.root_R[f][...,2,2])
         return torch.stack(list(height_tilt_failure(h,t,self.cfg.term_height,self.cfg.term_tilt).values())).any(0)

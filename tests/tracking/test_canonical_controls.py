@@ -5,7 +5,7 @@ import pytest
 import torch
 from omegaconf import OmegaConf
 from rl_infra.config.runtime import compose_experiment,ConfigurationError
-from rl_infra.environment.robot.control import effective_reference_profile,execution_clip
+from rl_infra.environment.robot.control import effective_reference_profile
 from rl_infra.learning.action.tensor import action_target
 from rl_infra.learning.action.reference_tracking import transform
 
@@ -23,7 +23,7 @@ def test_canonical_overrides_control_both_algorithms_and_sim_adapters(recipe,tmp
     assert p['action_scale']==[.2]*12 and p['default_q']==pose
     raw=torch.full((2,12),50.);baseline=torch.tensor(pose).expand_as(raw)
     expected=action_target(raw,baseline,c.action,-10.,10.,scale=torch.tensor(p['action_scale']))
-    _,actual=transform(raw,torch.zeros(2,16),profile=p,execution_clip=execution_clip(c.action))
+    _,actual=transform(raw,torch.zeros(2,16),profile=p,execution_clip=c.action.clip)
     torch.testing.assert_close(actual,expected)
     if c.get('runtime')=='tracking_shared':
         from rl_infra.learning.runtime.tracking.factory import load_task
@@ -38,16 +38,6 @@ def test_canonical_overrides_control_both_algorithms_and_sim_adapters(recipe,tmp
         torch.testing.assert_close(mdp.reward_actuation['kp'],torch.full((12,),31.))
         torch.testing.assert_close(mdp.action_scale,torch.full((12,),.2))
         torch.testing.assert_close(mdp.default_q,torch.tensor(pose))
-
-
-def test_legacy_read_alias_cannot_conflict_with_the_public_controls():
-    from rl_infra.config.tracking.validate import validate
-    c=OmegaConf.create(OmegaConf.to_container(compose_experiment(overrides=['experiment=supermimic_go2_warp54_mimic']).config,resolve=True))
-    c.robot.actuation.kp[0]=99.
-    with pytest.raises(ConfigurationError,match='read aliases'):validate(c)
-    c.robot.actuation.kp[0]=20.
-    c.action.execution_clip=19.
-    with pytest.raises(ConfigurationError,match='legacy clip alias'):validate(c)
 
 
 def test_scalar_map_and_vector_control_overrides_keep_strict_unknown_fields():
@@ -77,7 +67,7 @@ def test_observation_augmentation_and_goal_units_are_effective_configuration(rec
 def test_termination_is_independent_of_reward_and_rejects_unknown_kind():
     from types import SimpleNamespace
     from rl_infra.environment.task.termination import failure_reasons
-    c=compose_experiment(overrides=['experiment=mimic','task@task=motion_tracking_transition',
+    c=compose_experiment(overrides=['experiment=mimic','task=motion_tracking_transition',
         '+task/termination@termination=control_transition','termination.height_error_m=.1']).config
     assert c.reward.zest.input_semantics == 'backend_native'
     current=SimpleNamespace(base_pos_w=torch.tensor([[0.,0.,.2]]),base_quat_w=torch.tensor([[1.,0.,0.,0.]]))

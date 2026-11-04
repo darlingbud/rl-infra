@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/motion/default.yaml
-defaults:
-  - /task/motion@_here_: default

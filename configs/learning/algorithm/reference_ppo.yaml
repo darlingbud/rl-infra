@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/algorithm/reference_ppo.yaml
-defaults:
-  - /algorithm@_here_: reference_ppo

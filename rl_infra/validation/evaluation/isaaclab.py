@@ -9,7 +9,7 @@ from rl_infra.config.runtime import ComposedExperiment, locate_project, validate
 from rl_infra.config.schema import Experiment
 from rl_infra.learning.preflight import preflight
 from rl_infra.policy.export import sha256
-from rl_infra.learning.action.tensor import validate_interface
+from rl_infra.policy.contract import validate_interface
 
 
 def prepare_playback(model, project_root, num_envs=1, device='cuda:0', motion_name=None, start_mode='first', collection=False):

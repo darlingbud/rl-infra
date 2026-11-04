@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/sim/mujoco/go2_warp.yaml
-defaults:
-  - /sim/mujoco@_here_: go2_warp

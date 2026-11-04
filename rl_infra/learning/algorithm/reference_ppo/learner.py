@@ -8,7 +8,8 @@ import torch
 from torch import nn
 from torch.distributions import Normal
 
-from rl_infra.model.network.reference_tracking import Critic, Policy
+from rl_infra.model.network.critic.reference_tracking import Critic
+from rl_infra.model.network.actor.reference_tracking import Policy
 from rl_infra.environment.task.reference_tracking.mdp import (
     normalize_xi,
 )

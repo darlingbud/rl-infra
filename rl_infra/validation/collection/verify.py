@@ -25,7 +25,7 @@ def verify(directory, model, root):
         raise ValueError('Reference bundle changed')
     loop = effective_loop(motion, c['motion']['loop_mode'], c['motion']['loop_stationary_s'], motion_config=c['motion'])
     r = runtime_reference_arrays(motion, loop)
-    asset = resolve_asset(root/c['robot']['asset_manifest'])
+    asset = resolve_asset(root/c['sim']['robot']['models']['isaaclab']['asset_manifest'])
     names = metadata['joint_names']
     from rl_infra.environment.motion.contract import reorder_joints
     r = reorder_joints(r,names)
@@ -44,7 +44,7 @@ def verify(directory, model, root):
     controls = read_table(directory, 'control')
     posts = read_table(directory, 'post_physics') if metadata['backend'] == 'isaaclab' else controls
     raw = np.zeros(12, np.float32)
-    target = action_target(raw, select_baseline(r['joint_pos'][0],action_config,robot_standing=c['robot'].get('standing_joint_pos'),initial_reference=r['joint_pos'][0]), action_config, center-half, center+half)
+    target = action_target(raw, select_baseline(r['joint_pos'][0],action_config,robot_standing=c['robot'].get('standing_joint_pos')), action_config, center-half, center+half)
     previous_episode = None
     observation_error = target_error = reference_error = 0.
     for index, row in enumerate(controls):
@@ -71,7 +71,7 @@ def verify(directory, model, root):
         observation_error = max(observation_error, float(np.max(np.abs(rebuilt-observed))))
         np.testing.assert_allclose(rebuilt, observed, atol=2e-5, rtol=1e-5)
         raw = array(row, 'action').astype(np.float32)
-        target = action_target(raw, select_baseline(builder.target_reference(step),action_config,robot_standing=c['robot'].get('standing_joint_pos'),initial_reference=r['joint_pos'][0]), action_config, center-half, center+half)
+        target = action_target(raw, select_baseline(builder.target_reference(step),action_config,robot_standing=c['robot'].get('standing_joint_pos')), action_config, center-half, center+half)
         if post is not None:
             actual_target = array(post, 'target_q')
             target_error = max(target_error, float(np.max(np.abs(target-actual_target))))

@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/algorithm/amp_multi_turn.yaml
-defaults:
-  - /algorithm@_here_: amp_multi_turn

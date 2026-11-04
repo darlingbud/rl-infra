@@ -41,8 +41,8 @@ def interface(config, joint_names, topology=None):
         'action':{'kind':config.action.kind,'scale':resolve_scale(config.action.scale,joint_names),'squash':config.action.squash,
                   'clip':config.action.clip,'clip_target_to_limits':config.action.clip_target_to_limits,
                   'baseline':action_baseline,
-                  'standing_pose_source':config.action.standing_pose_source,
-                  'standing_joint_pos':list(config.robot.standing_joint_pos) if config.action.kind == 'default_pose_residual' and config.action.standing_pose_source == 'robot_definition' else None,
+                  'standing_pose_source':'robot_definition',
+                  'standing_joint_pos':list(config.robot.standing_joint_pos) if config.action.kind == 'default_pose_residual' else None,
                   'order':(['squash','clip_if_set'] if config.action.squash == 'tanh' else
                            (['clip_if_set'] if config.action.clip is not None else []))+[
                                'scale','add_'+action_baseline

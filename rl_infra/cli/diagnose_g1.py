@@ -27,14 +27,14 @@ def main(argv=None):
     changes = [name for name,sha in contract['source_sha256'].items() if file_digest(root/name) != sha]
     if changes:
         raise ValueError('Checkpoint source differs; diagnostic refuses silent model-semantic changes: '+str(changes))
-    original_urdf = str((root/c.robot.urdf).resolve())
+    original_urdf = str((root/c.sim.robot.urdf).resolve())
     urdf = Path(args.robot_urdf).resolve()
     if file_digest(urdf) != contract['input_sha256'][original_urdf]:
         raise ValueError('Explicit URDF content does not match checkpoint')
     for name,sha in contract['input_sha256'].items():
         if name != original_urdf and file_digest(Path(name)) != sha:
             raise ValueError('Checkpoint input changed: '+name)
-    c.robot.urdf = str(urdf)
+    c.sim.robot.urdf = str(urdf)
     c.motion.manifest = str((root/c.motion.manifest).resolve())
     # Diagnostics use inference only, not optimizer/replay recovery or training.
     c.execution.compile = False
@@ -47,7 +47,7 @@ def main(argv=None):
     try:
         torch.set_num_threads(1)
         torch.cuda.set_device(c.machine.device)
-        model,motion,mdp = load_task(c,{'robot.urdf':str(urdf),'motion.manifest':c.motion.manifest},output,device=c.machine.device)
+        model,motion,mdp = load_task(c,{'sim.robot.urdf':str(urdf),'motion.manifest':c.motion.manifest},output,device=c.machine.device)
         learner = make_learner(c,motion,mdp,device=c.machine.device)
         for name in ('pi','wm','critic'):
             getattr(learner,name).load_state_dict(bundle[name],strict=True)
@@ -55,7 +55,7 @@ def main(argv=None):
             raise ValueError('Bounded diagnostic requires 1..64 clips, each with at least 33 frames')
         env = WarpTrackingBackend(model,motion,mdp,len(motion.names),device=c.machine.device,
             evaluation=True,capture_graph=False,control_substeps=c.sim.control_substeps,
-            execution_clip=c.action.execution_clip)
+            execution_clip=c.action.clip)
         results = []
         for position,fraction in [('start',0.),('middle',.5)]:
             frames = motion.clip_start+((motion.clip_len-33).clamp_min(0)*fraction).long()

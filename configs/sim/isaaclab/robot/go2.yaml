@@ -1,6 +1,6 @@
 defaults:
-  - /sim/mujoco/robot@models.mujoco: go2_evaluation
-  - _self_
+- /sim/mujoco/robot@models.mujoco: go2_evaluation
+- _self_
 models:
   isaaclab:
     asset_manifest: assets/robots/go2/isaaclab/asset_manifest.json
@@ -13,3 +13,7 @@ models:
       hip_joint: 0.15
       thigh_joint: 0.053
       calf_joint: 0.21
+armature:
+  hip_joint: 0.01
+  thigh_joint: 0.01
+  calf_joint: 0.02

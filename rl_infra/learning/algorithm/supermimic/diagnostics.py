@@ -17,7 +17,7 @@ def dynamics_diagnostics(learner, *, seed, batch_size=256, horizon=8):
             reason="Replay does not yet contain the requested physical window",
         )
     generator = torch.Generator(device=replay.device).manual_seed(seed)
-    kwargs = {'include_frames':True} if learner.mdp.action_kind == 'reference_pose_scaled_residual' else {}
+    kwargs = {'include_frames':True} if learner.mdp.action_kind == 'reference_residual' else {}
     window = replay.sample_windows(batch_size, horizon, generator=generator, **kwargs)
     state = unflatten_state(window["s"][:, 0])
     delta_scale = torch.maximum(learner.wm.out_norm.std(), learner.ERR_FLOOR)

@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/sim/isaaclab/reference.yaml
-defaults:
-  - /sim/isaaclab@_here_: reference

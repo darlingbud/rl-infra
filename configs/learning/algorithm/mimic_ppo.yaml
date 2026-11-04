@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/algorithm/mimic_ppo.yaml
-defaults:
-  - /algorithm@_here_: mimic_ppo

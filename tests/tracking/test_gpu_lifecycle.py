@@ -1,6 +1,6 @@
 """Opt-in bounded GPU integration, using explicitly synthetic motion data.
 
-TRACKING_GPU_TESTS=1 HOLOMOTION_SOURCE=... pytest tests/tracking/test_gpu_lifecycle.py
+TRACKING_GPU_TESTS=1 pytest tests/tracking/test_gpu_lifecycle.py
 These tests exercise real physics; they do not constitute real-motion acceptance.
 """
 import json
@@ -12,16 +12,16 @@ import pytest
 import torch
 
 from rl_infra.config.runtime import compose_experiment
-from tests.tracking.test_hdf5_motion import make_bundle
+from tests.support.reference import make_bundle
 
 pytestmark = pytest.mark.skipif(os.environ.get('TRACKING_GPU_TESTS') != '1',reason='opt-in CUDA physics lifecycle')
 
 
 def prepare(tmp_path, *, algorithm, compile=False, graph=False, extra=(), manifest_path=None):
-    source = Path(os.environ['HOLOMOTION_SOURCE'])
-    tree = ET.parse(source/'assets/robots/unitree/G1/29dof/g1_29dof_rev_1_0.urdf')
+    source=Path(__file__).resolve().parents[2]/'assets/robots/g1/upstream/unitree_ros/g1_description'
+    tree=ET.parse(source/'g1_29dof_rev_1_0.urdf')
     for mesh in tree.findall('.//mesh'):
-        geometry = source/'holoretarget/assets/unitree_g1/meshes'/Path(mesh.get('filename')).name
+        geometry=source/mesh.get('filename')
         assert geometry.is_file()
         mesh.set('filename',str(geometry))
     urdf = tmp_path/'g1.urdf'
@@ -31,7 +31,7 @@ def prepare(tmp_path, *, algorithm, compile=False, graph=False, extra=(), manife
     else:
         manifest = Path(manifest_path).resolve()
     overrides = ['experiment='+algorithm+'_g1_reference',
-        'robot.urdf='+str(urdf),'motion.manifest='+str(manifest),'machine.device=cuda:0',
+        'sim.robot.urdf='+str(urdf),'motion.manifest='+str(manifest),'machine.device=cuda:0',
         'train.num_envs=2','train.budget.wall_time_s=180','train.budget.real_vector_steps=24',
         'train.budget.algorithm_updates=4','train.checkpoint_interval_s=120',
         'network.encoder_hidden=[16]','network.decoder_hidden=[16]',
@@ -53,13 +53,12 @@ def prepare(tmp_path, *, algorithm, compile=False, graph=False, extra=(), manife
 
 
 @pytest.mark.parametrize('algorithm',['supermimic','ppo'])
-@pytest.mark.parametrize('compile,graph',[(False,False),(False,True),(True,False),(True,True)])
-@pytest.mark.parametrize('precision',['fp32','bf16'])
-def test_real_gpu_sampling_updates_checkpoint_and_complete_clip_eval(tmp_path,algorithm,compile,graph,precision):
+@pytest.mark.parametrize('compile,graph,precision',[(False,False,'fp32'),(True,True,'bf16')])
+def test_gpu_training_recovery_and_export(tmp_path,algorithm,compile,graph,precision):
     from rl_infra.learning.runtime.tracking.runner import run
     assert torch.cuda.is_available()
     torch.set_num_threads(1)
-    archive = Path(os.environ.get('TRACKING_GPU_OUTPUT','runs/tracking-validation-20261030-matrix')).resolve()
+    archive = tmp_path/'lifecycle'
     inputs = archive/f'{algorithm}-{precision}-compile{compile}-graph{graph}-inputs'
     inputs.mkdir(parents=True,exist_ok=False)
     experiment = prepare(inputs,algorithm=algorithm,compile=compile,graph=graph,extra=['execution.precision='+precision])

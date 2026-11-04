@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/motion/step_all.yaml
-defaults:
-  - /task/motion@_here_: step_all

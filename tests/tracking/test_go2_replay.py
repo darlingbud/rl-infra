@@ -1,7 +1,7 @@
 """Valid-prefix sampling must learn from failure without learning auto-reset."""
 import torch
 
-from rl_infra.learning.runtime.go2.replay import Replay
+from rl_infra.learning.algorithm.go2_shared.replay import Replay
 
 
 def test_one_step_failures_remain_trainable_and_uniformly_sampled():

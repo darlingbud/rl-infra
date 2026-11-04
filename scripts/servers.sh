@@ -20,4 +20,4 @@ if [[ -z "$selected_python" ]]; then
 fi
 
 export PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}"
-exec "$selected_python" -B -m rl_infra.infra.servers --root "$root" "$@"
+exec "$selected_python" -B -m rl_infra.infrastructure.servers --root "$root" "$@"

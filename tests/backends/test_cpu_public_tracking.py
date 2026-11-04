@@ -13,7 +13,7 @@ ROOT=Path(__file__).resolve().parents[2]
 
 def test_cpu_keypoints_are_standard_link_origins_without_changing_contacts():
     c=compose_experiment(overrides=['experiment=mimic_control_transition']).config
-    path=ROOT/c.robot.models.mujoco.asset_manifest
+    path=ROOT/c.sim.robot.models.mujoco.asset_manifest
     model,data,mapping=load_model(path,.002,keypoint_positions=c.robot.keypoint_positions)
     old,_,legacy=load_model(path,.002)
     np.testing.assert_array_equal(model.geom_pos,old.geom_pos)

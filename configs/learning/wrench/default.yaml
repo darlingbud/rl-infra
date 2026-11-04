@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/assistance/default.yaml
-defaults:
-  - /task/assistance@_here_: default

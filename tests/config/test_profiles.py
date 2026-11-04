@@ -44,3 +44,18 @@ def test_standing_velocity_push_inherits_default_without_reducing_other_disturba
     assert list(stand.randomization.external_disturbance.interval_s) == [0., 10.]
     assert list(stand.randomization.foot_force.magnitude_n) == [0., 40.]
     assert list(stand.randomization.base_torque.magnitude_nm) == [0., 8.]
+
+
+@pytest.mark.parametrize('override',[
+    'environment/robot@robot=go2_default',
+    'learning/action@action=reference_residual',
+    'infrastructure/execution@execution=reference_gpu',
+    '+robot.models.mujoco.timestep=.002',
+    '+robot.actuation.kp=[20]',
+    '+action.execution_clip=20',
+    '+action.standing_pose_source=motion_first_frame',
+    '+rsi.start_mode=first',
+])
+def test_removed_configuration_entry_points_are_not_implicitly_migrated(override):
+    with pytest.raises(ConfigurationError):
+        compose_experiment(ROOT,[override])

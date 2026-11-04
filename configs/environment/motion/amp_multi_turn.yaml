@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/task/motion/amp_multi_turn.yaml
-defaults:
-  - /task/motion@_here_: amp_multi_turn

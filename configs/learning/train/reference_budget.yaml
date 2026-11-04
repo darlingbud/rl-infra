@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/run/train/reference_budget.yaml
-defaults:
-  - /run/train@_here_: reference_budget

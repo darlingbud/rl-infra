@@ -33,7 +33,7 @@ def source_factory(tmp_path):
         names = motion.arrays['joint_names'].tolist()
         metadata = interface(config, names, {'link_names': ['base'], 'shape_count': 1,
                              'shape_order': 'PhysX articulation material-property index'})
-        metadata.update(motion_hashes=motion.hashes, asset_manifest_sha256=sha(ROOT / config.robot.asset_manifest))
+        metadata.update(motion_hashes=motion.hashes, asset_manifest_sha256=sha(ROOT / config.sim.robot.models.isaaclab.asset_manifest))
         source = tmp_path / 'source'
         source.mkdir()
         OmegaConf.save(config, source / 'resolved_config.yaml')
@@ -177,7 +177,7 @@ def test_preserve_soft_target_limits_and_grouped_scale(source_factory):
     export_package(args)
     runtime = read_json(args.output / 'runtime.json')
     config = OmegaConf.load(args.source / 'resolved_config.yaml')
-    robot = read_json(ROOT / config.robot.asset_manifest)
+    robot = read_json(ROOT / config.sim.robot.models.isaaclab.asset_manifest)
     lower, upper = target_bounds(robot, runtime['action']['joint_names'], config.robot.soft_joint_limit_factor)
     np.testing.assert_allclose(runtime['action']['lower'], lower)
     np.testing.assert_allclose(runtime['action']['upper'], upper)

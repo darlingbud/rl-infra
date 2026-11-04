@@ -10,7 +10,9 @@ import torch
 from rl_infra.learning.algorithm.supermimic.buffer import ReplayBuffer
 from rl_infra.learning.algorithm.supermimic.diagnostics import dynamics_diagnostics
 from rl_infra.learning.algorithm.supermimic.learner import ReferenceLearner
-from rl_infra.learning.network.reference_tracking import Critic, Policy, WorldModel
+from rl_infra.model.network.critic.reference_tracking import Critic
+from rl_infra.model.network.actor.reference_tracking import Policy
+from rl_infra.model.network.world_model.reference_tracking import WorldModel
 from rl_infra.environment.task.reference_tracking.mdp import MDP, flatten_state
 from rl_infra.environment.task.reference_tracking.motion import MotionLib
 from rl_infra.validation.evaluation.reference_tracking.scoring import (
@@ -18,47 +20,7 @@ from rl_infra.validation.evaluation.reference_tracking.scoring import (
 )
 
 
-class FixtureKinematics:
-    joint_names = [f"joint_{i}" for i in range(29)]
-    body_names = [f"body_{i}" for i in range(14)]
-    tracked_idx = list(range(14))
-    q_lo = torch.full((29,), -2.0)
-    q_hi = torch.full((29,), 2.0)
-
-    def forward(self, p, rotation, velocity, angular, q, qd):
-        # Fourteen smooth link quantities exercise the reference loss without
-        # requiring a simulator or privately hydrated robot meshes.
-        count = 14
-        local = q[..., :count, None] * torch.tensor([0.1, 0.02, 0.05])
-        offset = (rotation[..., None, :, :] @ local.unsqueeze(-1)).squeeze(-1)
-        positions = p[..., None, :] + offset
-        body_rotation = rotation[..., None, :, :].expand(
-            *q.shape[:-1], count, 3, 3
-        )
-        local_velocity = qd[..., :count, None] * torch.tensor(
-            [0.1, 0.02, 0.05]
-        )
-        body_velocity = velocity[..., None, :] + (
-            rotation[..., None, :, :] @ local_velocity.unsqueeze(-1)
-        ).squeeze(-1)
-        body_velocity = body_velocity + torch.cross(
-            angular[..., None, :].expand_as(offset), offset, dim=-1
-        )
-        body_angular = angular[..., None, :].expand_as(positions)
-        return positions, body_rotation, body_velocity, body_angular
-
-
-def fixture_motion(frames=64):
-    kin = FixtureKinematics()
-    time = torch.arange(frames) * 0.02
-    p = torch.stack((0.1 * time, time * 0, time * 0 + 0.8), -1)
-    quat = torch.zeros(frames, 4)
-    quat[:, 0] = 1.0
-    q = 0.02 * torch.sin(time[:, None] + torch.arange(29)[None, :])
-    motion = MotionLib.__new__(MotionLib)
-    motion.device, motion.names = "cpu", ["fixture"]
-    motion._initialize([p], [quat], [q], [frames], kin, "cpu")
-    return kin, motion
+from tests.support.reference import fixture_motion
 
 
 def test_reset_bins_never_start_at_a_clip_terminal_frame():

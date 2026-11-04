@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/robot/g1_reference.yaml
-defaults:
-  - /robot@_here_: g1_reference

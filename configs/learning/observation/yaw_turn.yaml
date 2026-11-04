@@ -1,3 +1,0 @@
-# Compatibility forwarding alias. Canonical source: configs/model/observation/yaw_turn.yaml
-defaults:
-  - /model/observation@_here_: yaw_turn

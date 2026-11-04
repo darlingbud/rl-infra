@@ -23,10 +23,10 @@
 
 | 配置 | 所有者 |
 | --- | --- |
-| `learning/algorithm/go2_supermimic.yaml` | replay、模型窗口、想象长度、批量、预热 |
-| `learning/algorithm/go2_ppo.yaml` | PPO 更新；不创建世界模型/replay |
-| `learning/network/go2_shared.yaml` | 共用 Actor/Critic、独立世界模型宽度、固定探索标准差 |
-| `learning/normalization/go2_shared.yaml` | 归一化 epsilon/count、按物理量命名的输出标准差下限 |
+| `algorithm/go2_supermimic.yaml` | replay、模型窗口、想象长度、批量、预热 |
+| `algorithm/go2_ppo.yaml` | PPO 更新；不创建世界模型/replay |
+| `model/network/go2_shared.yaml` | 共用 Actor/Critic、独立世界模型宽度、固定探索标准差 |
+| `model/normalization/go2_shared.yaml` | 归一化 epsilon/count、按物理量命名的输出标准差下限 |
 | `experiment/{supermimic_go2,ppo_go2_shared}.yaml` | 共享组合与当前验收范围 |
 
 首个支持范围明确限定：单帧、FP32、静态限幅 IdealPD、无 DR、无助力、无跨轨迹接续。

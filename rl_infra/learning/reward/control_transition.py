@@ -12,13 +12,13 @@ from rl_infra.environment.task.termination import failure_reasons
 
 
 def evaluate_transition(current, reference, action, previous_action, previous_joint_velocity,
-                        pd_target, kp, kd, effort, lower, upper, config, dt, *, execution_clip=20.):
+                        pd_target, kp, kd, effort, lower, upper, config, dt, *, termination, execution_clip=20.):
     """No simulator-specific torque, acceleration, force cache, or timeout input."""
     action = action.clamp(-execution_clip, execution_clip)
     previous_action = previous_action.clamp(-execution_clip, execution_clip)
     acceleration = (current.joint_vel-previous_joint_velocity)/dt
     torque = kp*(pd_target-current.joint_pos)-kd*current.joint_vel
-    reasons = failure_reasons(current,reference,config.zest)
+    reasons = failure_reasons(current,reference,termination)
     terminated = torch.stack(list(reasons.values())).any(0)
     zeros = torch.zeros_like(current.keybody_pos_w)
     return evaluate(current,reference,action,previous_action,acceleration,torque,

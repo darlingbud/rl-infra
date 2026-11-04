@@ -29,7 +29,7 @@ def build_native_model(manifest_path, output, *, robot, sim):
         parent = spec.body(contact['body_name'])
         if parent is None:
             raise ValueError('Missing native contact body: '+contact['body_name'])
-        point=robot.keypoint_positions.get(contact['name'],contact['local_position_m'])
+        point=robot.keypoint_positions[contact['name']]
         parent.add_body(name=contact['name'], pos=point)
     root = ET.fromstring(spec.to_xml())
     option = root.find('option')
@@ -55,7 +55,7 @@ def build_native_model(manifest_path, output, *, robot, sim):
         joint = root.find(f'.//joint[@name="{name}"]')
         if joint is None:
             raise ValueError('Missing native joint: '+name)
-        joint.attrib.update(armature=str(cfg['armature'][i]), damping='0', frictionloss=str(cfg['friction'][i]))
+        joint.attrib.update(armature=str(sim.robot.armature[i]), damping='0', frictionloss=str(sim.robot.frictionloss[i]))
         ET.SubElement(actuators, 'general', name=name+'_drive', joint=name,
             gaintype='fixed', gainprm=str(cfg['kp'][i]), biastype='affine',
             biasprm=f"0 {-cfg['kp'][i]} {-cfg['kd'][i]}", ctrllimited='false',

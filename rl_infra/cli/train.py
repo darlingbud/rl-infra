@@ -67,7 +67,7 @@ def main(argv=None):
         # Backend imports must follow SimulationApp startup.
         from rl_infra.backends.isaaclab.joint_env import JointReferenceEnv, environment_config
         from isaaclab_rl.rsl_rl import RslRlVecEnvWrapper
-        env_cfg = environment_config(c, asset, Path(paths['robot.asset_manifest']), motion, directory/'asset_cache')
+        env_cfg = environment_config(c, asset, Path(paths['sim.robot.models.isaaclab.asset_manifest']), motion, directory/'asset_cache')
         rerun_options = None if args.rerun_url is None else {
             'url':args.rerun_url,'count':args.rerun_envs,'every':args.rerun_every,
             'recording_id':args.rerun_recording_id}

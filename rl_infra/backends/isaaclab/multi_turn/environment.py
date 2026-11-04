@@ -64,7 +64,7 @@ def environment_config(config, paths, cache):
     """No native experiment configuration or global task registry is changed."""
     c = OmegaConf.to_container(config, resolve=True)
     robot, settings = c['robot'], c['sim']
-    asset_path = Path(paths['robot.asset_manifest'])
+    asset_path = Path(paths['sim.robot.models.isaaclab.asset_manifest'])
     asset = resolve_asset(asset_path)
     cache = Path(cache).resolve()
     cache.mkdir(parents=True, exist_ok=False)
@@ -74,7 +74,7 @@ def environment_config(config, paths, cache):
         mesh.set(
             'filename', str(contained(asset_path.parent, mesh.get('filename').removeprefix(prefix)))
         )
-    adapted = cache / 'robot.urdf'
+    adapted = cache / 'sim.robot.urdf'
     tree.write(adapted, encoding='utf-8', xml_declaration=True)
     material = sim.RigidBodyMaterialCfg(**settings['material'])
     scene = InteractiveSceneCfg(

@@ -1,53 +1,9 @@
 defaults:
-  - go2_nominal
-  - go2_keypoints
-  - _self_
-# Go2 完整配置：合并原 go2 -> go2_dual -> go2_mimic 的有效参数。
-# 由 experiment/mimic 组合（共用件）；源资产与运行时加载后的质量仍需独立核验。
+- go2_nominal
+- go2_keypoints
+- _self_
 name: go2
-# 训练资产别名指向 Isaac Lab 模型；MuJoCo 模型单独声明。
-asset_manifest: ${robot.models.isaaclab.asset_manifest}
-# 名义 PD，按关节类型解析到策略/执行器顺序；实验可覆盖。
-# 电机折算到关节的附加惯量，单位 kg·m²；不是连杆质量或阻尼。
-armature: {hip_joint: 0.01, thigh_joint: 0.01, calf_joint: 0.02}
-# 理想显式PD + 配置静态限幅，不启用力矩—转速包络。
 actuator_kind: ideal_pd
-# 实际关节角 q 的惩罚边界：以硬限位中点为中心，取90%范围。
-# 新默认动作不裁剪目标角；物理模型硬限位不变。
 soft_joint_limit_factor: 0.9
-# 库仑摩擦**力矩**，单位 N·m，按关节类型解析到关节顺序（real2sim 回填值）。
-# 来源：实机等速扫描辨识（0.5/0.8/1.2/1.6 rad/s，正反往返同一姿态区间做对称相减
-# 以消掉重力），经仿真往返自检：calf 复原 −1.6%、thigh +1.0%。
-# calf 是最大的一项：实机四个速度点四腿均值 0.875 N·m（各速度点间基本平，
-# 0.765~0.996），原值 0.0 明显偏低。thigh 均值约 0.13。
-# hip 在四腿间散度大（0.15~0.6），0.25 是中位估计，不确定度约 ±50%。
-#
-# 作用范围：**只被 MuJoCo 侧消费**（validation/evaluation/mujoco.py 的
-# apply_passive_dynamics -> dof_frictionloss）。IsaacLab 使用下方独立的
-# joint_friction_coeff；该无量纲系数与本字段不同纲，不能直接互填。
-joint_friction: ${sim.robot.models.mujoco.joint_friction}
-# 黏性摩擦**力矩**，单位 N·m·s/rad，同样只被 MuJoCo 侧消费（-> dof_damping）。
-# 实机辨识精度弱（thigh 会拟出负值），只能当"0.3~1.6 rad/s 带内 ≤0.05"的上界用；
-# 保守起见保持 0，要用再填 0.05。
-viscous_friction: ${sim.robot.models.mujoco.viscous_friction}
-# PhysX/IsaacLab 侧的关节摩擦**系数**（无量纲，被 IdealPDActuatorCfg.friction 消费）。
-# PhysX 模型：可用摩擦冲量 = mu * |关节传递力矩| * dt（Coulomb），所以与上面的 N·m 不同纲。
-# 初值来自历史参考动作标定（mu = tau_c / RMS|tau|；原标定脚本已移出当前代码树）：
-#   hip 0.151 / thigh 0.053 / calf 0.208，对应 RMS|tau| 约 1.84 / 3.05 / 6.53 N·m。
-# ⚠ 这是**初值**，未在训练用的求解器下复核：PhysX 的 TGS 摩擦明显弱于 PGS，
-#   且 mu 乘的传递力随动作变化，等效库仑力矩不是常数。若训练异常先降到 0.05（PhysX 默认）。
-joint_friction_coeff: ${sim.robot.models.isaaclab.joint_friction_coeff}
-# 轨迹跟随的关键刚体及参考运动学一致性校验容差。
 reference_position_tolerance_m: 0.005
 reference_orientation_tolerance_rad: 0.02
-models:
-  mujoco:
-    asset_manifest: ${sim.robot.models.mujoco.asset_manifest}
-    timestep: ${sim.robot.models.mujoco.timestep}
-  isaaclab:
-    asset_manifest: ${sim.robot.models.isaaclab.asset_manifest}
-    fix_base: ${sim.robot.models.isaaclab.fix_base}
-    merge_fixed_joints: ${sim.robot.models.isaaclab.merge_fixed_joints}
-    self_collisions: ${sim.robot.models.isaaclab.self_collisions}
-    replace_cylinders_with_capsules: ${sim.robot.models.isaaclab.replace_cylinders_with_capsules}
-    mimic_rigid_properties: ${sim.robot.models.isaaclab.mimic_rigid_properties}

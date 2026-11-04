@@ -11,7 +11,7 @@ def test_cpu_evaluation_resolves_physics_without_rewriting_training_sim():
     profile=resolve_cpu_sim(c,ROOT)
     assert (profile.engine,profile.executor,profile.physics_dt)==('mujoco','cpu',.002)
     assert c.sim.engine=='isaaclab'
-    assert profile.asset_manifest==c.robot.models.mujoco.asset_manifest
+    assert profile.asset_manifest==c.sim.robot.models.mujoco.asset_manifest
 
 
 def test_cpu_profile_cannot_silently_start_training():

@@ -10,7 +10,7 @@ defaults:
   - /task/reward@reward: yaw_turn
   - /algorithm@algorithm: amp_ppo
   - /model/network@network: amp
-  - /learning/reward/amp@amp: default
+  - /task/reward/amp@amp: default
   - /task/initialization@initialization: motion_uniform
   - /task/assistance@assistive_wrench: default
   - /task/randomization@randomization: default

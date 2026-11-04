@@ -21,9 +21,6 @@ class Robot:
     keypoint_positions: Dict[str,List[float]] = field(default_factory=dict)
     soft_joint_limit_factor: float = 0.9
     name: str = MISSING
-    urdf: Optional[str] = None
-    mjcf_manifest: Optional[str] = None
-    actuation: Optional[Dict[str, List[float]]] = None
     joint_names: List[str] = field(default_factory=list)
     tracked_bodies: List[str] = field(default_factory=list)
 
@@ -90,11 +87,9 @@ class Observation:
 class Action:
     scale: Any = None
     clip: Optional[float] = None
-    standing_pose_source: str = 'robot_definition'
     squash: str = 'none'
     clip_target_to_limits: bool = False
     kind: str = MISSING
-    execution_clip: float = 20.0
     previous_action: str = MISSING
 
 
