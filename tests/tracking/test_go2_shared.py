@@ -319,3 +319,16 @@ def test_normalization_changes_invalidate_full_restore_contract():
     assert contract_digest(first.config,policy) != contract_digest(changed.config,policy)
     changed=config(extra=['normalization.world_output_floor.contact_force=2.0'])
     assert contract_digest(first.config,policy) != contract_digest(changed.config,policy)
+
+
+def test_public_world_model_control_feature_is_executed_residual(task):
+    from rl_infra.learning.action.residual import history_value
+    c=OmegaConf.create(OmegaConf.to_container(task.c,resolve=True))
+    c.action.previous_action='executed';c.action.clip=20.;c.action.squash='none'
+    task.c=c
+    world=Dynamics(task,c)
+    s,clock=physical(task);context=task.context()
+    raw=torch.full((4,12),100.)
+    saturated=world.inputs(s,raw,context,clock)
+    at_limit=world.inputs(s,torch.full_like(raw,20.),context,clock)
+    torch.testing.assert_close(saturated,at_limit)

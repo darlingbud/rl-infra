@@ -7,6 +7,7 @@ from rl_infra.environment.task.reference_tracking.rotations import (quat_to_mat,
     so3_exp,so3_log,yaw_mat)
 from rl_infra.learning.network.initialization import apply_init
 from rl_infra.environment.robot.auxiliary import episode_measurement
+from rl_infra.learning.action.residual import history_value
 
 
 class Dynamics(nn.Module):
@@ -42,7 +43,7 @@ class Dynamics(nn.Module):
         tilt=yaw_mat(R).transpose(-1,-2)@R
         # Force vectors are rotated too; no yaw leakage from auxiliary sensors.
         return torch.cat((p[:,2:3],tilt[:,:,0],tilt[:,:,2],local(v),local(w),j,dj,acc,tau,
-                          local(bf),(inv[:,None]@ff.reshape(-1,4,3,1))[...,0].flatten(1),a,self.task.action_target(a,clock),ctx),-1)
+                          local(bf),(inv[:,None]@ff.reshape(-1,4,3,1))[...,0].flatten(1),history_value(a,self.task.c.action),self.task.action_target(a,clock),ctx),-1)
 
     def targets(self,s,s1):
         p,q,v,w,j,dj,acc,tau,bf,ff=self.task.unpack(s)
