@@ -403,6 +403,8 @@ def compose_experiment(root=None, overrides=None) -> ComposedExperiment:
     try:
         with initialize_config_dir(version_base='1.3', config_dir=str(root / 'configs')):
             raw = compose(config_name='config', overrides=overrides)
+        if OmegaConf.select(raw,'sim.purpose') == 'evaluation':
+            raise ConfigurationError('sim=mujoco/cpu is an evaluation-only profile for sim2sim --sim-profile; batched CPU training is not implemented')
         schema, validator, composed_type = Experiment, validate, ComposedExperiment
         if raw.get('runtime') == 'go2_shared':
             from rl_infra.config.go2_shared import Go2Experiment, validate as validate_go2

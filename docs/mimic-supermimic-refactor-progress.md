@@ -70,3 +70,7 @@ The existing CPU/ONNX evaluator previously read native contact centres even for 
 Standard Go2 keypoints are authored once and shared by native and reference robot recipes. Their physical interface is validated. G1 metadata explicitly identifies tracked link origins rather than incorrectly calling them Go2 contact centres. The public policy coordinate contract records the actual point definitions. The initializer also rejects nonfinite adaptive-return temperatures before simulation.
 
 Full CPU suite including this closure: **390 passed, 28 skipped**, 11 subtests, four expected migration warnings. Original RSL compatibility-loop/CPU ONNX end-to-end smoke is pending below; no physical success is claimed from just these unit checks.
+
+CPU execution now has an actual strict `sim/mujoco/cpu.yaml` profile consumed by sim2sim, with engine/executor, asset and timestep recorded separately from the frozen training Sim configuration. Unknown profile fields and engine substitutions fail; selecting the evaluation-only CPU profile for batched training gives an explicit capability error. Full CPU suite: **395 passed, 28 skipped**, 11 subtests.
+
+The original RSL Mimic PPO entry (in a fresh 5fc6211 directory with the pinned vendored fork copied unchanged) completed 2 iterations, restored in a fresh process for one further iteration, and produced validated TorchScript and ONNX exports. A direct CPU full-clip run of that actual export is the remaining acceptance step.

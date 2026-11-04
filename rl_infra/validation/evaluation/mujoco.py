@@ -141,14 +141,16 @@ def run(args, *, frame_callback=None):
     if c.task.provider == 'commanded_yaw_turn':
         raise ValueError('Direct sim2sim currently supports motion-tracking actors only; '
                          'validate commanded-yaw policies with rl_infra.cli.play in Isaac Lab')
-    mj_path = root/c.robot.models.mujoco.asset_manifest
+    from rl_infra.config.cpu_sim import resolve_cpu_sim
+    cpu_sim=resolve_cpu_sim(c,root,getattr(args,'sim_profile',None))
+    mj_path = root/cpu_sim.asset_manifest
     if args.dynamics_model == 'training':
         mj_path = root/'assets/robots/go2/mujoco_training/asset_manifest.json'
     mj_manifest = inspect_model(mj_path)
     if mj_manifest['robot_interface_id'] != c.robot.interface_id:
         raise ValueError('MuJoCo robot interface mismatch')
     public_contract = c.termination.kind == 'height_tilt_v1'
-    model,data,mapping = load_model(mj_path,c.robot.models.mujoco.timestep,
+    model,data,mapping = load_model(mj_path,cpu_sim.physics_dt,
                                     reference_ghost=args.show_reference,
                                     keypoint_positions=c.robot.keypoint_positions if public_contract else None)
     ghost = mapping.get('ghost')
@@ -350,7 +352,8 @@ def run(args, *, frame_callback=None):
         model=str(folder/'policy.onnx'),motion=c.motion.bundle,start_frame=args.start_frame,
         dr_enabled=False,gravity_m_s2=9.81,control_dt=dt,physics_dt=model.opt.timestep,
         observation_angular_velocity_frame='base_link (mjOBJ_XBODY, not inertial/COM axes)',
-        physics_dt_configured=float(c.robot.models.mujoco.timestep),
+        physics_dt_configured=float(cpu_sim.physics_dt),
+        sim_profile=vars(cpu_sim),
         physics_dt_note=('saved training dt is only a reference floor: MuJoCo integrates at'
                          f' min(configured,{MUJOCO_MAX_PHYSICS_TIMESTEP}) s for contact fidelity'),
         onnx_parity_max_abs_error=parity,
@@ -382,6 +385,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('model',type=Path)
     parser.add_argument('--project-root',type=Path,default=Path(__file__).resolve().parents[3])
+    parser.add_argument('--sim-profile',type=Path,help='Strict CPU execution profile; default configs/sim/mujoco/cpu.yaml')
     parser.add_argument('--duration',type=float,default=30.)
     parser.add_argument('--headless',action='store_true')
     parser.add_argument('--video',action='store_true',
