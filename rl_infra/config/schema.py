@@ -55,6 +55,8 @@ class RobotModels:
 
 @dataclass
 class Robot:
+    keypoint_semantics: str = 'standard_foot_link_origin_v1'
+    keypoint_positions: Dict[str,List[float]] = field(default_factory=dict)
     joint_names: List[str] = field(default_factory=list)
     standing_joint_pos: List[float] = field(default_factory=list)
     armature: Any = None  # None preserves model value; scalar or joint-type mapping.

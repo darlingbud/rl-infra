@@ -102,7 +102,7 @@ def _reference_ghost_spec(entrypoint, base_body_name):
             f'scene {entrypoint} does not include a robot with base body {base_body_name!r}')
 
 
-def load_model(path, timestep, reference_ghost=False):
+def load_model(path, timestep, reference_ghost=False, *, keypoint_positions=None):
     import mujoco
     import numpy as np
 
@@ -155,6 +155,12 @@ def load_model(path, timestep, reference_ghost=False):
                'base_body_id': base, 'keybody_names': [p['name'] for p in manifest['contacts']],
                'keybody_parent_ids': body_ids,
                'keybody_local_positions': [p['local_position_m'] for p in manifest['contacts']]}
+    if keypoint_positions is not None:
+        require(set(keypoint_positions)==set(mapping['keybody_names']), 'mujoco.keypoints','keypoint set mismatch')
+        points=[keypoint_positions[name] for name in mapping['keybody_names']]
+        require(np.asarray(points).shape==(len(body_ids),3) and np.isfinite(points).all(),
+                'mujoco.keypoints','expected finite local three-vectors')
+        mapping['keybody_local_positions']=[list(p) for p in points]
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
     require(np.isfinite(data.qpos).all(), 'mujoco.state', 'non-finite initial state')

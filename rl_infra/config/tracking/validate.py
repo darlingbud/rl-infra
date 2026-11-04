@@ -15,7 +15,7 @@ def validate(c):
     init,dr = c.initialization,c.randomization
     check(init.strategy in ('return_adaptive_v1','uniform','first_frame'), 'initialization.strategy', 'unsupported reference sampling strategy')
     check(type(init.bin_frames) is int and init.bin_frames > 0,'initialization.bin_frames','positive integer required')
-    check(init.return_temperature > 0 and 0 < init.probability_ema_alpha <= 1 and 0 < init.return_ema_alpha <= 1,
+    check(math.isfinite(init.return_temperature) and init.return_temperature > 0 and 0 < init.probability_ema_alpha <= 1 and 0 < init.return_ema_alpha <= 1,
           'initialization','invalid adaptive sampling scales')
     weights=[init.uniform_weight,init.current_weight,init.history_weight]
     check(all(v >= 0 and math.isfinite(v) for v in weights) and math.isclose(sum(weights),1.),
@@ -58,13 +58,16 @@ def validate(c):
     profile = reference_robot(c.robot.name)
     check(list(c.robot.joint_names) == profile['joint_names'], 'robot.joint_names', 'reference robot SDK order mismatch')
     check(list(c.robot.tracked_bodies) == profile['tracked_bodies'], 'robot.tracked_bodies', 'reference tracked-body order mismatch')
-    check(c.robot.keypoint_semantics in ('native_contact_center_v1','standard_foot_link_origin_v1'),
+    check(c.robot.keypoint_semantics in ('native_contact_center_v1','standard_foot_link_origin_v1','tracked_link_origins_v1'),
           'robot.keypoint_semantics','unknown keypoint geometry')
     if c.robot.keypoint_semantics == 'standard_foot_link_origin_v1':
+        from rl_infra.config.capabilities import validate_standard_go2_keypoints
+        validate_standard_go2_keypoints(c.robot)
         check(set(c.robot.keypoint_positions)==set(profile['tracked_bodies'][1:]) and
               all(len(v)==3 and all(math.isfinite(x) for x in v) for v in c.robot.keypoint_positions.values()),
               'robot.keypoint_positions','standard keypoints require one explicit three-vector per foot')
     if c.robot.name == 'go2_12dof_reference':
+        check(c.robot.keypoint_semantics != 'tracked_link_origins_v1','robot.keypoint_semantics','Go2 requires an explicit foot point definition')
         check(c.sim.backend == 'mujoco_warp' and c.motion.format == 'board_npz',
               'robot.name', 'Go2 reference adaptation requires Warp and board_npz')
         check(c.robot.urdf is None and c.robot.mjcf_manifest is not None,

@@ -1,0 +1,7 @@
+# Standard Go2 foot link origins, relative to each corresponding calf frame.
+keypoint_semantics: standard_foot_link_origin_v1
+keypoint_positions:
+  FL_foot: [0.0, 0.0, -0.213]
+  FR_foot: [0.0, 0.0, -0.213]
+  RL_foot: [0.0, 0.0, -0.213]
+  RR_foot: [0.0, 0.0, -0.213]

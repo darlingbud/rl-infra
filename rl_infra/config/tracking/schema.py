@@ -11,7 +11,7 @@ from rl_infra.config.schema import Collection, Machine, Termination, TrackingMet
 
 @dataclass
 class Robot:
-    keypoint_semantics: str = 'native_contact_center_v1'
+    keypoint_semantics: str = 'tracked_link_origins_v1'
     keypoint_positions: Dict[str,List[float]] = field(default_factory=dict)
     soft_joint_limit_factor: float = 0.9
     name: str = MISSING

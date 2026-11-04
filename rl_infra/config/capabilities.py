@@ -16,3 +16,12 @@ def validate_tracking_protocol(c):
     from omegaconf import OmegaConf
     check(OmegaConf.to_container(c.tracking,resolve=True)==asdict(TrackingMetrics()),'tracking',
           'unsupported tracking protocol; do not relabel historical RMS/mean data')
+
+
+def validate_standard_go2_keypoints(robot):
+    from rl_infra.environment.robot.definitions import GO2_KEYPOINT_POSITIONS
+    from rl_infra.config.runtime import check
+    check(robot.keypoint_semantics == 'standard_foot_link_origin_v1' and
+          set(robot.keypoint_positions)==set(GO2_KEYPOINT_POSITIONS) and
+          all(tuple(robot.keypoint_positions[k])==v for k,v in GO2_KEYPOINT_POSITIONS.items()),
+          'robot.keypoint_positions','standard Go2 foot-link origins must match the declared robot interface')

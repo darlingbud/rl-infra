@@ -74,6 +74,8 @@ def validate(c: DictConfig) -> None:
               c.reward.zest.transition_height_error_m == c.termination.height_error_m and
               c.reward.zest.transition_tilt_error == c.termination.tilt_error,
               'termination', 'control_transition_v1 requires the public termination thresholds; override termination, not reward aliases')
+    from rl_infra.config.capabilities import validate_standard_go2_keypoints
+    validate_standard_go2_keypoints(c.robot)
     from rl_infra.environment.robot.definitions import GO2_JOINT_NAMES
     check(len(c.robot.standing_joint_pos)==12 and all(math.isfinite(v) for v in c.robot.standing_joint_pos),'robot.standing_joint_pos','requires 12 finite standard-order standing positions')
     check(list(c.robot.joint_names) == list(GO2_JOINT_NAMES),'robot.joint_names','expected Go2 standard FL/FR/RL/RR hip/thigh/calf order')

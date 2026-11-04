@@ -1,3 +1,4 @@
+keypoint_semantics: native_contact_center_v1
 name: go2_12dof_reference
 mjcf_manifest: ${sim.robot.mjcf_manifest}
 # Explicit MuJoCo control/passive dynamics, in SDK joint order.

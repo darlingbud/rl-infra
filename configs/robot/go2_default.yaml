@@ -1,3 +1,6 @@
+defaults:
+  - go2_keypoints
+  - _self_
 standing_joint_pos: [0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5]
 joint_names: [FL_hip_joint, FL_thigh_joint, FL_calf_joint, FR_hip_joint, FR_thigh_joint, FR_calf_joint, RL_hip_joint, RL_thigh_joint, RL_calf_joint, RR_hip_joint, RR_thigh_joint, RR_calf_joint]
 # Go2 完整配置：合并原 go2 -> go2_dual -> go2_mimic 的有效参数。

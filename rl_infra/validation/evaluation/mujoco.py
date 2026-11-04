@@ -147,8 +147,10 @@ def run(args, *, frame_callback=None):
     mj_manifest = inspect_model(mj_path)
     if mj_manifest['robot_interface_id'] != c.robot.interface_id:
         raise ValueError('MuJoCo robot interface mismatch')
+    public_contract = c.termination.kind == 'height_tilt_v1'
     model,data,mapping = load_model(mj_path,c.robot.models.mujoco.timestep,
-                                    reference_ghost=args.show_reference)
+                                    reference_ghost=args.show_reference,
+                                    keypoint_positions=c.robot.keypoint_positions if public_contract else None)
     ghost = mapping.get('ghost')
     inertial_report = None
     if args.dynamics_model == 'training':
@@ -217,6 +219,10 @@ def run(args, *, frame_callback=None):
     ref_feet=[r['body_names'].tolist().index(n) for n in c.task.foot_names]
     def feet():
         return np.array([data.xpos[mapping['keybody_parent_ids'][i]]+data.xmat[mapping['keybody_parent_ids'][i]].reshape(3,3)@np.asarray(mapping['keybody_local_positions'][i]) for i in foot_order])
+    public_tracking=None
+    if public_contract:
+        from rl_infra.validation.evaluation.public_tracking import CpuTransitionTracking
+        public_tracking=CpuTransitionTracking(r,base,ref_feet,builder.sample_dt)
     initial_fk_error=float(np.linalg.norm(feet()-r['body_pos_w'][frame,ref_feet],axis=-1).max())
     stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
     output=args.output or root/'outputs'/'sim2sim'/f'{c.name}-{stamp}'
@@ -270,6 +276,10 @@ def run(args, *, frame_callback=None):
                 reference_time=builder.times(step,[1])
                 reference_pos=sample(r['body_pos_w'],reference_time,builder.sample_dt)[0]
                 reference_quat=sample(r['body_quat_w'][:,base],reference_time,builder.sample_dt,quaternion=True)[0]
+                if public_tracking is not None:
+                    reference_snapshot=public_tracking.sample(reference_time)
+                    reference_pos=reference_snapshot['body_pos_w'][0].numpy()
+                    reference_quat=reference_snapshot['body_quat_w'][0,base].numpy()
                 error=(feet()-data.xpos[base_id])@quaternion_matrix(data.xquat[base_id])-\
                       (reference_pos[ref_feet]-reference_pos[base])@quaternion_matrix(reference_quat)
                 norms=np.linalg.norm(error,axis=-1)
@@ -304,6 +314,11 @@ def run(args, *, frame_callback=None):
                     all_feet_within_2cm=int((norms<=.02).all()),base_height_error_m=float(height),
                     torque_saturation_fraction=float(np.mean(saturation)))
                 row.update({f'threshold_{name}':int(value) for name,value in failed.items()})
+                if public_tracking is not None:
+                    current=public_tracking.current(data.xpos[base_id],data.xquat[base_id],data.qvel[bv:bv+3],
+                        quaternion_matrix(data.xquat[base_id])@base_angular_velocity(model,data,base_id),
+                        data.qpos[qi],data.qvel[vi],feet())
+                    row.update(public_tracking.record(current,reference_snapshot,any(failed.values())))
                 if any(failed.values()):
                     threshold_steps += 1
                     if first_threshold_s is None: first_threshold_s=(step+1)*dt
@@ -356,6 +371,8 @@ def run(args, *, frame_callback=None):
             scope='display/replay only: the export, its saved configuration and the trained policy contract are unchanged',
             note='the policy was trained under the training values; this is not a validation result')
             if viewing_changes else None))
+    if public_tracking is not None:
+        result.update(public_tracking.finish(),keypoint_semantics=c.robot.keypoint_semantics)
     (output/'result.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps({'output':str(output),**result},indent=2))
     return 0 if status in ('completed','viewer_closed','motion_end') else 2

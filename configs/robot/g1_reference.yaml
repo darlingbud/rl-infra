@@ -1,3 +1,4 @@
+keypoint_semantics: tracked_link_origins_v1
 name: g1_29dof_reference
 urdf: ${sim.robot.urdf}
 joint_names: [

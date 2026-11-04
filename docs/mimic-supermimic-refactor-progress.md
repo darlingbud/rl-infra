@@ -62,3 +62,11 @@ Additional implementation checks: zero-error tracking gradients are finite; nati
 Final implementation CPU acceptance: **386 passed, 28 skipped**, 11 subtests, four expected compatibility warnings. The final no-fallback asset-construction guard also passed the focused route/G1-initialization suite (33 passed). Final-source Warp PPO physical revalidation is still required after the dimension fix.
 
 The public native world model's residual feature now also uses the executed residual, so saturated raw actions do not describe different physical controls. A metamorphic test verifies raw 100 and boundary 20 give identical dynamics inputs in the public contract; historical raw-action recipes retain their input behavior. Final full CPU suite after this change: **387 passed, 28 skipped**, 11 subtests, four expected migration warnings.
+
+## CPU evaluation closure
+
+The existing CPU/ONNX evaluator previously read native contact centres even for a public foot-link task. Public recipes now pass the declared robot points into the MuJoCo address adapter, leaving collision geoms and inertials unchanged. The CPU evaluator uses the same continuous sampler, physical_tracking_v1 errors and reductions, retains the terminal transition and masks continued viewing after first failure. Legacy backend_native viewing keeps its historical contact-point measurements. A real MuJoCo FK test directly matches Board foot origins and separately demonstrates the original 2 mm point separation; a terminal/tail test exercises the CPU metrics adapter.
+
+Standard Go2 keypoints are authored once and shared by native and reference robot recipes. Their physical interface is validated. G1 metadata explicitly identifies tracked link origins rather than incorrectly calling them Go2 contact centres. The public policy coordinate contract records the actual point definitions. The initializer also rejects nonfinite adaptive-return temperatures before simulation.
+
+Full CPU suite including this closure: **390 passed, 28 skipped**, 11 subtests, four expected migration warnings. Original RSL compatibility-loop/CPU ONNX end-to-end smoke is pending below; no physical success is claimed from just these unit checks.

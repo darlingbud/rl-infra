@@ -53,6 +53,7 @@ def test_changes_to_shared_fields_are_not_hidden():
     'execution.policy_microbatch=8192', 'train.resume_mode=full',
     'train.checkpoint=/tmp/model.pt', 'normalization.critic_source=real_only',
     'normalization.epsilon=.nan', 'reward.body_ori_std=.inf',
+    'initialization.return_temperature=.inf',
     '+algorithm.typo=1', '+task.python_target=bad.module',
     'algorithm.ppo={rollout_steps:24,epochs:5,minibatches:4,clip:0.2,entropy_coefficient:0.005}',
 ])
