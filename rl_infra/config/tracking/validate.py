@@ -141,6 +141,8 @@ def validate(c):
     actual_clip=execution_clip(c.action)
     check(actual_clip is not None and math.isfinite(actual_clip) and actual_clip>0,'action.clip','positive finite execution clip required')
     if c.action.kind in ('reference_residual','default_pose_residual'):
+        check(c.action.execution_clip is None or c.action.execution_clip==c.action.clip,
+              'action.execution_clip','legacy clip alias must match action.clip')
         check(c.action.clip is not None and math.isfinite(c.action.clip) and c.action.clip>0,
               'action.clip','tracking canonical modes require an explicit positive execution clip')
     check(c.action.kind != 'reference_pose_scaled_residual' or c.robot.name == 'go2_12dof_reference',

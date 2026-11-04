@@ -45,6 +45,9 @@ def test_legacy_read_alias_cannot_conflict_with_the_public_controls():
     c=OmegaConf.create(OmegaConf.to_container(compose_experiment(overrides=['experiment=supermimic_go2_warp54_mimic']).config,resolve=True))
     c.robot.actuation.kp[0]=99.
     with pytest.raises(ConfigurationError,match='read aliases'):validate(c)
+    c.robot.actuation.kp[0]=20.
+    c.action.execution_clip=19.
+    with pytest.raises(ConfigurationError,match='legacy clip alias'):validate(c)
 
 
 def test_scalar_map_and_vector_control_overrides_keep_strict_unknown_fields():
