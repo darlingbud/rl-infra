@@ -83,7 +83,7 @@ def validate(c):
     check(c.algorithm.schedule == 'fixed', 'algorithm.schedule', 'go2_shared requires fixed learning rate')
     check(c.network.noise_std_mode == 'fixed', 'network.noise_std_mode', 'shared comparison uses fixed exploration')
     check(c.observation.normalization == 'running', 'observation.normalization', 'expected running')
-    check(c.action.kind == 'reference_residual', 'action.kind', 'requires reference residual')
+    check(c.action.kind in ('reference_residual','default_pose_residual'), 'action.kind', 'requires a residual action')
     check(c.reward.zest.torque_source == 'computed', 'reward.zest.torque_source', 'only computed torque is supervised')
     check(c.robot.actuator_kind == 'ideal_pd', 'robot.actuator_kind',
           'first Go2 integration supports static-limit IdealPD; dynamic torque envelope needs extra supervision')

@@ -96,6 +96,9 @@ class MotionLib:
     def _initialize(self, ps, qs, js, lens, kin, device, velocities=None):
         if not lens or not (len(ps) == len(qs) == len(js) == len(lens)) or any(n < 2 for n in lens):
             raise ValueError('Motion library requires complete clips of at least two frames')
+        from rl_infra.environment.motion.contract import TrajectoryContract
+        self.contract = TrajectoryContract(1/CONTROL_DT,tuple(kin.joint_names),
+                                          tuple([kin.body_names[i] for i in kin.tracked_idx]),[kin.body_names[i] for i in kin.tracked_idx][0])
         self.clip_len = torch.tensor(lens, device=device)
         self.clip_start = torch.cumsum(
             torch.cat(
@@ -207,9 +210,8 @@ class MotionLib:
 
     def future_frames(self, f: torch.Tensor, K: int) -> torch.Tensor:
         """Frames f+1..f+K clamped to the clip's last frame, shape (B, K)."""
-        end = self.clip_end[self.clip_id[f]]
-        fut = f.unsqueeze(-1) + torch.arange(1, K + 1, device=f.device)
-        return torch.minimum(fut, end.unsqueeze(-1))
+        from rl_infra.environment.motion.sampling import offset_frames
+        return offset_frames(f,torch.arange(1,K+1,device=f.device),self.clip_id,self.clip_start,self.clip_end)
 
     def goal(self, f: torch.Tensor, K: int) -> torch.Tensor:
         """Goal features from the reference only: K future frames relative to the current reference frame."""

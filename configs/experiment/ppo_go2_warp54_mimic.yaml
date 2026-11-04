@@ -1,0 +1,11 @@
+# @package _global_
+# Same physical Go2 task on Warp; PPO owns only its rollout/update method.
+defaults:
+  - ppo_g1_reference
+  - override /environment/robot@robot: go2_reference
+  - override /environment/sim@sim: reference_go2_warp
+  - override /environment/motion@motion: board54_reference
+  - override /learning/action@action: reference_tracking_residual
+  - override /learning/reward@reward: go2_control_transition
+  - _self_
+name: ppo_go2_warp54_mimic

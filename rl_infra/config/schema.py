@@ -454,11 +454,19 @@ class Logging:
 
 
 @dataclass
+class Termination:
+    kind: str = 'backend_native'
+    height_error_m: float = 0.15
+    tilt_error: float = 0.8
+
+
+@dataclass
 class Experiment:
     schema_version: str = MISSING
     name: str = MISSING
     logging: Logging = field(default_factory=Logging)
     task: Task = field(default_factory=Task)
+    termination: Termination = field(default_factory=Termination)
     robot: Robot = field(default_factory=Robot)
     motion: Motion = field(default_factory=Motion)
     rsi: RSI = field(default_factory=RSI)

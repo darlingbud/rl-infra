@@ -170,28 +170,18 @@ class MDP:
     def termination(self, S, f) -> torch.Tensor:
         if self.zest_reward is not None and self.zest_reward.zest.input_semantics == 'control_transition_v1':
             from types import SimpleNamespace
-            from rl_infra.learning.reward.control_transition import failure_reasons
+            from rl_infra.environment.task.termination import failure_reasons
             current = SimpleNamespace(base_pos_w=S[0],base_quat_w=mat_to_quat(S[1]))
             reference = SimpleNamespace(base_pos_w=self.motion.root_p[f],base_quat_w=mat_to_quat(self.motion.root_R[f]))
             return torch.stack(list(failure_reasons(current,reference,self.zest_reward.zest).values())).any(0)
-        p, R = S[0], S[1]
-        rp, rR = self.motion.root_p[f], self.motion.root_R[f]
-        e_z = (rp[..., 2] - p[..., 2]).abs()
-        e_tilt = (rR[..., 2, 2] - R[..., 2, 2]).abs()
-        return (e_z > self.cfg.term_height) | (e_tilt > self.cfg.term_tilt)
+        from rl_infra.environment.task.termination import height_tilt_errors, height_tilt_failure
+        h,t = height_tilt_errors(S[0],S[1][...,2,2],self.motion.root_p[f],self.motion.root_R[f][...,2,2])
+        return torch.stack(list(height_tilt_failure(h,t,self.cfg.term_height,self.cfg.term_tilt).values())).any(0)
 
-    def soft_termination(
-        self, S, f, tz: float = 0.02, tt: float = 0.04
-    ) -> torch.Tensor:
-        """Differentiable termination probability for imagined rollouts."""
-        p, R = S[0], S[1]
-        rp, rR = self.motion.root_p[f], self.motion.root_R[f]
-        e_z = (rp[..., 2] - p[..., 2]).abs()
-        e_tilt = (rR[..., 2, 2] - R[..., 2, 2]).abs()
-        alive = (1 - torch.sigmoid((e_z - self.cfg.term_height) / tz)) * (
-            1 - torch.sigmoid((e_tilt - self.cfg.term_tilt) / tt)
-        )
-        return 1 - alive
+    def soft_termination(self, S, f, tz: float = 0.02, tt: float = 0.04):
+        from rl_infra.environment.task.termination import height_tilt_errors, soft_failure
+        h,t = height_tilt_errors(S[0],S[1][...,2,2],self.motion.root_p[f],self.motion.root_R[f][...,2,2])
+        return soft_failure(h,t,self.cfg.term_height,self.cfg.term_tilt,tz,tt)
 
     def critic_features(self, S, f, xi) -> torch.Tensor:
         """Critic input: invariant state, goal, sim context, and robot-vs-reference errors."""

@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional
 
 from omegaconf import MISSING
 
-from rl_infra.config.schema import Collection, Machine, Reward as MimicReward
+from rl_infra.config.schema import Collection, Machine, Termination, Reward as MimicReward
 
 
 @dataclass
@@ -203,6 +203,7 @@ class TrackingExperiment:
     sim: Simulation = field(default_factory=Simulation)
     motion: Motion = field(default_factory=Motion)
     task: Task = field(default_factory=Task)
+    termination: Termination = field(default_factory=Termination)
     observation: Observation = field(default_factory=Observation)
     action: Action = field(default_factory=Action)
     # compose_experiment installs the strict reward schema selected by kind.

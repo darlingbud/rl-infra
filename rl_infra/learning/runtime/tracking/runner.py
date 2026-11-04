@@ -97,6 +97,7 @@ def evaluate(c, model, motion, mdp, policy):
                   'per_clip_scores':scores.tolist(),'executed_transitions':executed.tolist(),
                   'planned_transitions':planned.tolist(),'failed_clips':int(env.failed_eval.sum()),
                   'complete':bool(env.done_eval.all()),'physics_status':env.status_summary()}
+        result['tracking_semantics'] = 'physical_tracking_v1'
         result['tracking'] = {key:float((value/executed.clamp_min(1)).mean()) for key,value in tracking_sums.items()}
         result.update(
             scope='Training-set benchmark; deterministic complete clips starting at frame zero',
@@ -379,11 +380,11 @@ def run(experiment, output):
                                            for key in tracking_keys]).tolist()
             tracking_metrics = dict(zip(tracking_keys,tracking_values))
             record = clock | {'training_wall_s':elapsed(),'real_mean_step_reward':mean_reward,'metrics':metrics,
-                              'phase':phase,'phase_timings':step_timing,'tracking':tracking_metrics}
+                              'phase':phase,'phase_timings':step_timing,'tracking_semantics':'physical_tracking_v1','tracking':tracking_metrics}
             if pressure is not None:
                 record['cache_pressure'] = pressure.summary()
             with (output/'metrics.jsonl').open('a') as stream: stream.write(json.dumps(record,allow_nan=False)+'\n')
-            for key,value in tracking_metrics.items(): writer.add_scalar('Tracking/'+key,value,clock['real_vector_steps'])
+            for key,value in tracking_metrics.items(): writer.add_scalar('Tracking/physical_tracking_v1/'+key,value,clock['real_vector_steps'])
             for key,value in clock.items(): writer.add_scalar('clock/'+key,value,clock['real_vector_steps'])
             writer.add_scalar('reward/real_mean_step_reward',mean_reward,clock['real_vector_steps'])
             writer.add_scalar('reward/real_normalized_mean_step_reward',mean_reward/mdp.max_step_reward,clock['real_vector_steps'])

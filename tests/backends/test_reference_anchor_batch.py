@@ -22,14 +22,14 @@ def test_54_clips_use_per_environment_anchors_not_clip_index():
     q=torch.arange(54).float().repeat_interleave(3)[:,None].expand(-1,12)/100
     reference=dict(body_pos_w=pos,body_quat_w=quat,body_lin_vel_w=torch.zeros_like(pos),
                    body_ang_vel_w=torch.zeros_like(pos),joint_pos=q,joint_vel=torch.zeros_like(q),contact_state=torch.zeros(162,4))
-    env=SimpleNamespace(is_yaw_turn=False,reference=reference,clip_ids=torch.tensor([53,17,0,53]),
+    env=SimpleNamespace(is_yaw_turn=False,transition_reward=False,reference=reference,clip_ids=torch.tensor([53,17,0,53]),
         clip_starts=starts,clip_layout=counts,clip_frame_counts=torch.tensor(counts),
         clip_period_s=torch.full((54,),.06),clip_periodic=torch.zeros(54,dtype=torch.bool),
         rsi_start_frames=torch.zeros(n,dtype=torch.long),metric_steps=torch.zeros(n,dtype=torch.long),
         sample_dt=.02,step_dt=.02,raw=torch.zeros(n,12),previous=torch.zeros(n,12),
         anchor_yaw=torch.zeros(n),anchor_offset=torch.tensor([[1.,0,0],[2.,0,0],[3.,0,0],[4.,0,0]]),
         project_config=SimpleNamespace(task=SimpleNamespace(episode_length_s=10),
-            action=SimpleNamespace(squash='none',clip=None,clip_target_to_limits=False)),
+            action=SimpleNamespace(kind='reference_residual',squash='none',clip=None,clip_target_to_limits=False)),
         action_lower=torch.full((12,),-4.),action_upper=torch.full((12,),4.),action_scale=torch.ones(12)*.1,
         dr=SimpleNamespace(step=lambda:None),assistance=None)
     namespace['_pre_physics_step'](env,torch.zeros(n,12))

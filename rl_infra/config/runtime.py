@@ -64,6 +64,11 @@ def validate(c: DictConfig) -> None:
     from rl_infra.config.collection import validate_collection
 
     check(c.schema_version in ('1.0','2.0'), 'schema_version', 'unsupported version')
+    if c.reward.zest is not None and c.reward.zest.input_semantics == 'control_transition_v1':
+        check(c.termination.kind == 'height_tilt_v1' and
+              c.reward.zest.transition_height_error_m == c.termination.height_error_m and
+              c.reward.zest.transition_tilt_error == c.termination.tilt_error,
+              'termination', 'control_transition_v1 requires the public termination thresholds; override termination, not reward aliases')
     is_amp = c.algorithm.name == 'amp_ppo'
     check((c.algorithm.runner == 'amp_on_policy') == is_amp, 'algorithm.runner',
           'amp_ppo requires amp_on_policy; other algorithms require on_policy')

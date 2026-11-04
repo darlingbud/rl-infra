@@ -10,7 +10,7 @@ from rl_infra.config.runtime import ComposedExperiment, ConfigurationError, chec
 from .validate import resolved_contract, minimum_motion_frames
 
 
-SHARED_GROUPS = ('robot', 'sim', 'motion', 'task', 'observation', 'action', 'reward', 'network', 'normalization')
+SHARED_GROUPS = ('robot', 'sim', 'motion', 'task', 'termination', 'observation', 'action', 'reward', 'network', 'normalization')
 
 
 def shared_configuration(c):

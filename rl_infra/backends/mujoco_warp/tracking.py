@@ -50,6 +50,12 @@ class WarpTrackingBackend:
         self.robot_name = getattr(mdp, 'robot_name', 'g1_29dof_reference')
         profile = getattr(mdp, 'actuation_profile', None) or reference_robot(self.robot_name)
         self.actuation_profile = profile
+        from rl_infra.backends.mujoco.joint_mapping import JointMapping
+        self.mapping = JointMapping.from_model(model, profile['joint_names'])
+        if self.mapping.base_qpos != 0 or self.mapping.base_qvel != 0:
+            raise ValueError('Warp collector requires the free base at the first generalized coordinates')
+        indices = self.mapping.torch_indices(device)
+        self.qi, self.vi, self.ai = (indices[k] for k in ('qpos_indices','qvel_indices','actuator_ids'))
         self.num_joints = len(profile['joint_names'])
         n = self.num_joints
         self.default_q = torch.tensor(profile['default_q'], device=device)
@@ -66,7 +72,7 @@ class WarpTrackingBackend:
             self.model.opt.warn_overflow = 0
             initial = mujoco.MjData(model)
             initial.qpos[:3] = [0, 0, 1.0]
-            initial.qpos[7:] = self.default_q.cpu().numpy()
+            initial.qpos[list(self.mapping.qpos_indices)] = self.default_q.cpu().numpy()
             mujoco.mj_forward(model, initial)
             self.data = mjw.put_data(
                 model, initial, nworld=num_envs, nconmax=nconmax, njmax=njmax
@@ -147,8 +153,8 @@ class WarpTrackingBackend:
             rotation,
             self.qvel[:, :3].clone(),
             angular,
-            self.qpos[:, 7:].clone(),
-            self.qvel[:, 6:].clone(),
+            self.qpos[:, self.qi].clone(),
+            self.qvel[:, self.vi].clone(),
         )
 
     def sample_frames(self, n):
@@ -198,16 +204,17 @@ class WarpTrackingBackend:
         mask[ids] = True
         with wp.ScopedDevice(self.device), wp.ScopedStream(self.stream):
             mjw.reset_data(self.model, self.data, wp.from_torch(mask))
-        self.qpos[ids] = torch.cat((p, mat_to_quat(rotation), q), -1)
-        self.qvel[ids] = torch.cat(
+        self.qpos[ids, :7] = torch.cat((p, mat_to_quat(rotation)), -1)
+        self.qpos[ids[:,None], self.qi] = q
+        self.qvel[ids, :6] = torch.cat(
             (
                 v,
                 (rotation.transpose(-1, -2) @ w.unsqueeze(-1)).squeeze(-1),
-                qd,
             ),
             -1,
         )
-        self.ctrl[ids] = q
+        self.qvel[ids[:,None], self.vi] = qd
+        self.ctrl[ids[:,None], self.ai] = q
         self.f[ids], self.ep_step[ids], self.a_prev[ids] = frames, 0, 0.0
         self.start_bin[ids] = bins
         self.ep_disc_ret[ids], self.ep_ret[ids] = 0.0, 0.0
@@ -238,7 +245,7 @@ class WarpTrackingBackend:
             self.qpos[ids, 3:7] = torch.tensor(
                 [1.0, 0.0, 0.0, 0.0], device=self.device
             )
-            self.qpos[ids, 7:] = self.default_q
+            self.qpos[ids[:,None], self.qi] = self.default_q
             self.qvel[ids] = 0.0
             action = torch.where(self.done_eval[:, None], 0.0, action)
         state, frame = self.state(), self.f.clone()
@@ -255,7 +262,7 @@ class WarpTrackingBackend:
             reference_q = self.motion.q[target_frame]
         action, target = transform(raw_action, context, execution_clip=self.execution_clip,
                                    robot_name=self.robot_name, profile=self.actuation_profile, reference_q=reference_q)
-        self.ctrl.copy_(target)
+        self.ctrl[:, self.ai] = target
         with wp.ScopedDevice(self.device), wp.ScopedStream(self.stream):
             if self.graph is None:
                 self._advance()

@@ -5,11 +5,12 @@ import torch
 def action_target(raw, reference, config, lower, upper, *, scale=None):
     if not torch.isfinite(raw).all():
         raise ValueError('non-finite raw action')
-    residual = torch.tanh(raw) if config.squash == 'tanh' else raw
-    if config.clip is not None:
-        residual = residual.clamp(-config.clip, config.clip)
-    target = reference + (config.scale if scale is None else scale) * residual
-    return target.clamp(lower, upper) if getattr(config, 'clip_target_to_limits', True) else target
+    from .residual import construct
+    return construct(raw,reference,config.scale if scale is None else scale,
+                     squash=config.squash,clip=config.clip,
+                     clip_target_to_limits=getattr(config,'clip_target_to_limits',True),
+                     lower=lower,upper=upper)[1]
+
 
 
 from rl_infra.policy.contract import interface, validate_interface

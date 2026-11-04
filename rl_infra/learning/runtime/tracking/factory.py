@@ -29,6 +29,8 @@ def make_task(c, kinematics, motion, *, device):
                         w_action_rate=r.action_rate_weight, w_joint_limit=r.joint_limit_weight,
                         soft_limit_factor=r.soft_limit_factor, term_height=c.task.height_error_m,
                         term_tilt=c.task.tilt_error)
+    if c.termination.kind == 'height_tilt_v1':
+        cfg.term_height, cfg.term_tilt = c.termination.height_error_m, c.termination.tilt_error
     profile = reference_robot(c.robot.name)
     if c.robot.actuation is not None:
         profile.update({key:list(values) for key, values in c.robot.actuation.items()})

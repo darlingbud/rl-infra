@@ -19,6 +19,9 @@ from rl_infra.validation.evaluation.reference_tracking.scoring import (
 
 
 class FixtureKinematics:
+    joint_names = [f"joint_{i}" for i in range(29)]
+    body_names = [f"body_{i}" for i in range(14)]
+    tracked_idx = list(range(14))
     q_lo = torch.full((29,), -2.0)
     q_hi = torch.full((29,), 2.0)
 

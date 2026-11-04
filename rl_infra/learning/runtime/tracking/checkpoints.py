@@ -45,10 +45,15 @@ def make_contract(experiment, runtime):
                  'learning/action/reference_tracking.py','learning/observation/reference_tracking.py',
                  'learning/reward/reference_tracking.py','learning/reward/reference_mimic.py',
                  'learning/reward/tracking.py','learning/reward/control_transition.py','config/reward.py','environment/robot/quaternion.py',
-                 'policy/reference_tracking.py'):
+                 'policy/reference_tracking.py','environment/task/termination.py',
+                 'environment/motion/sampling.py','environment/motion/contract.py',
+                 'learning/action/residual.py','learning/metrics/physical_tracking.py',
+                 'backends/mujoco/joint_mapping.py'):
         path = experiment.root/'rl_infra'/name
         code[str(path.relative_to(experiment.root))] = file_digest(path)
-    return {'shared_configuration':shared_configuration(c),
+    return {'state_semantics':'trajectory_v1', 'tracking_semantics':'physical_tracking_v1',
+        'resolved_configuration':OmegaConf.to_container(c,resolve=True),
+        'shared_configuration':shared_configuration(c),
         'algorithm':OmegaConf.to_container(c.algorithm,resolve=True),'num_envs':c.train.num_envs,
         'seed':c.train.seed,'runtime':runtime,'precision':c.execution.precision,
         'compile':c.execution.compile,'capture_graph':c.execution.capture_graph,
@@ -69,7 +74,7 @@ def restore(bundle, contract, learner, env, schedule, *, mode):
         raise ValueError('Unsupported tracking recovery mode')
     saved = bundle.get('contract')
     if not isinstance(saved,dict): raise ValueError('Checkpoint lacks an identity contract')
-    keys = ('shared_configuration','input_sha256') if mode == 'weights_only' else contract.keys()
+    keys = ('shared_configuration','input_sha256') if mode == 'weights_only' else [key for key in contract if key != 'resolved_configuration']
     changed = [key for key in keys if saved.get(key) != contract[key]]
     if changed: raise ValueError(f'Checkpoint contract changed: {changed}')
     # Prevalidate state keys, sizes and numeric values before model mutation.

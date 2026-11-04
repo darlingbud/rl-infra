@@ -112,8 +112,6 @@ def build_model(urdf, output, *, self_collisions, physics_dt, robot_name="g1_29d
         raise ValueError(
             f"Unexpected reference model dimensions: {model.nq}/{model.nv}/{model.nu}"
         )
-    if [model.joint(i).name for i in range(1, model.njnt)] != names:
-        raise ValueError(
-            "MuJoCo joint order differs from the declared reference data order"
-        )
+    from rl_infra.backends.mujoco.joint_mapping import JointMapping
+    JointMapping.from_model(model, names)
     return model

@@ -30,14 +30,7 @@ def yaw_quat(yaw):
     return out
 
 
-def quat_mul(left, right):
-    """wxyz 四元数乘法 left⊗right（先 right 后 left）。"""
-    lw, lx, ly, lz = left[..., 0], left[..., 1], left[..., 2], left[..., 3]
-    rw, rx, ry, rz = right[..., 0], right[..., 1], right[..., 2], right[..., 3]
-    return torch.stack((lw*rw-lx*rx-ly*ry-lz*rz,
-                        lw*rx+lx*rw+ly*rz-lz*ry,
-                        lw*ry-lx*rz+ly*rw+lz*rx,
-                        lw*rz+lx*ry-ly*rx+lz*rw), dim=-1)
+from rl_infra.environment.robot.quaternion import multiply as quat_mul
 
 
 def rotate_xy(vector, yaw):

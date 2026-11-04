@@ -74,6 +74,6 @@ def build_native_model(manifest_path, output, *, robot, sim):
     model = mujoco.MjModel.from_xml_path(str(output))
     if (model.nq, model.nv, model.nu) != (19,18,12):
         raise ValueError('Unexpected native Go2 dimensions')
-    if [model.joint(i).name for i in range(1,model.njnt)] != list(robot.joint_names):
-        raise ValueError('Native Go2 joint order mismatch')
+    from rl_infra.backends.mujoco.joint_mapping import JointMapping
+    JointMapping.from_model(model, robot.joint_names)
     return model

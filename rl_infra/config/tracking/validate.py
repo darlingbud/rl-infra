@@ -33,8 +33,8 @@ def validate(c):
     check(list(c.robot.joint_names) == profile['joint_names'], 'robot.joint_names', 'reference robot SDK order mismatch')
     check(list(c.robot.tracked_bodies) == profile['tracked_bodies'], 'robot.tracked_bodies', 'reference tracked-body order mismatch')
     if c.robot.name == 'go2_12dof_reference':
-        check(c.algorithm.name == 'supermimic' and c.sim.backend == 'mujoco_warp' and c.motion.format == 'board_npz',
-              'robot.name', 'Go2 reference adaptation requires SuperMimic, Warp and board_npz')
+        check(c.sim.backend == 'mujoco_warp' and c.motion.format == 'board_npz',
+              'robot.name', 'Go2 reference adaptation requires Warp and board_npz')
         check(c.robot.urdf is None and c.robot.mjcf_manifest is not None,
               'robot.mjcf_manifest', 'Go2 MuJoCo training requires native MJCF; Isaac Lab URDF fallback is forbidden')
         expected = {'default_q','action_scale','kp','kd','effort','armature','friction'}
@@ -81,9 +81,9 @@ def validate(c):
         validate_config(recipe)
         check(0 < c.robot.soft_joint_limit_factor <= 1., 'robot.soft_joint_limit_factor', 'expected fraction in (0,1]')
         if recipe.zest.input_semantics == 'control_transition_v1':
-            check(c.task.height_error_m == recipe.zest.transition_height_error_m and
-                  c.task.tilt_error == recipe.zest.transition_tilt_error,
-                  'reward.zest', 'transition termination must match task thresholds')
+            check(c.termination.kind == 'height_tilt_v1' and c.termination.height_error_m == recipe.zest.transition_height_error_m and
+                  c.termination.tilt_error == recipe.zest.transition_tilt_error,
+                  'reward.zest', 'transition termination must use public termination thresholds')
             check(c.action.execution_clip == 20., 'action.execution_clip', 'transition reward version requires clip 20')
         check(list(recipe.zest.keybody_names) == profile['tracked_bodies'][1:],
               'reward.zest.keybody_names', 'requires the four feet in SDK order')

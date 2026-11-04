@@ -8,15 +8,7 @@ import torch
 from rl_infra.learning.reward.tracking import evaluate
 
 
-def failure_reasons(current, reference, settings):
-    q = current.base_quat_w / current.base_quat_w.norm(dim=-1, keepdim=True)
-    rq = reference.base_quat_w / reference.base_quat_w.norm(dim=-1, keepdim=True)
-    up_z = 1-2*q[...,1:3].square().sum(-1)
-    ref_up_z = 1-2*rq[...,1:3].square().sum(-1)
-    return {
-        'base_height': (current.base_pos_w[...,2]-reference.base_pos_w[...,2]).abs() > settings.transition_height_error_m,
-        'base_orientation_tracking': (up_z-ref_up_z).abs() > settings.transition_tilt_error,
-    }
+from rl_infra.environment.task.termination import failure_reasons
 
 
 def evaluate_transition(current, reference, action, previous_action, previous_joint_velocity,

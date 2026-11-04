@@ -310,7 +310,10 @@ class JointReferenceEnv(DirectRLEnv):
         self.global_frames = self.clip_starts[self.clip_ids]+self.frames
         self.previous.copy_(self.raw)
         self.raw.copy_(actions)
-        self.target = action_target(self.raw, self.step_reference['joint_pos'],
+        baseline = (self.robot.data.default_joint_pos[:,self.joint_ids]
+                    if self.project_config.action.kind == 'default_pose_residual'
+                    else self.step_reference['joint_pos'])
+        self.target = action_target(self.raw, baseline,
                                     self.project_config.action, self.action_lower, self.action_upper, scale=self.action_scale)
         self.dr.step()
         if self.assistance is not None:
@@ -351,7 +354,7 @@ class JointReferenceEnv(DirectRLEnv):
             self.base_contact.data.net_forces_w,data.root_link_lin_vel_w,c)
         if self.transition_reward:
             from types import SimpleNamespace
-            from rl_infra.learning.reward.control_transition import failure_reasons
+            from rl_infra.environment.task.termination import failure_reasons
             current = SimpleNamespace(base_pos_w=data.root_link_pos_w,base_quat_w=data.root_link_quat_w)
             reference = SimpleNamespace(base_pos_w=ref['body_pos_w'][:,self.base_index]+self.scene.env_origins,
                                         base_quat_w=ref['body_quat_w'][:,self.base_index])
@@ -433,6 +436,9 @@ class JointReferenceEnv(DirectRLEnv):
         if self.diagnostics_enabled:
             for name,value in components.items():
                 self.metrics.add(f'Reward/{config.kind}/{name}',value)
+            from rl_infra.learning.metrics.physical_tracking import errors
+            for name, value in errors(current, reference).items():
+                self.metrics.add(f'Tracking/physical_tracking_v1/{name}', value)
             world_foot_error = torch.linalg.vector_norm(current.keybody_pos_w-reference.keybody_pos_w,dim=-1)
             foot_error = self.foot_error_vector.norm(dim=-1)
             if self.project_config.task.foot_metric_frame != 'world':
@@ -702,7 +708,9 @@ class JointReferenceEnv(DirectRLEnv):
         self.robot.write_joint_state_to_sim(q,dq,env_ids=env_ids)
         self._fill_amp_disc_history(env_ids)
         self.raw[env_ids], self.previous[env_ids] = 0, 0
-        self.target[env_ids] = action_target(self.raw[env_ids], r['joint_pos'][index],
+        baseline = (self.robot.data.default_joint_pos[env_ids][:,self.joint_ids]
+                    if self.project_config.action.kind == 'default_pose_residual' else r['joint_pos'][index])
+        self.target[env_ids] = action_target(self.raw[env_ids], baseline,
                                             self.project_config.action, self.action_lower, self.action_upper, scale=self.action_scale)
         if self.is_yaw_turn:
             baseline=self.robot.data.default_joint_pos[env_ids][:,self.joint_ids]
