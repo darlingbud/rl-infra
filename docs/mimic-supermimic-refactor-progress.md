@@ -13,8 +13,8 @@ Status legend: `[ ]` pending, `[-]` in progress, `[x]` implemented and locally v
 - [x] Public evaluation protocol, model/algorithm separation and normalization lifecycle.
 - [x] Hydra directory/schema/CLI/platform migration and explicit legacy compatibility.
 - [x] Checkpoint/export configuration and state compatibility contracts.
-- [-] CPU regression and applicable physical sampling/update/evaluation/save/resume/export smoke.
-- [-] Documentation, supported/validated matrix, staged commits and lease-protected pushes.
+- [x] CPU regression and applicable physical sampling/update/evaluation/save/resume/export smoke.
+- [x] Documentation, supported/validated matrix, staged commits and lease-protected pushes.
 
 ## Evidence and limitations
 
@@ -74,3 +74,15 @@ Full CPU suite including this closure: **390 passed, 28 skipped**, 11 subtests, 
 CPU execution now has an actual strict `sim/mujoco/cpu.yaml` profile consumed by sim2sim, with engine/executor, asset and timestep recorded separately from the frozen training Sim configuration. Unknown profile fields and engine substitutions fail; selecting the evaluation-only CPU profile for batched training gives an explicit capability error. Full CPU suite: **395 passed, 28 skipped**, 11 subtests.
 
 The original RSL Mimic PPO entry (in a fresh 5fc6211 directory with the pinned vendored fork copied unchanged) completed 2 iterations, restored in a fresh process for one further iteration, and produced validated TorchScript and ONNX exports. A direct CPU full-clip run of that actual export is the remaining acceptance step.
+
+## Final closure — canonical controls and physical acceptance
+
+`6cde472` makes public native/Warp robot controls and residual actions use one nominal Go2 definition and the same action group. Scalar/map/vector gain and action-scale overrides affect actual physical construction, reward inputs and export metadata; legacy read aliases are checked. Observation uniform noise half-width and goal-velocity units are explicit. Native learners/replay now live in learning/algorithm and state preparation in the IsaacLab backend adapter. Termination is independent of reward input selection in real, imagined and CPU paths. `8b369ed` adds the remaining conflicting action-clip alias guard.
+
+The final isolated 6cde472 snapshot completed Warp PPO and SuperMimic reference rollout/update, episode-boundary recovery, full selected-clip evaluation and export; both standing modes also completed rollout/update/evaluation/export. Native shared PPO reference and SuperMimic standing each completed 8 → 12 vector steps, save/recovery/export and independent complete 500-transition stand trials. Four saved native actors reloaded with zero batch-1/3 output difference. Real Go2 Warp body-tree and actuator orders were independently scrambled: initial canonical states/targets matched exactly and the next-state maximum difference was 5.96e-8 (bound1e-5). Earlier stage2 all54 complete-clip evaluation remains identified by its own source snapshot.
+
+The original RSL Mimic PPO entry on the final GPU snapshot also completed 2 initial iterations, independent-process recovery to 3, TorchScript export and ONNX conversion. The server lacks ONNX Runtime; no remote packages were changed. The same verified ONNX was executed using local existing dependencies. The first CPU run exposed a genuine missing named-joint adaptation, fixed in `f2638a2` using the public reorder primitive at CPU/collection boundaries. The final closed loop completed 10 seconds / 500 transitions with no failure, zero ONNX parity error, initial standard-point FK error9.73e-9m and all500 valid physical_tracking_v1 transitions. Existing source motion hashes/files are preserved.
+
+Final regression: **408 passed, 28 skipped**, 11 subtests, nine expected compatibility warnings. Pinned HoloMotion oracle separately enabled: **3 passed**. Five legacy recipes preserve every pre-existing leaf value. The [implementation/acceptance matrix](learning/public-task-refactor.md) and [machine-readable evidence](learning/validation/public-task-20261104.json) record actual scopes, paths, hashes, optimizer counters, prior failed attempts and limits. Failure records were not replaced by success markers. No cross-engine dynamics, G1 physical, real-robot, CPU batched training or BF16/compiled/captured acceptance is claimed.
+
+All implementation stages were committed on the existing `supermimic` checkout; Codeup pushes use `review=no` and an explicit remote-head lease. The unrelated Panda directory remains untracked and untouched. Final remote SHA is verified after the documentation/evidence push.
