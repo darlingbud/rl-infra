@@ -1,0 +1,11 @@
+# @package _global_
+# Single complete clip; otherwise retain the Board54 Mimic learning recipe.
+defaults:
+  - supermimic_go2_warp54_mimic
+  - _self_
+name: supermimic_go2_ballet_turn_2cm
+motion:
+  manifest: assets/motions/board_ballet_turn_2cm/dataset_manifest.json
+train:
+  # Concurrent runs have limited disk space: save initial and final only.
+  checkpoint_interval_s: 10800.0
