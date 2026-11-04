@@ -1,0 +1,8 @@
+# @package _global_
+# Mimic-width MLPs; retain the SuperMimic history, reference latent and WM contract.
+network:
+  encoder_hidden: [512, 256, 128]
+  decoder_hidden: [512, 256, 128]
+  critic_hidden: [512, 512, 256]
+  world_hidden: [512, 512, 256]
+  latent_dim: 32

@@ -1,0 +1,6 @@
+# @package _global_
+defaults:
+  - supermimic_go2_warp54_mimic
+  - /model/network/preset@_global_: go2_mimic_small
+  - _self_
+name: supermimic_go2_warp54_mimic_small
