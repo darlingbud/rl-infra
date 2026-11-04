@@ -13,6 +13,8 @@ from rl_infra.learning.reward.tracking import TrackingState, evaluate as zest_ev
 def evaluate(mdp, state, frame, action, previous_action, previous_state, context, terms=False):
     if previous_state is None or context is None:
         raise ValueError('Go2 Mimic rewards require the pre-transition state and raw physical context')
+    if mdp.zest_reward.zest.input_semantics == 'control_transition_v1':
+        action = action.clamp(-mdp.imagination_action_clip,mdp.imagination_action_clip)
     reference = mdp.motion.ref_state(frame)
     def tracking(s):
         p, rotation, velocity, angular, q, qd = s
@@ -25,6 +27,12 @@ def evaluate(mdp, state, frame, action, previous_action, previous_state, context
     n = mdp.num_joints
     baseline = mdp.motion.q[frame] if mdp.action_kind == 'reference_pose_scaled_residual' else mdp.default_q
     target_q = baseline + context[:, 1:1+n] + action * act['action_scale']
+    if mdp.zest_reward.zest.input_semantics == 'control_transition_v1':
+        from .control_transition import evaluate_transition
+        reward, weighted, _ = evaluate_transition(current,target,action,previous_action,
+            previous_state[5],target_q,act['kp'],act['kd'],act['effort'],mdp.soft_lo,mdp.soft_hi,
+            mdp.zest_reward,mdp.reward_dt,execution_clip=mdp.imagination_action_clip)
+        return (reward,weighted) if terms else reward
     torque = act['kp'] * (target_q-state[4]) - act['kd']*state[5]
     acceleration = (state[5]-previous_state[5])/mdp.reward_dt
     reward, weighted, _ = zest_evaluate(current, target, action, previous_action,

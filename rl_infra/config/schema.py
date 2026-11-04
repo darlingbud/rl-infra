@@ -175,6 +175,9 @@ class ZestSettings:
     keybody_names: List[str] = MISSING
     torque_source: str = MISSING
     keybody_frame: str = 'base'
+    input_semantics: str = 'backend_native'
+    transition_height_error_m: float = 0.25
+    transition_tilt_error: float = 0.8
 
 
 @dataclass

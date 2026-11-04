@@ -78,6 +78,11 @@ def validate(c):
         check(c.robot.name == 'go2_12dof_reference' and c.reward.mimic is not None,
               'reward.mimic', 'Go2 Mimic reward requires Go2 and a ZEST recipe')
         validate_config(c.reward.mimic)
+        if c.reward.mimic.zest.input_semantics == 'control_transition_v1':
+            check(c.task.height_error_m == c.reward.mimic.zest.transition_height_error_m and
+                  c.task.tilt_error == c.reward.mimic.zest.transition_tilt_error,
+                  'reward.mimic.zest', 'transition termination must match task thresholds')
+            check(c.action.execution_clip == 20., 'action.execution_clip', 'transition reward version requires clip 20')
         check(list(c.reward.mimic.zest.keybody_names) == profile['tracked_bodies'][1:],
               'reward.mimic.zest.keybody_names', 'requires the four feet in SDK order')
         check(c.reward.mimic.zest.torque_source == 'computed', 'reward.mimic.zest.torque_source', 'requires reconstructed PD demand')

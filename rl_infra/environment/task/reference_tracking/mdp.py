@@ -168,6 +168,12 @@ class MDP:
         return evaluate(self, S, f, a, a_prev, terms)
 
     def termination(self, S, f) -> torch.Tensor:
+        if self.zest_reward is not None and self.zest_reward.zest.input_semantics == 'control_transition_v1':
+            from types import SimpleNamespace
+            from rl_infra.learning.reward.control_transition import failure_reasons
+            current = SimpleNamespace(base_pos_w=S[0],base_quat_w=mat_to_quat(S[1]))
+            reference = SimpleNamespace(base_pos_w=self.motion.root_p[f],base_quat_w=mat_to_quat(self.motion.root_R[f]))
+            return torch.stack(list(failure_reasons(current,reference,self.zest_reward.zest).values())).any(0)
         p, R = S[0], S[1]
         rp, rR = self.motion.root_p[f], self.motion.root_R[f]
         e_z = (rp[..., 2] - p[..., 2]).abs()

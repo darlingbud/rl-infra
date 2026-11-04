@@ -8,6 +8,9 @@ reward:
   kind: go2_mimic
   mimic:
     zest:
+      input_semantics: control_transition_v1
+      transition_height_error_m: 0.15
+      transition_tilt_error: 0.8
       keybody_names: [FL_foot, FR_foot, RL_foot, RR_foot]
 algorithm:
   bound_bootstrap: true

@@ -186,6 +186,14 @@ class JointReferenceEnv(DirectRLEnv):
         self.action_lower,self.action_upper = center-half,center+half
         from rl_infra.environment.robot.gains import effort_limits
         self.effort = torch.tensor(effort_limits(c.robot,asset,names), device=self.device)
+        self.transition_reward = (self.reward_config.zest is not None and
+                                  self.reward_config.zest.input_semantics == 'control_transition_v1')
+        if self.transition_reward:
+            if c.action.squash != 'none' or c.action.clip != 20. or c.action.clip_target_to_limits:
+                raise ValueError('control_transition_v1 requires unsquashed residual clip 20 and unprojected PD target')
+            from rl_infra.environment.robot.gains import resolve_gain
+            self.transition_kp = torch.as_tensor(resolve_gain(c.robot.stiffness,names),device=self.device)
+            self.transition_kd = torch.as_tensor(resolve_gain(c.robot.damping,names),device=self.device)
         self.actuator_limit_buffer = torch.zeros_like(self.robot.data.computed_torque)
         torque_term = self.reward_config.terms.get('joint_torque_limit')
         self.use_actuator_reward_limit = bool(torque_term and torque_term.parameters.get('limit_source') == 'actuator')
@@ -276,6 +284,8 @@ class JointReferenceEnv(DirectRLEnv):
         self.scene.sensors['foot_contact'] = self.foot_contact
 
     def _pre_physics_step(self, actions):
+        if self.transition_reward:
+            self.transition_previous_qd = self.robot.data.joint_vel[:,self.joint_ids].clone()
         if self.is_yaw_turn:
             self.previous.copy_(self.raw)
             self.raw.copy_(actions)
@@ -339,6 +349,16 @@ class JointReferenceEnv(DirectRLEnv):
             data.body_link_pos_w[:,self.foot_ids],
             ref['body_pos_w'][:,self.reference_foot_ids]+self.scene.env_origins[:,None,:],
             self.base_contact.data.net_forces_w,data.root_link_lin_vel_w,c)
+        if self.transition_reward:
+            from types import SimpleNamespace
+            from rl_infra.learning.reward.control_transition import failure_reasons
+            current = SimpleNamespace(base_pos_w=data.root_link_pos_w,base_quat_w=data.root_link_quat_w)
+            reference = SimpleNamespace(base_pos_w=ref['body_pos_w'][:,self.base_index]+self.scene.env_origins,
+                                        base_quat_w=ref['body_quat_w'][:,self.base_index])
+            shared_reasons = failure_reasons(current,reference,self.reward_config.zest)
+            reasons = {name:(shared_reasons[name] if name in shared_reasons else
+                             mask if name == 'nonfinite' else torch.zeros_like(mask))
+                       for name,mask in reasons.items()}
         failed = torch.stack(list(reasons.values())).any(dim=0)
         timeout = self.episode_length_buf >= self.max_episode_length
         # 逐 env：闭合轨迹环绕、一次性轨迹播到末帧结束；库里混着两种也不会互相带偏。
@@ -391,18 +411,25 @@ class JointReferenceEnv(DirectRLEnv):
             keybody_contact=ref['contact_state'][:,self.reference_keybody_contact_ids])
         torque = data.computed_torque if config.zest.torque_source == 'computed' else data.applied_torque
         effort_limit = self.effort
-        if self.use_actuator_reward_limit:
+        if self.use_actuator_reward_limit and not self.transition_reward:
             for actuator in self.robot.actuators.values():
                 limit = (actuator.available_effort if hasattr(actuator,'available_effort')
                          else actuator.effort_limit)
                 self.actuator_limit_buffer[:,actuator.joint_indices] = limit
             effort_limit = self.actuator_limit_buffer[:,self.joint_ids]
-        result, components, self.tracking_rewards = zest_reward(current, reference, self.raw, self.previous,
-                 data.joint_acc[:,self.joint_ids], torque[:,self.joint_ids],
-                 self.action_lower, self.action_upper, -effort_limit, effort_limit, self.reset_terminated, config, self.step_dt,
-                 foot_velocity_w=data.body_link_lin_vel_w[:,self.keybody_ids],
-                 contact_force_w=self.foot_contact.data.net_forces_w[:,self.reward_contact_ids],
-                 selected_tracking=self.tracking_names)
+        if self.transition_reward:
+            from rl_infra.learning.reward.control_transition import evaluate_transition
+            effort_limit = self.effort
+            result, components, self.tracking_rewards = evaluate_transition(current,reference,
+                self.raw,self.previous,self.transition_previous_qd,self.target,self.transition_kp,
+                self.transition_kd,self.effort,self.action_lower,self.action_upper,config,self.step_dt)
+        else:
+            result, components, self.tracking_rewards = zest_reward(current, reference, self.raw, self.previous,
+                     data.joint_acc[:,self.joint_ids], torque[:,self.joint_ids],
+                     self.action_lower, self.action_upper, -effort_limit, effort_limit, self.reset_terminated, config, self.step_dt,
+                     foot_velocity_w=data.body_link_lin_vel_w[:,self.keybody_ids],
+                     contact_force_w=self.foot_contact.data.net_forces_w[:,self.reward_contact_ids],
+                     selected_tracking=self.tracking_names)
         if self.diagnostics_enabled:
             for name,value in components.items():
                 self.metrics.add(f'Reward/{config.kind}/{name}',value)

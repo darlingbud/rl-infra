@@ -1,0 +1,17 @@
+# @package _global_
+# PPO counterpart of Go2 SuperMimic's control_transition_v1 reward semantics.
+# Distinct recipe: historical mimic checkpoints retain backend_native semantics.
+defaults:
+  - mimic
+  - _self_
+name: mimic_control_transition
+action:
+  scale: {hip_joint: 0.125, thigh_joint: 0.25, calf_joint: 0.25}
+  squash: none
+  clip: 20.0
+  clip_target_to_limits: false
+reward:
+  zest:
+    input_semantics: control_transition_v1
+    transition_height_error_m: 0.15
+    transition_tilt_error: 0.8

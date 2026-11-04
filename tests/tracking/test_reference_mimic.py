@@ -23,7 +23,7 @@ def task(tmp_path_factory):
 
 def test_recipe_matches_existing_mimic_weights_and_parameters(task):
     ex, _, mdp = task
-    original = compose_experiment(overrides=['experiment=mimic']).config.reward
+    original = compose_experiment(overrides=['experiment=mimic_control_transition']).config.reward
     assert ex.config.reward.mimic == original
     assert mdp.max_step_reward == pytest.approx(.23)
 
@@ -111,3 +111,40 @@ def test_contact_penalties_cannot_silently_use_missing_forces():
     with pytest.raises(ValueError,match='contact rewards require'):
         compose_experiment(overrides=['experiment=supermimic_go2_warp54_mimic',
             'reward.mimic.terms.feet_slip.weight=-.1'])
+
+
+def test_ppo_common_entry_and_supermimic_adapter_match_all_terms_and_gradients(task):
+    from rl_infra.learning.reward.control_transition import evaluate_transition, failure_reasons
+    from rl_infra.learning.reward.tracking import TrackingState
+    _,motion,mdp=task
+    f=torch.tensor([10,20]);ref=motion.ref_state(f)
+    state=list(x.clone() for x in ref)
+    state[0]=state[0]+torch.tensor([[0.,0.,0.],[0.,0.,.16]]) # second sample fails common height test
+    state[4]=(state[4]+.02).requires_grad_();state[5]=(state[5]+.3).requires_grad_()
+    action=torch.tensor([[30.]*12,[-30.]*12],requires_grad=True)
+    previous=torch.full((2,12),25.);xi=torch.zeros(2,16);xi[:,1:13]=.01
+    def tracking(s):
+        p,r,v,w,q,qd=s;bp,br,_,_=mdp.kin.forward(*s)
+        return TrackingState(p,mat_to_quat(r),w,v,q,bp[:,1:],mat_to_quat(br[:,1:]),joint_vel=qd)
+    current,target=tracking(state),tracking(ref);act=mdp.reward_actuation
+    pd_target=motion.q[f]+.01+act['action_scale']*action.clamp(-20,20)
+    direct,terms,_=evaluate_transition(current,target,action,previous,ref[5],pd_target,
+        act['kp'],act['kd'],act['effort'],mdp.soft_lo,mdp.soft_hi,mdp.zest_reward,mdp.reward_dt)
+    wrapped,wrapped_terms=mdp.reward(tuple(state),f,action,previous,terms=True,previous_state=ref,context=xi)
+    assert terms.keys()==wrapped_terms.keys()
+    for k in terms:torch.testing.assert_close(terms[k],wrapped_terms[k],rtol=1e-5,atol=1e-7)
+    torch.testing.assert_close(direct,wrapped)
+    for left,right in zip(torch.autograd.grad(direct.sum(),(action,state[4],state[5]),retain_graph=True),
+                          torch.autograd.grad(wrapped.sum(),(action,state[4],state[5]))):
+        torch.testing.assert_close(left,right)
+    assert mdp.termination(tuple(state),f).tolist()==[False,True]
+    assert terms['survival'].tolist()==pytest.approx([.02,0.])
+
+
+def test_old_mimic_semantics_are_preserved_and_new_recipe_is_explicit():
+    old=compose_experiment(overrides=['experiment=mimic']).config
+    new=compose_experiment(overrides=['experiment=mimic_control_transition']).config
+    assert old.reward.zest.input_semantics=='backend_native'
+    assert old.action.clip is None
+    assert new.reward.zest.input_semantics=='control_transition_v1'
+    assert new.action.clip==20. and not new.action.clip_target_to_limits

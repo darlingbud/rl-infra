@@ -44,7 +44,7 @@ def make_contract(experiment, runtime):
                  'learning/network/reference_tracking.py','learning/normalization/reference.py',
                  'learning/action/reference_tracking.py','learning/observation/reference_tracking.py',
                  'learning/reward/reference_tracking.py','learning/reward/reference_mimic.py',
-                 'learning/reward/tracking.py','config/reward.py','environment/robot/quaternion.py',
+                 'learning/reward/tracking.py','learning/reward/control_transition.py','config/reward.py','environment/robot/quaternion.py',
                  'policy/reference_tracking.py'):
         path = experiment.root/'rl_infra'/name
         code[str(path.relative_to(experiment.root))] = file_digest(path)
