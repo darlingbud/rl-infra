@@ -1,0 +1,54 @@
+{
+  "schema_version": "rl-infra.expert-reference-set.v1",
+  "dataset_id": "board_ballet_turn_2cm",
+  "robot_interface_id": "go2-12dof-v1",
+  "fps": 50.0,
+  "clip_count": 1,
+  "total_frames": 412,
+  "sample_span_s": 8.22,
+  "playback_duration_s": 8.24,
+  "source": {
+    "archive_name": "board-actions-all54-backup-20261030.zip",
+    "archive_sha256": "3bb493c4468b6cc1b2f0759c740c8a2932689dd0e5f15e178402f31835b9397d",
+    "catalog": "records/supplement11/all54-manifest.json"
+  },
+  "asset": {
+    "id": "go2-training-urdf",
+    "manifest_sha256": "10070212eb7e2a269f23a6f95e4dbd19b8e606a3a54973f5210d91ea2cc5ebde"
+  },
+  "boundary_policy": "independent nonperiodic clips; never concatenate/interpolate across clips",
+  "preserved_fields": [
+    "joint_pos",
+    "joint_vel",
+    "body_pos_w",
+    "body_quat_w",
+    "body_lin_vel_w",
+    "body_ang_vel_w"
+  ],
+  "generated_fields": [
+    "timestamps",
+    "contact_state"
+  ],
+  "contacts": "estimated from target-URDF sphere-bottom height/speed hysteresis",
+  "raw_actions_available": false,
+  "contains_policy_weights": false,
+  "physics_or_convergence_verified": false,
+  "clips": [
+    {
+      "action_id": "dstudio_ballet_turn_foot_raise_2cm",
+      "display_name": "芭蕾舞1_转向_舞步抬脚2cm",
+      "source_version": "20261028.model6999",
+      "path": "dstudio_ballet_turn_foot_raise_2cm",
+      "frame_count": 412,
+      "fps": 50.0,
+      "sample_span_s": 8.22,
+      "playback_duration_s": 8.24,
+      "package_sha256": "9e1e9d75daa75ea0e8937bd8655fc1907101e42f47e6a942d88ef1fbf33bea07",
+      "motion_npz_sha256": "408057cb9ae40f62e62e63717afede652fc89a86a351567a1c4f96d2b4cfff14",
+      "motion_manifest_sha256": "6fc592b5468dd74cba88582d0fa79f54bb6b0ee12e02cd83c2ce87c2e19e2815",
+      "validation_sha256": "640ac3fb747c6ec3503ae961112f63bc4df3a5e91ed860c00abbfadf9db82a41",
+      "reference_fk_position_max_m": 3.879543315902721e-08,
+      "reference_fk_orientation_max_rad": 0.0004365948323848964
+    }
+  ]
+}

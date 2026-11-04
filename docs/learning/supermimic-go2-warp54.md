@@ -7,7 +7,7 @@
 - 正式入口：`configs/experiment/supermimic_go2_warp54.yaml`。
 - 有界 smoke：`configs/experiment/supermimic_go2_warp54_smoke.yaml`。
 - 数据：`assets/motions/board_actions54/dataset_manifest.json`，54 条完整动作、18,477 帧、50 Hz。
-- 机器人：`assets/robots/go2/isaaclab/urdf/go2_description.urdf`。MuJoCo 读取其惯性、关节、固定足端和碰撞几何；移除 ROS package 路径的 DAE 视觉网格，不替换为另一套 MJCF 的物理参数。
+- 机器人：`assets/robots/go2/mujoco_grounded/asset_manifest.json`，加载已校验的原生 `model/scene.xml`；保留MJCF的惯性、关节限位、碰撞、接触参数、16个外观网格和材质。
 
 参考库按关节名从原始 FR/FL/RR/RL 顺序重排到模型的 FL/FR/RL/RR。保留原始关节位置、关节速度和基座速度；仅进行配置声明的初始 XY 与 yaw 归一化，同时旋转世界系速度。参考刚体位姿与速度使用同一机器人 FK 计算。没有拼接、插值、裁帧或循环跨越片段；四足接触估计不作为实测接触力监督。世界模型的动作和状态转移来自真实物理 rollout。
 
@@ -27,7 +27,7 @@
 
 其余网络宽度、归一化、优化器和学习节奏继承 `supermimic_g1_holomotion`：4096 环境，Replay 1000 向量步，先采样64步，再500次仅世界模型事件；UTD 0.4，每事件10批×2048段×8步；Actor4096起点×32步、microbatch512、每事件更新一次；Critic5epoch×4minibatch。LR0.0002、gamma0.99、lambda0.95。BF16 MLP、torch.compile 和 Warp 图捕获均启用。默认训练预算7200秒，checkpoint每900秒、完整片段评测每1800秒。
 
-## Go2 物理与奖励选择
+## 2026年11月3日旧快照的物理与奖励选择
 
 名义 PD 按 hip/thigh/calf 分别为 Kp20/20/40、Kd1/1/2；力矩上限23.5/23.5/45 Nm，armature0.01/0.01/0.02。库仑摩擦力矩0.25/0.15/0.90 Nm，与 `go2_default.yaml` 的 MuJoCo 参数一致。
 
@@ -66,3 +66,16 @@ CPU 配置、算法、数据与独立 HoloMotion 源码对照共166项通过，2
 `algorithm.bound_bootstrap=true` 仅限制 Actor 末端 bootstrap 和 Critic lambda-return 中的价值输入上界，不限制 Critic 回归预测，不截断负价值。上界来自 `max_step_reward/(1-gamma)=23`。HoloMotion源 `imagination.py` 原本直接使用未限制的Critic值；本实验针对旧运行出现的上千价值过估计加入保护，默认关闭以保留源对照。日志新增原始价值均值／最大值／越界比例，并记录各奖励分项。保存间隔1800秒，评测仍1800秒，训练预算7200秒；旧运行与checkpoint保留。
 
 新配方验证：CPU回归167项通过、27项可选测试跳过；显式指定固定HoloMotion源码的独立对照3项通过。本地RTX4060编译版完整网络smoke完成22向量步、176真实transition、40次WM、2次Actor和40次Critic更新；初始／最终54片段评测、完整checkpoint和TorchScript导出均完成，物理容量溢出及求解迭代限制为0。该短测验证执行链路与有限数值，不代表新配方已收敛。
+
+
+## 当前 Go2 原生 MuJoCo 模型配置
+
+从本次修改起，Go2 Warp默认要求 `robot.mjcf_manifest`，拒绝以Isaac Lab URDF回退。`configs/environment/robot/go2_reference.yaml` 明确声明MuJoCo模型、PD、力矩上限、armature、库仑摩擦、默认姿态和动作尺度；仿真、奖励的PD需求重建与动作映射读取同一份配置。模型的原生质量、惯量、关节限位及接触几何不从Isaac Lab导入。
+
+`configs/environment/sim/reference_go2_warp.yaml` 使用2ms物理步长、10个子步构成20ms控制步、implicitfast、pyramidal、20次求解和10次线搜索。原生模型含1mm接触margin；Warp3.16对启用NATIVECCD/MULTICCD的部分几何对不支持非零margin，所以本配方显式关闭这两项，保留margin。已有G1 HoloMotion源对照入口仍独立保留，不将其宣称为新的Go2原生配方。
+
+原生足端接触坐标位于各calf的 `[-0.002,0,-0.213]`，与历史URDF足端原点有2mm偏移。载入时添加无质量的命名足端坐标体，参考与实际FK统一使用此坐标；测试显式转换原始轨迹足端坐标后进行严格对照，并与MuJoCo自身FK核验。单动作入口使用Board54目录内的独立单片段manifest，无需复制原始轨迹。
+
+checkpoint记录原生MJCF、包含的XML、网格、资产manifest及控制／求解器配置的身份。旧URDF运行的checkpoint与新物理配方不同，不作无检查的断点续训。已启动的服务器任务继续使用各自固定源码快照。
+
+原生模型验证：最终CPU跟踪回归（显式启用固定HoloMotion源码对照）183项通过、22项可选测试跳过。编译版完整网络GPU smoke完成22向量步／176真实transition、40次WM／2次Actor／40次Critic更新，初始与最终54片段评测、checkpoint、TorchScript导出成功，容量溢出为0。8个训练环境中5个曾记录普通线搜索迭代上限（bit1024），没有非有限值或容量溢出；仍需正式规模和长期稳定性验证。

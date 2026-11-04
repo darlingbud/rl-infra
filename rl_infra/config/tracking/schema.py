@@ -1,6 +1,6 @@
 """Strict shared-task schema; tunable defaults belong to Hydra YAML recipes."""
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from omegaconf import MISSING
 
@@ -11,6 +11,8 @@ from rl_infra.config.schema import Collection, Machine, Reward as MimicReward
 class Robot:
     name: str = MISSING
     urdf: Optional[str] = None
+    mjcf_manifest: Optional[str] = None
+    actuation: Optional[Dict[str, List[float]]] = None
     joint_names: List[str] = field(default_factory=list)
     tracked_bodies: List[str] = field(default_factory=list)
 
@@ -22,6 +24,12 @@ class Simulation:
     control_substeps: int = MISSING
     control_dt: float = MISSING
     self_collisions: bool = MISSING
+    cone: Optional[str] = None
+    integrator: Optional[str] = None
+    solver_iterations: Optional[int] = None
+    solver_ls_iterations: Optional[int] = None
+    multiccd: Optional[bool] = None
+    nativeccd: Optional[bool] = None
 
 
 @dataclass

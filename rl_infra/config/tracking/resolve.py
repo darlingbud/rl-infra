@@ -37,7 +37,7 @@ def compare_shared(left, right):
 
 class TrackingComposedExperiment(ComposedExperiment):
     def paths(self):
-        keys = ('robot.urdf', 'motion.manifest', 'train.checkpoint', 'machine.runs_dir',
+        keys = ('robot.urdf', 'robot.mjcf_manifest', 'motion.manifest', 'train.checkpoint', 'machine.runs_dir',
                 'machine.imports_dir', 'machine.releases_dir', 'machine.rsl_rl_dir')
         result = {}
         for key in keys:
@@ -48,24 +48,33 @@ class TrackingComposedExperiment(ComposedExperiment):
 
     def resources(self, strict=False):
         c, paths, issues = self.config, self.paths(), []
-        for key in ('robot.urdf', 'motion.manifest'):
+        model_key = 'robot.mjcf_manifest' if c.robot.mjcf_manifest is not None else 'robot.urdf'
+        for key in (model_key, 'motion.manifest'):
             if paths[key] is None:
                 issues.append(key+': not selected')
             elif not Path(paths[key]).is_file():
                 issues.append(key+': missing '+paths[key])
         if not issues:
             try:
-                robot = ET.parse(paths['robot.urdf']).getroot()
-                joint_list = [j.get('name') for j in robot.findall('joint') if j.get('type') != 'fixed']
-                check(len(joint_list) == len(set(joint_list)), 'robot.joint_names', 'URDF duplicate joint names')
-                links = [b.get('name') for b in robot.findall('link')]
-                check(len(links) == len(set(links)), 'robot.tracked_bodies', 'URDF duplicate link names')
-                joints = set(joint_list)
-                check(set(c.robot.joint_names) == joints, 'robot.joint_names', 'URDF joint set mismatch')
-                check(set(c.robot.tracked_bodies) <= {b.get('name') for b in robot.findall('link')}, 'robot.tracked_bodies', 'URDF missing tracked links')
-                for mesh in (robot.findall('.//mesh') if c.robot.name == 'g1_29dof_reference' else []):
-                    name = mesh.get('filename')
-                    check(bool(name) and (Path(paths['robot.urdf']).parent/name).is_file(), 'robot.mesh', f'missing mesh {name}')
+                if c.robot.mjcf_manifest is not None:
+                    from rl_infra.backends.mujoco.model import inspect_model
+                    asset = inspect_model(paths['robot.mjcf_manifest'])
+                    check(asset['robot_interface_id'] == 'go2-12dof-v1', 'robot.mjcf_manifest', 'wrong robot interface')
+                    check(list(asset['joint_names']) == list(c.robot.joint_names), 'robot.joint_names', 'MJCF interface order mismatch')
+                    check([asset['base_body_name']] + [x['name'] for x in asset['contacts']] == list(c.robot.tracked_bodies),
+                          'robot.tracked_bodies', 'MJCF contact-frame mapping mismatch')
+                else:
+                    robot = ET.parse(paths['robot.urdf']).getroot()
+                    joint_list = [j.get('name') for j in robot.findall('joint') if j.get('type') != 'fixed']
+                    check(len(joint_list) == len(set(joint_list)), 'robot.joint_names', 'URDF duplicate joint names')
+                    links = [b.get('name') for b in robot.findall('link')]
+                    check(len(links) == len(set(links)), 'robot.tracked_bodies', 'URDF duplicate link names')
+                    joints = set(joint_list)
+                    check(set(c.robot.joint_names) == joints, 'robot.joint_names', 'URDF joint set mismatch')
+                    check(set(c.robot.tracked_bodies) <= {b.get('name') for b in robot.findall('link')}, 'robot.tracked_bodies', 'URDF missing tracked links')
+                    for mesh in (robot.findall('.//mesh') if c.robot.name == 'g1_29dof_reference' else []):
+                        name = mesh.get('filename')
+                        check(bool(name) and (Path(paths['robot.urdf']).parent/name).is_file(), 'robot.mesh', f'missing mesh {name}')
                 if c.motion.format == 'board_npz':
                     from rl_infra.environment.motion.reference_board import read_board_manifest
                     read_board_manifest(paths['motion.manifest'], joint_names=c.robot.joint_names, minimum_frames=minimum_motion_frames(c))

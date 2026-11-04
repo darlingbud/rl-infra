@@ -35,6 +35,24 @@ def validate(c):
     if c.robot.name == 'go2_12dof_reference':
         check(c.algorithm.name == 'supermimic' and c.sim.backend == 'mujoco_warp' and c.motion.format == 'board_npz',
               'robot.name', 'Go2 reference adaptation requires SuperMimic, Warp and board_npz')
+        check(c.robot.urdf is None and c.robot.mjcf_manifest is not None,
+              'robot.mjcf_manifest', 'Go2 MuJoCo training requires native MJCF; Isaac Lab URDF fallback is forbidden')
+        expected = {'default_q','action_scale','kp','kd','effort','armature','friction'}
+        check(c.robot.actuation is not None and set(c.robot.actuation) == expected,
+              'robot.actuation', 'requires explicit MuJoCo actuation arrays')
+        for name, values in c.robot.actuation.items():
+            check(len(values) == len(c.robot.joint_names) and all(math.isfinite(v) for v in values),
+                  'robot.actuation.'+name, 'expected one finite value per joint')
+            if name != 'default_q':
+                check(all(v >= 0 if name in ('kd','armature','friction') else v > 0 for v in values),
+                      'robot.actuation.'+name, 'invalid control or passive dynamics')
+        check(c.sim.cone in ('pyramidal','elliptic') and c.sim.integrator in ('implicitfast','implicit','Euler'),
+              'sim', 'requires explicit MuJoCo cone and integrator')
+        for key in ('solver_iterations','solver_ls_iterations'):
+            check(type(c.sim[key]) is int and c.sim[key]>0, 'sim.'+key, 'expected positive iteration count')
+        check(c.sim.physics_dt <= .002, 'sim.physics_dt', 'Go2 MuJoCo contact recipe requires <= 2 ms')
+        check(type(c.sim.multiccd) is bool, 'sim.multiccd', 'requires an explicit MuJoCo CCD setting')
+        check(type(c.sim.nativeccd) is bool, 'sim.nativeccd', 'requires an explicit MuJoCo CCD setting')
     else:
         check(c.motion.format == 'holomotion_hdf5', 'motion.format', 'G1 requires source HDF5')
     for key, allowed in {

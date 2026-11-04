@@ -2,9 +2,9 @@
 import torch
 
 
-def transform(raw_action, context, *, execution_clip=20., robot_name="g1_29dof_reference"):
+def transform(raw_action, context, *, execution_clip=20., robot_name="g1_29dof_reference", profile=None):
     from rl_infra.environment.task.reference_tracking.robot import reference_robot
-    profile = reference_robot(robot_name)
+    profile = reference_robot(robot_name) if profile is None else profile
     n = len(profile['joint_names'])
     if raw_action.shape[-1] != n or context.shape[:-1] != raw_action.shape[:-1] or context.shape[-1] != n+4:
         raise ValueError('Reference action/context shape mismatch')

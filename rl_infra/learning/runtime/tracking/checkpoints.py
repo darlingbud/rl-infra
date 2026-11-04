@@ -18,11 +18,18 @@ def make_contract(experiment, runtime):
     from rl_infra.environment.motion.reference_hdf5 import read_manifest
     import xml.etree.ElementTree as ET
     c,paths = experiment.config,experiment.paths()
-    urdf = Path(paths['robot.urdf'])
+    urdf = None if paths['robot.urdf'] is None else Path(paths['robot.urdf'])
     if c.motion.format == 'board_npz':
         from rl_infra.environment.motion.reference_board import read_board_manifest
         _, files = read_board_manifest(paths['motion.manifest'], joint_names=c.robot.joint_names, minimum_frames=2)
-        assets = {urdf, *files}
+        assets = set(files)
+        if paths['robot.mjcf_manifest'] is not None:
+            from rl_infra.backends.mujoco.model import inspect_model
+            asset_path = Path(paths['robot.mjcf_manifest'])
+            asset = inspect_model(asset_path)
+            assets.update([asset_path, *((asset_path.parent/name).resolve() for name in asset['files'])])
+        else:
+            assets.add(urdf)
     else:
         manifest = read_manifest(paths['motion.manifest'],joint_names=c.robot.joint_names,minimum_frames=2)
         assets = {urdf,Path(paths['motion.manifest']),*manifest.shards}
@@ -32,7 +39,8 @@ def make_contract(experiment, runtime):
                   'learning/algorithm/supermimic','learning/algorithm/reference_ppo'):
         for path in sorted((experiment.root/'rl_infra'/group).glob('*.py')):
             code[str(path.relative_to(experiment.root))] = file_digest(path)
-    for name in ('environment/motion/reference_hdf5.py','environment/motion/reference_board.py','backends/mujoco_warp/tracking.py',
+    for name in ('environment/motion/reference_hdf5.py','environment/motion/reference_board.py',
+                 'backends/mujoco/model.py','environment/robot/robot_asset.py','environment/motion/validation.py','backends/mujoco_warp/tracking.py',
                  'learning/network/reference_tracking.py','learning/normalization/reference.py',
                  'learning/action/reference_tracking.py','learning/observation/reference_tracking.py',
                  'learning/reward/reference_tracking.py','learning/reward/reference_mimic.py',

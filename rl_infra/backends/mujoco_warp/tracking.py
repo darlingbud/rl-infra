@@ -48,7 +48,8 @@ class WarpTrackingBackend:
         self.stream = wp.stream_from_torch(torch.cuda.current_stream(device))
         from rl_infra.environment.task.reference_tracking.robot import reference_robot
         self.robot_name = getattr(mdp, 'robot_name', 'g1_29dof_reference')
-        profile = reference_robot(self.robot_name)
+        profile = getattr(mdp, 'actuation_profile', None) or reference_robot(self.robot_name)
+        self.actuation_profile = profile
         self.num_joints = len(profile['joint_names'])
         n = self.num_joints
         self.default_q = torch.tensor(profile['default_q'], device=device)
@@ -248,7 +249,8 @@ class WarpTrackingBackend:
         )
         from rl_infra.learning.action.reference_tracking import transform
         raw_action = action.clone()
-        action, target = transform(raw_action, context, execution_clip=self.execution_clip, robot_name=self.robot_name)
+        action, target = transform(raw_action, context, execution_clip=self.execution_clip,
+                                   robot_name=self.robot_name, profile=self.actuation_profile)
         self.ctrl.copy_(target)
         with wp.ScopedDevice(self.device), wp.ScopedStream(self.stream):
             if self.graph is None:

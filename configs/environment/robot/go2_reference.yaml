@@ -1,4 +1,13 @@
 name: go2_12dof_reference
-urdf: assets/robots/go2/isaaclab/urdf/go2_description.urdf
+mjcf_manifest: assets/robots/go2/mujoco_grounded/asset_manifest.json
+# Explicit MuJoCo control/passive dynamics, in SDK joint order.
+actuation:
+  default_q: [0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5]
+  action_scale: [0.125, 0.25, 0.25, 0.125, 0.25, 0.25, 0.125, 0.25, 0.25, 0.125, 0.25, 0.25]
+  kp: [20.0, 20.0, 40.0, 20.0, 20.0, 40.0, 20.0, 20.0, 40.0, 20.0, 20.0, 40.0]
+  kd: [1.0, 1.0, 2.0, 1.0, 1.0, 2.0, 1.0, 1.0, 2.0, 1.0, 1.0, 2.0]
+  effort: [23.5, 23.5, 45.0, 23.5, 23.5, 45.0, 23.5, 23.5, 45.0, 23.5, 23.5, 45.0]
+  armature: [0.01, 0.01, 0.02, 0.01, 0.01, 0.02, 0.01, 0.01, 0.02, 0.01, 0.01, 0.02]
+  friction: [0.25, 0.15, 0.9, 0.25, 0.15, 0.9, 0.25, 0.15, 0.9, 0.25, 0.15, 0.9]
 joint_names: [FL_hip_joint, FL_thigh_joint, FL_calf_joint, FR_hip_joint, FR_thigh_joint, FR_calf_joint, RL_hip_joint, RL_thigh_joint, RL_calf_joint, RR_hip_joint, RR_thigh_joint, RR_calf_joint]
 tracked_bodies: [base, FL_foot, FR_foot, RL_foot, RR_foot]

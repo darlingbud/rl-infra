@@ -15,6 +15,8 @@ def export_policy(policy, config, output):
     from rl_infra.config.tracking.validate import resolved_contract
     from rl_infra.environment.task.reference_tracking.robot import reference_robot
     profile = reference_robot(config.robot.name)
+    if config.robot.actuation is not None:
+        profile.update({key:list(values) for key,values in config.robot.actuation.items()})
     output = Path(output)
     if output.exists(): raise FileExistsError(output)
     contract = resolved_contract(config)

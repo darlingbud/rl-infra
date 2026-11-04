@@ -40,7 +40,12 @@ def test_all54_preserve_named_joints_velocities_and_fk(task):
             v, w = (torch.from_numpy(z[k][:,0]).float() for k in ('body_lin_vel_w','body_ang_vel_w'))
             q = motion.q[start:end]; qd = motion.qd[start:end]
             actual = mdp.kin.forward(p,R,v,w,q,qd)
-            assert (actual[0]-torch.from_numpy(z['body_pos_w']).float()).abs().max() < 1e-5
+            # Native contact frames are 2 mm behind the URDF foot origins.
+            # Apply that declared frame change, then retain the exact FK check.
+            expected_body = torch.from_numpy(z['body_pos_w']).float().clone()
+            foot_rotation = quat_to_mat(torch.from_numpy(z['body_quat_w'][:,1:]).float())
+            expected_body[:,1:] += (foot_rotation @ torch.tensor([-.002,0.,0.])[...,None]).squeeze(-1)
+            assert (actual[0]-expected_body).abs().max() < 1e-5
             assert (actual[1]-quat_to_mat(torch.from_numpy(z['body_quat_w']).float())).abs().max() < 1e-5
             # Root velocities undergo only the declared initial heading rotation.
             from rl_infra.environment.task.reference_tracking.rotations import yaw_mat

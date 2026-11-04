@@ -25,12 +25,15 @@ def make_task(c, kinematics, motion, *, device):
                     w_action_rate=r.action_rate_weight, w_joint_limit=r.joint_limit_weight,
                     soft_limit_factor=r.soft_limit_factor, term_height=c.task.height_error_m,
                     term_tilt=c.task.tilt_error)
-    mdp = MDP(kinematics, motion, torch.tensor(reference_robot(c.robot.name)["default_q"], device=device), cfg,
+    profile = reference_robot(c.robot.name)
+    if c.robot.actuation is not None:
+        profile.update({key:list(values) for key, values in c.robot.actuation.items()})
+    mdp = MDP(kinematics, motion, torch.tensor(profile["default_q"], device=device), cfg,
               reference_orientation=c.observation.reference_orientation)
     mdp.robot_name = c.robot.name
+    mdp.actuation_profile = profile
     if r.kind == 'go2_mimic':
         from omegaconf import OmegaConf
-        profile = reference_robot(c.robot.name)
         mdp.zest_reward = OmegaConf.to_object(r.mimic)
         mdp.reward_dt = c.sim.control_dt
         mdp.imagination_action_clip = c.action.execution_clip
@@ -104,8 +107,12 @@ def load_task(c, paths, output, *, device):
     from rl_infra.environment.task.reference_tracking.model import build_model
     from rl_infra.environment.task.reference_tracking.kinematics import G1Kinematics
     from rl_infra.environment.task.reference_tracking.motion import MotionLib
-    model = build_model(paths['robot.urdf'], Path(output)/('go2.xml' if c.robot.name == 'go2_12dof_reference' else 'g1.xml'),
-                        self_collisions=c.sim.self_collisions, physics_dt=c.sim.physics_dt, robot_name=c.robot.name)
+    if c.robot.mjcf_manifest is not None:
+        from rl_infra.environment.task.reference_tracking.native_model import build_native_model
+        model = build_native_model(paths['robot.mjcf_manifest'], Path(output)/'go2.xml', robot=c.robot, sim=c.sim)
+    else:
+        model = build_model(paths['robot.urdf'], Path(output)/'g1.xml',
+                            self_collisions=c.sim.self_collisions, physics_dt=c.sim.physics_dt, robot_name=c.robot.name)
     kin = G1Kinematics(device, model, tracked=list(c.robot.tracked_bodies),
                        joint_names=list(c.robot.joint_names), include_fixed=c.robot.name == "go2_12dof_reference")
     loader = MotionLib.from_board if c.motion.format == "board_npz" else MotionLib.from_hdf5

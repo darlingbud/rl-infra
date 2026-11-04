@@ -13,6 +13,8 @@ from .robot import G1_JOINT_NAMES, _kd, _kp, motor_of
 
 
 def build_model(urdf, output, *, self_collisions, physics_dt, robot_name="g1_29dof_reference"):
+    if robot_name != 'g1_29dof_reference':
+        raise ValueError('Go2 MuJoCo training requires build_native_model and its MJCF configuration')
     if not math.isfinite(physics_dt) or physics_dt <= 0:
         raise ValueError('physics_dt must be positive and finite')
     from .robot import reference_robot
@@ -33,12 +35,6 @@ def build_model(urdf, output, *, self_collisions, physics_dt, robot_name="g1_29d
         fusestatic="false",
         strippath="false",
     )
-    if robot_name == 'go2_12dof_reference':
-        # DAE visuals use ROS package:// paths, unsupported by MuJoCo's URDF
-        # reader. Keep original inertials/collision geometry and fixed feet.
-        for link in robot.findall('link'):
-            for visual in link.findall('visual'):
-                link.remove(visual)
     for mesh in robot.findall(".//mesh"):
         name = mesh.get("filename")
         if not name or not (urdf.parent / name).is_file():
