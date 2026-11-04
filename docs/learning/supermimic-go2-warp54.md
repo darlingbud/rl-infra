@@ -79,3 +79,13 @@ CPU 配置、算法、数据与独立 HoloMotion 源码对照共166项通过，2
 checkpoint记录原生MJCF、包含的XML、网格、资产manifest及控制／求解器配置的身份。旧URDF运行的checkpoint与新物理配方不同，不作无检查的断点续训。已启动的服务器任务继续使用各自固定源码快照。
 
 原生模型验证：最终CPU跟踪回归（显式启用固定HoloMotion源码对照）183项通过、22项可选测试跳过。编译版完整网络GPU smoke完成22向量步／176真实transition、40次WM／2次Actor／40次Critic更新，初始与最终54片段评测、checkpoint、TorchScript导出成功，容量溢出为0。8个训练环境中5个曾记录普通线搜索迭代上限（bit1024），没有非有限值或容量溢出；仍需正式规模和长期稳定性验证。
+
+## 当前 Go2 参考姿态残差动作
+
+Go2各Warp配方默认组合 `configs/learning/action/reference_tracking_residual.yaml`，`action.kind=reference_pose_scaled_residual`。按原Mimic的 `_pre_physics_step` 时序，动作作用于 `[t,t+dt]`，使用下一控制帧参考作为PD基线：`q_target=q_ref(t+dt)+context_dq+scale*clip(raw_residual,-20,20)`。零残差跟随参考姿态，不回到默认站姿；动作尺度、硬裁剪、PD和其余网络／更新参数沿用当前Go2配置，没有引入tanh或目标角投影。
+
+策略仍输出12维原始残差，执行残差被记录进Replay及历史上一动作；动作平滑惩罚只作用于残差差值。世界模型原本的65维输入宽度保持不变，但其控制特征改为 `a_wm=executed_residual+(q_ref(t+dt)-q_default)/scale`，因此 `q_default+context_dq+scale*a_wm` 与真实PD目标完全相同。Replay采样拟合时显式携带原始帧索引；输入归一化、拟合、想象及误差诊断共用相同转换，不能将残差直接传入世界模型而省略参考基线。
+
+奖励在物理步末重建PD需求时使用同一目标参考帧。导出接口将输出标记为 `raw_reference_residual`，声明 `reference_frame_offset=1` 和目标公式；调用者必须拥有对应下一帧参考。G1历史源对照仍保持默认姿态残差；正在运行的旧服务器快照不会被本地动作协议改动隐式切换。旧动作含义的世界模型／Replay不作无校验续训。
+
+参考残差协议验证：CPU回归（含固定HoloMotion源对照）187项通过、23项可选测试跳过；另单独启用真实Warp单步验收1项通过，验证下一帧PD目标、奖励力矩与世界模型等效控制相同。完整网络编译版smoke完成40次WM、2次Actor、40次Critic更新，初始／最终54片段评测与导出成功；容量溢出0，8个环境中5个仍记录普通线搜索迭代上限。短测不代表长期收敛。

@@ -37,7 +37,7 @@ def test_transition_reward_matches_independent_terms_and_gradients(task):
     state[4] = (state[4]+.03).requires_grad_(True)
     state[5] = (state[5]+.5).requires_grad_(True)
     previous_state = tuple(x.clone() for x in ref)
-    action = torch.full((2,12),4.,requires_grad=True)
+    action = torch.full((2,12),8.,requires_grad=True)
     previous = torch.ones_like(action)
     context = torch.zeros(2,16); context[:,1:13] = .02
     reward, terms = mdp.reward(tuple(state),f,action,previous,terms=True,
@@ -58,7 +58,7 @@ def test_transition_reward_matches_independent_terms_and_gradients(task):
         'survival': torch.full((2,),.02),
     }
     a = mdp.reward_actuation
-    torque = a['kp']*(mdp.default_q+.02+a['action_scale']*action-state[4])-a['kd']*state[5]
+    torque = a['kp']*(motion.q[f]+.02+a['action_scale']*action-state[4])-a['kd']*state[5]
     expected['joint_torque_limit'] = -.002*(torque.abs()-.9*a['effort']).clamp_min(0).sum(-1)
     for k,v in expected.items(): torch.testing.assert_close(terms[k],v,atol=2e-7,rtol=2e-5)
     torch.testing.assert_close(reward,sum(expected.values()),atol=2e-7,rtol=2e-5)

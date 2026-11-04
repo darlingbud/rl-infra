@@ -249,8 +249,12 @@ class WarpTrackingBackend:
         )
         from rl_infra.learning.action.reference_tracking import transform
         raw_action = action.clone()
+        reference_q = None
+        if getattr(self.mdp, 'action_kind', None) == 'reference_pose_scaled_residual':
+            target_frame = torch.minimum(frame+1, self.motion.clip_end[self.motion.clip_id[frame]])
+            reference_q = self.motion.q[target_frame]
         action, target = transform(raw_action, context, execution_clip=self.execution_clip,
-                                   robot_name=self.robot_name, profile=self.actuation_profile)
+                                   robot_name=self.robot_name, profile=self.actuation_profile, reference_q=reference_q)
         self.ctrl.copy_(target)
         with wp.ScopedDevice(self.device), wp.ScopedStream(self.stream):
             if self.graph is None:

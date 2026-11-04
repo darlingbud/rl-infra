@@ -32,6 +32,10 @@ def make_task(c, kinematics, motion, *, device):
               reference_orientation=c.observation.reference_orientation)
     mdp.robot_name = c.robot.name
     mdp.actuation_profile = profile
+    mdp.action_kind = c.action.kind
+    mdp.action_scale = torch.tensor(profile['action_scale'], device=device)
+    if c.action.kind == 'reference_pose_scaled_residual':
+        mdp.imagination_action_clip = c.action.execution_clip
     if r.kind == 'go2_mimic':
         from omegaconf import OmegaConf
         mdp.zest_reward = OmegaConf.to_object(r.mimic)

@@ -23,7 +23,8 @@ def evaluate(mdp, state, frame, action, previous_action, previous_state, context
     target, _ = tracking(reference)
     act = mdp.reward_actuation
     n = mdp.num_joints
-    target_q = mdp.default_q + context[:, 1:1+n] + action * act['action_scale']
+    baseline = mdp.motion.q[frame] if mdp.action_kind == 'reference_pose_scaled_residual' else mdp.default_q
+    target_q = baseline + context[:, 1:1+n] + action * act['action_scale']
     torque = act['kp'] * (target_q-state[4]) - act['kd']*state[5]
     acceleration = (state[5]-previous_state[5])/mdp.reward_dt
     reward, weighted, _ = zest_evaluate(current, target, action, previous_action,

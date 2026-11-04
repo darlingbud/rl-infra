@@ -60,7 +60,7 @@ def validate(c):
         'motion.format': ('holomotion_hdf5', 'board_npz'), 'motion.quaternion_order': ('xyzw', 'wxyz'),
         'task.kind': ('reference_tracking',), 'observation.kind': ('reference_proprioception',),
         'observation.history_initialization': ('repeat_first',),
-        'action.kind': ('default_pose_scaled_residual',), 'action.previous_action': ('executed',),
+        'action.kind': ('default_pose_scaled_residual', 'reference_pose_scaled_residual'), 'action.previous_action': ('executed',),
         'reward.kind': ('reference_tracking', 'go2_mimic'), 'network.kind': ('reference_encoder_decoder',),
         'normalization.kind': ('running_mean_variance',), 'normalization.actor_source': ('real_only',),
         'normalization.critic_source': ('algorithm_reference',), 'normalization.update_boundary': ('algorithm_reference',),
@@ -69,6 +69,8 @@ def validate(c):
     }.items():
         check(OmegaConf.select(c, key) in allowed, key, 'unsupported value in source migration')
     check(c.motion.quaternion_order == ('wxyz' if c.motion.format == 'board_npz' else 'xyzw'), 'motion.quaternion_order', 'format quaternion order mismatch')
+    check(c.action.kind != 'reference_pose_scaled_residual' or c.robot.name == 'go2_12dof_reference',
+          'action.kind', 'reference residual is the Go2 recipe; preserve the G1 source action contract')
     if c.reward.kind == 'go2_mimic':
         from rl_infra.config.reward import validate_config
         check(c.robot.name == 'go2_12dof_reference' and c.reward.mimic is not None,

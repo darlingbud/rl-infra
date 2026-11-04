@@ -68,11 +68,12 @@ class ReferenceLearner:
             for group in optimizer.param_groups:
                 group["lr"] = rate
 
-    def _wm_rollout(self, s, a, xi):
+    def _wm_rollout(self, s, a, xi, frames=None):
         S = unflatten_state(s[:, 0])
         preds = []
         for j in range(self.args.wm_window):
-            S = self.wm.step(S, a[:, j], normalize_xi(xi[:, j]))
+            action = self.mdp.world_action(a[:, j], None if frames is None else frames[:, j])
+            S = self.wm.step(S, action, normalize_xi(xi[:, j]))
             preds.append(S)
         return tuple((torch.stack([P[i] for P in preds], 1) for i in range(6)))
 
@@ -82,8 +83,8 @@ class ReferenceLearner:
         e = e.mean(-1)
         return ((e * mask).sum() / s1.shape[0], e[:, -1])
 
-    def _world_loss(self, s, a, xi, s1, mask):
-        return self._wm_err(self._wm_rollout(s, a, xi), s1, mask)
+    def _world_loss(self, s, a, xi, s1, mask, frames=None):
+        return self._wm_err(self._wm_rollout(s, a, xi, frames), s1, mask)
 
     def _imag_step(
         self, S, o_hist, a_prev, f, xi, xi_n, g, observation_noise=None
@@ -92,7 +93,7 @@ class ReferenceLearner:
         clip = getattr(self.mdp, 'imagination_action_clip', None)
         if clip is not None:
             a = a.clamp(-clip, clip)
-        S1 = self.wm.step(S, a, xi_n)
+        S1 = self.wm.step(S, self.mdp.world_action(a, f), xi_n)
         f1 = f + 1
         o1 = self.mdp.obs(S1, a, xi, f1)
         o1 = (
@@ -128,9 +129,11 @@ class ReferenceLearner:
         return torch.cat((self.mdp.critic_features(S, f, xi_n), g), -1)
 
     def wm_update(self):
-        w = self.buffer.sample_windows(self.args.wm_batch, self.args.wm_window)
+        kwargs = {'include_frames':True} if self.mdp.action_kind == 'reference_pose_scaled_residual' else {}
+        w = self.buffer.sample_windows(self.args.wm_batch, self.args.wm_window, **kwargs)
+        loss_context = {} if 'f' not in w else {'frames':w['f']}
         loss, e_last = self.world_loss(
-            w["s"], w["a"], w["xi"], w["s1"], w["mask"]
+            w["s"], w["a"], w["xi"], w["s1"], w["mask"], **loss_context
         )
         self.opt_wm.zero_grad(set_to_none=True)
         loss.backward()

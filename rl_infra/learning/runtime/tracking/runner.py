@@ -266,7 +266,7 @@ def run(experiment, output):
                     transition = env.step(raw)
                     learner.buffer.add(transition)
                     state,next_state = unflatten_state(transition['s']),unflatten_state(transition['s1'])
-                    learner.wm.in_norm.update(learner.wm.inputs(state,transition['a'],normalize_xi(transition['xi'])))
+                    learner.wm.in_norm.update(learner.wm.inputs(state,mdp.world_action(transition['a'],transition['f']),normalize_xi(transition['xi'])))
                     learner.wm.out_norm.update(learner.wm.targets(state,next_state))
                 clock['real_vector_steps'] += 1
                 step_timing['collection_host_s'] = time.monotonic()-collection_start

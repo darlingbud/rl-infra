@@ -4,6 +4,7 @@ defaults:
   - supermimic_g1_holomotion
   - override /environment/robot@robot: go2_reference
   - override /environment/sim@sim: reference_go2_warp
+  - override /learning/action@action: reference_tracking_residual
   - override /environment/motion@motion: board54_reference
   - _self_
 name: supermimic_go2_warp54

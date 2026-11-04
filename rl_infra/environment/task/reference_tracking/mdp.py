@@ -126,6 +126,7 @@ class MDP:
         self.default_q = default_q
         self.zest_reward = None
         self.max_step_reward = MAX_STEP_REWARD
+        self.action_kind = 'default_pose_scaled_residual'
         mid, half = (kin.q_lo + kin.q_hi) / 2, (kin.q_hi - kin.q_lo) / 2
         self.soft_lo, self.soft_hi = (
             mid - half * cfg.soft_limit_factor,
@@ -145,6 +146,20 @@ class MDP:
         return o + (2 * torch.rand_like(o) - 1) * self.obs_noise
 
     # ---------------- reward / termination ----------------
+    def world_action(self, executed_residual, frame):
+        """WM control feature: normalized PD target relative to the default pose.
+
+        Replay/history retain the executed residual. The reference at t+dt is
+        added here so fitting and imagination describe the same physical drive.
+        Calibration offsets remain in the model's existing context input.
+        """
+        if self.action_kind != 'reference_pose_scaled_residual':
+            return executed_residual
+        if frame is None:
+            raise ValueError('Reference-residual world inputs require current frame indices')
+        target_frame = torch.minimum(frame+1, self.motion.clip_end[self.motion.clip_id[frame]])
+        return executed_residual + (self.motion.q[target_frame]-self.default_q)/self.action_scale
+
     def reward(self, S, f, a, a_prev, terms: bool = False, *, previous_state=None, context=None):
         if self.zest_reward is not None:
             from rl_infra.learning.reward.reference_mimic import evaluate

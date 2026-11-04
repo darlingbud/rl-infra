@@ -102,6 +102,9 @@ def test_export_uses_configured_mujoco_action_mapping(tmp_path):
     interface=json.loads((tmp_path/'export/policy_interface.json').read_text())
     assert interface['action']['scale']==list(c.robot.actuation.action_scale)
     assert interface['action']['default_q']==list(c.robot.actuation.default_q)
+    assert interface['action']['kind']=='reference_pose_scaled_residual'
+    assert interface['action']['reference_frame_offset']==1
+    assert interface['output']['name']=='raw_reference_residual'
 
 
 @pytest.mark.parametrize('override',[

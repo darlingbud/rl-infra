@@ -46,7 +46,7 @@ class ReplayBuffer:
         """Map age-ordered time index (0 = oldest) to the storage row."""
         return (self.ptr - self.size + age) % self.T
 
-    def sample_windows(self, B: int, k: int, *, generator=None):
+    def sample_windows(self, B: int, k: int, *, generator=None, include_frames=False):
         """k-step windows; returns dict of (B, k, ...) tensors and a validity mask (B, k)."""
         t0 = torch.randint(
             0, self.size - k + 1, (B,), device=self.device, generator=generator
@@ -59,6 +59,8 @@ class ReplayBuffer:
         e = env.unsqueeze(-1).expand_as(rows)
         fields = ("s", "s1", "a", "xi", "done")
         out = {key: self.data[key][rows, e] for key in fields}
+        if include_frames:
+            out['f'] = self.data['f'][rows, e]
         # transition j is valid if no episode ended at transitions 0..j-1
         d = (out["done"] | self.break_after[rows, e]).float()
         mask = torch.cumprod(
