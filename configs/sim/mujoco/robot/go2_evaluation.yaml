@@ -1,0 +1,8 @@
+# CPU deployment evaluation asset and passive dynamics.
+asset_manifest: assets/robots/go2/mujoco_grounded/asset_manifest.json
+timestep: 0.002
+joint_friction:
+  hip_joint: 0.25
+  thigh_joint: 0.15
+  calf_joint: 0.9
+viscous_friction: 0.0

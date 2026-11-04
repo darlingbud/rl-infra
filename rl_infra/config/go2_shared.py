@@ -1,7 +1,7 @@
 """Go2/PhysX shared task, with independent PPO and model-based update loops."""
 from dataclasses import dataclass, field
 import math
-from typing import List, Dict
+from typing import List, Dict, Optional
 from rl_infra.config.schema import Experiment, Algorithm, Network, Evaluation
 from omegaconf import MISSING
 
@@ -21,7 +21,7 @@ class ModelLearning:
 
 @dataclass
 class Go2Algorithm(Algorithm):
-    model: ModelLearning = field(default_factory=ModelLearning)
+    model: Optional[ModelLearning] = None
 
 
 @dataclass
@@ -88,17 +88,20 @@ def validate(c):
     check(c.robot.actuator_kind == 'ideal_pd', 'robot.actuator_kind',
           'first Go2 integration supports static-limit IdealPD; dynamic torque envelope needs extra supervision')
     m=c.algorithm.model
-    for key in ('replay_steps','warmup_steps','world_window','world_batch','world_batches',
-                'imagination_horizon','imagination_batch'):
-        check(type(m[key]) is int and m[key] > 0, 'algorithm.model.'+key, 'positive integer required')
-    check(type(m.world_only_updates) is int and m.world_only_updates >= 0,
-          'algorithm.model.world_only_updates','nonnegative integer required')
-    check(m.replay_steps >= m.warmup_steps >= m.world_window, 'algorithm.model',
-          'requires replay_steps >= warmup_steps >= world_window')
+    if m is None:
+        check(c.algorithm.name == 'mimic_ppo','algorithm.model','SuperMimic requires a model/replay/sampling recipe')
+    else:
+        for key in ('replay_steps','warmup_steps','world_window','world_batch','world_batches',
+                    'imagination_horizon','imagination_batch'):
+            check(type(m[key]) is int and m[key] > 0, 'algorithm.model.'+key, 'positive integer required')
+        check(type(m.world_only_updates) is int and m.world_only_updates >= 0,
+              'algorithm.model.world_only_updates','nonnegative integer required')
+        check(m.replay_steps >= m.warmup_steps >= m.world_window, 'algorithm.model',
+              'requires replay_steps >= warmup_steps >= world_window')
+        check(math.isfinite(m.termination_temperature) and m.termination_temperature > 0,
+              'algorithm.model.termination_temperature','positive finite temperature required')
     check(bool(c.network.world_hidden_dims) and all(type(v) is int and v > 0 for v in c.network.world_hidden_dims),
           'network.world_hidden_dims', 'positive widths required')
-    check(math.isfinite(m.termination_temperature) and m.termination_temperature > 0,
-          'algorithm.model.termination_temperature','positive finite temperature required')
     for key in ('epsilon','world_output_epsilon','max_count'):
         check(math.isfinite(c.normalization[key]) and c.normalization[key] > 0,
               'normalization.'+key,'positive finite value required')

@@ -89,6 +89,19 @@ def validate(c):
               'sim.impratio', 'expected positive finite MuJoCo friction impedance ratio')
     else:
         check(c.motion.format == 'holomotion_hdf5', 'motion.format', 'G1 requires source HDF5')
+    if c.robot.name == 'g1_29dof_reference':
+        check(c.robot.actuation is not None and set(c.robot.actuation)=={'default_q','action_scale','kp','kd','effort'},
+              'robot.actuation','G1 requires explicit standard-order nominal actuation')
+        for name,values in c.robot.actuation.items():
+            check(len(values)==len(c.robot.joint_names) and all(math.isfinite(v) for v in values),
+                  'robot.actuation.'+name,'expected one finite value per joint')
+            if name != 'default_q':
+                check(all(v >= 0 if name == 'kd' else v > 0 for v in values),'robot.actuation.'+name,'invalid nominal control parameter')
+        if c.sim.engine == 'mujoco':
+            for name in ('armature','frictionloss'):
+                values=c.sim.robot[name]
+                check(values is not None and len(values)==len(c.robot.joint_names) and all(math.isfinite(v) and v >= 0 for v in values),
+                      'sim.robot.'+name,'expected nonnegative MuJoCo parameters per standard joint')
     for key, allowed in {
         'sim.backend': ('mujoco_warp', 'isaac_physx'),
         'motion.format': ('holomotion_hdf5', 'board_npz'), 'motion.quaternion_order': ('xyzw', 'wxyz'),

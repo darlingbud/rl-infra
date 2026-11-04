@@ -12,13 +12,19 @@ import mujoco
 from .robot import G1_JOINT_NAMES, _kd, _kp, motor_of
 
 
-def build_model(urdf, output, *, self_collisions, physics_dt, robot_name="g1_29dof_reference"):
+def build_model(urdf, output, *, self_collisions, physics_dt, robot_name="g1_29dof_reference", actuation=None, armature=None, frictionloss=None):
     if robot_name != 'g1_29dof_reference':
         raise ValueError('Go2 MuJoCo training requires build_native_model and its MJCF configuration')
     if not math.isfinite(physics_dt) or physics_dt <= 0:
         raise ValueError('physics_dt must be positive and finite')
     from .robot import reference_robot
     profile = reference_robot(robot_name)
+    if actuation is not None:
+        profile.update({key:list(values) for key,values in actuation.items()})
+    if armature is not None:
+        profile['armature']=list(armature)
+    if frictionloss is not None:
+        profile['friction']=list(frictionloss)
     names = profile['joint_names']
     urdf, output = Path(urdf).resolve(), Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)

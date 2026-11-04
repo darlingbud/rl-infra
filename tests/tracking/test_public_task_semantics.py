@@ -41,3 +41,15 @@ def test_public_threshold_override_reaches_both_algorithms():
     for recipe in ('mimic_control_transition','supermimic_go2_warp54_mimic'):
         c=compose_experiment(overrides=['experiment='+recipe,'termination.height_error_m=.21']).config
         assert c.reward.zest.transition_height_error_m==c.termination.height_error_m==.21
+
+
+def test_public_native_ppo_has_no_world_model_algorithm_configuration():
+    from rl_infra.config.runtime import compose_experiment
+    c=compose_experiment(overrides=['experiment=ppo_go2_control_transition']).config
+    assert c.algorithm.name=='mimic_ppo' and c.algorithm.model is None
+
+
+def test_public_transition_rejects_unbounded_physical_residuals():
+    from rl_infra.config.runtime import ConfigurationError
+    with pytest.raises(ConfigurationError,match='execution clip 20'):
+        compose_experiment(overrides=['experiment=mimic_control_transition','action.clip=null'])

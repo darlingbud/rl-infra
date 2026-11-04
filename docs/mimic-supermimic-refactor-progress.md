@@ -4,17 +4,17 @@ Baseline: `aae3db4`, branch `supermimic`. Untracked `assets/motions/panda_walk_2
 
 Status legend: `[ ]` pending, `[-]` in progress, `[x]` implemented and locally verified. Physical acceptance is recorded separately; moving configuration files alone does not complete an item.
 
-- [-] Public versioned tracking errors, masks and aggregation; retain legacy metric meaning.
-- [ ] Public trajectory coordinates, sampling, interpolation, clip boundaries and reset transforms.
-- [ ] Symmetric standing/reference residual actions, clipping, previous-action and calibration contracts.
-- [ ] Public termination with one authoritative threshold source; failure/timeout/clip-end behavior.
-- [ ] Independent standard-to-engine qpos/qvel/actuator maps; permutation acceptance tests.
-- [ ] Initialization/randomization definitions and backend capability checks.
-- [ ] Public evaluation protocol, model/algorithm separation and normalization lifecycle.
-- [ ] Hydra directory/schema/CLI/platform migration and explicit legacy compatibility.
-- [ ] Checkpoint/export configuration and state compatibility contracts.
-- [ ] CPU regression and applicable physical sampling/update/evaluation/save/resume/export smoke.
-- [ ] Documentation, supported/validated matrix, staged commits and lease-protected pushes.
+- [x] Public versioned tracking errors, masks and aggregation; retain legacy metric meaning.
+- [x] Public trajectory coordinates, sampling, interpolation, clip boundaries and reset transforms.
+- [x] Symmetric standing/reference residual actions, clipping, previous-action and calibration contracts.
+- [x] Public termination with one authoritative threshold source; failure/timeout/clip-end behavior.
+- [x] Independent standard-to-engine qpos/qvel/actuator maps; permutation acceptance tests.
+- [x] Initialization/randomization definitions and backend capability checks.
+- [x] Public evaluation protocol, model/algorithm separation and normalization lifecycle.
+- [x] Hydra directory/schema/CLI/platform migration and explicit legacy compatibility.
+- [x] Checkpoint/export configuration and state compatibility contracts.
+- [-] CPU regression and applicable physical sampling/update/evaluation/save/resume/export smoke.
+- [-] Documentation, supported/validated matrix, staged commits and lease-protected pushes.
 
 ## Evidence and limitations
 
@@ -46,3 +46,17 @@ Remote observations: origin/supermimic is still aae3db41b95ec3c38710c54899bdf475
 Validation at the stage-2 snapshot: full local suite **380 passed, 28 skipped**, 11 subtests; four expected legacy-override migration warnings. Canonical Go2 Warp PPO/SuperMimic shared configurations compare equal. Five historical source recipe expansions compare equal for every pre-existing field against aae3db4 (Mimic, AMP yaw, AMP multi-turn, G1 HoloMotion, old Go2 Warp).
 
 An isolated source archive is running short server3 Warp validation in `/home/xiaoyang/work/rl-infra-public-task-20261104-stage2`. Assets are linked read-only by usage from the prior isolated reward directory; no old source/config/log/model is written. Final results are pending and must not be represented as accepted yet.
+
+## Stage 3 — integration findings and corrections
+
+Stage-2 physical acceptance produced real evidence rather than just preflight: server3 Warp SuperMimic completed 14 initial vector steps (4 world / 2 actor / 4 critic optimizer steps), then episode-boundary recovery reached 24 total vector steps (8 world / 6 actor / 12 critic). Both runs completed all54 full-clip evaluation and TorchScript export. Capacity-overflow worlds were zero; ordinary solver-limit status bits were observed and remain reported.
+
+The first intentionally small smoke failed because its algorithm-update budget covered only world events; it correctly emitted training_error.json without a success marker. The corrected budget preserved schedule semantics.
+
+Stage-3 IsaacLab physical smoke completed PPO reference and SuperMimic standing paths, each 8 initial vector steps plus 4 after independent-process recovery, checkpointing and actor export. Independent full 10-second stand-clip evaluation completed in each case. These tests do not establish cross-engine physics equivalence.
+
+The new Go2 Warp PPO smoke exposed remaining G1 constants in the PPO constructor (73 goal width and 29 action standard deviations). These have been replaced by the task's declared goal/critic/joint dimensions. A real Go2 rollout/update test checks network dimensions and changed policy weights; source G1 initialization parity is retained. The failed smoke is retained for diagnosis and is not counted as acceptance.
+
+Additional implementation checks: zero-error tracking gradients are finite; native scalar/dynamics construction moved to model/network; public native PPO has no model/replay algorithm configuration (historical comparison recipe remains explicit); G1 nominal controls and MuJoCo passive parameters are now authored in their proper groups; native checkpoint payloads include actual config/policy/state semantics; portable NumPy observers honor executed-action history through squash/clipping instead of recording an incompatible raw output.
+
+Final implementation CPU acceptance: **386 passed, 28 skipped**, 11 subtests, four expected compatibility warnings. The final no-fallback asset-construction guard also passed the focused route/G1-initialization suite (33 passed). Final-source Warp PPO physical revalidation is still required after the dimension fix.

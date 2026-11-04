@@ -19,8 +19,9 @@ class CommandedYawObservation:
     :class:`ActorObservation`, this contract has no trajectory clock: its action
     baseline is the fixed default joint pose used to create the training robot.
     """
-    def __init__(self, config, default_joint_pos, *, turn_rate_limit):
+    def __init__(self, config, default_joint_pos, *, turn_rate_limit, action_config=None):
         self.c = config
+        self.action_config=action_config
         self.default = np.asarray(default_joint_pos,float).copy()
         self.turn_rate_limit = float(turn_rate_limit)
         self.target_yaw = 0.
@@ -50,6 +51,9 @@ class CommandedYawObservation:
     def build(self, *, step, base_quat, omega_body, q, dq, raw, **_):
         if self.cached_step == step:
             return self.cached
+        if self.action_config is not None:
+            from rl_infra.learning.action.numpy import history_value
+            raw=history_value(raw,self.action_config)
         heading=yaw_from_quaternion(base_quat)
         error=np.arctan2(np.sin(self.target_yaw-heading),np.cos(self.target_yaw-heading))
         state = dict(torso_ang_vel_b=np.asarray(omega_body),
@@ -88,8 +92,9 @@ def sample(array, times, dt, quaternion=False, discrete=False):
 
 class ActorObservation:
     def __init__(self, config, reference, names, *, control_dt, horizon_s, base_index,
-                 periodic=True, start_phase_s=0., continuous=False):
+                 periodic=True, start_phase_s=0., continuous=False, action_config=None):
         self.c,self.r,self.names = config,reference,list(names)
+        self.action_config=action_config
         self.dt,self.horizon,self.base = float(control_dt),float(horizon_s),base_index
         self.sample_dt = 1./float(reference['fps'])
         self.period = len(reference['joint_pos'])*self.sample_dt
@@ -169,6 +174,9 @@ class ActorObservation:
     def build(self, *, step, base_quat, omega_body, q, dq, raw):
         if self.cached_step == step:
             return self.cached
+        if self.action_config is not None:
+            from rl_infra.learning.action.numpy import history_value
+            raw=history_value(raw,self.action_config)
         c,r = self.c,self.r
         times = self.times(step,[c.reference_time_offset_steps]+list(c.future_reference_offsets))
         fields = self.reference_fields(times)

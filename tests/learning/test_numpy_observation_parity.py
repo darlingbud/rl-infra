@@ -1,4 +1,6 @@
 from pathlib import Path
+from types import SimpleNamespace
+from rl_infra.learning.action.residual import history_value
 import numpy as np
 import pytest
 import torch
@@ -9,7 +11,8 @@ from rl_infra.backends.mujoco.observations import ActorObservation
 
 
 @pytest.mark.parametrize('sparse',[False,True])
-def test_actor_numpy_matches_training_through_history_wrap_and_horizon(sparse):
+@pytest.mark.parametrize('executed',[False,True])
+def test_actor_numpy_matches_training_through_history_wrap_and_horizon(sparse,executed):
     root = Path(__file__).resolve().parents[2]/'configs/model/observation'
     c = OmegaConf.merge(OmegaConf.structured(Observation),OmegaConf.load(root/'mimic.yaml'))
     if sparse:
@@ -25,13 +28,14 @@ def test_actor_numpy_matches_training_through_history_wrap_and_horizon(sparse):
               'body_lin_vel_w':rng.normal(size=(80,1,3)).astype(np.float32),
               'body_ang_vel_w':rng.normal(size=(80,1,3)).astype(np.float32)}
     tensor = {k:torch.from_numpy(v) for k,v in arrays.items() if k!='fps'}
-    builder = ActorObservation(c,arrays,list(range(12)),control_dt=.015,horizon_s=1.,base_index=0,start_phase_s=.17)
+    action=SimpleNamespace(previous_action='executed' if executed else 'raw',squash='tanh',clip=.4)
+    builder = ActorObservation(c,arrays,list(range(12)),action_config=action,control_dt=.015,horizon_s=1.,base_index=0,start_phase_s=.17)
     assembler = ObservationAssembler(c,widths(12,4,0,0,len(c.future_reference_offsets),0),1,'cpu',groups=('actor',))
     for step in range(75):
         q,dq,raw = (rng.normal(size=12).astype(np.float32) for _ in range(3))
         omega = rng.normal(size=3).astype(np.float32)
         state = {name:torch.from_numpy(value)[None] for name,value in
-                 {'joint_pos':q,'joint_vel':dq,'last_action':raw,'torso_ang_vel_b':omega,
+                 {'joint_pos':q,'joint_vel':dq,'last_action':history_value(torch.from_numpy(raw),action).numpy(),'torso_ang_vel_b':omega,
                   'torso_gravity_b':np.array([0.,0.,-1.],np.float32)}.items()}
         state.update(reference_state(tensor,torch.tensor([.17]),torch.tensor([step]),c,.015,1.,.01,0))
         expected = assembler.assemble({'actor':state},step)['actor'].numpy()

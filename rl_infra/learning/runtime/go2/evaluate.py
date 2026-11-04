@@ -107,7 +107,7 @@ def main(argv=None):
         import torch
         from rl_infra.learning.preflight import preflight,contract_digest
         from rl_infra.environment.motion.library import MotionLibrary
-        from rl_infra.learning.runtime.go2.networks import ScalarNet
+        from rl_infra.model.network.scalar import ScalarNet
         motion,asset,_,_=preflight(ex)
         policy=json.loads((args.run/'policy_interface.json').read_text())
         if motion.hashes != policy['motion_hashes']:raise ValueError('Evaluation motion hashes differ from training')

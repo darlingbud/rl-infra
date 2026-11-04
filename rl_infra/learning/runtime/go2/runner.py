@@ -123,6 +123,8 @@ def train(experiment,args):
                     phase_started=time.perf_counter()
                     last_checkpoint=out/f'checkpoint_{iteration+1}.pt'; temporary=out/'checkpoint.tmp'
                     torch.save(dict(format='go2-shared-v1',runtime=c.runtime,contract_sha256=digest,num_envs=c.train.num_envs,
+                        resolved_config=OmegaConf.to_container(c,resolve=True),policy_interface=policy,
+                        state_semantics='world_link_origin_wxyz_standard_joints_v1',tracking_semantics=c.tracking.semantics,
                         sampler=None if env.adaptive_sampler is None else env.adaptive_sampler.state_dict(),
                         iteration=iteration+1,vector_steps=vector_steps,learner=learner.training_state(),
                         python_rng=random.getstate(),numpy_rng=np.random.get_state(),torch_rng=torch.get_rng_state(),

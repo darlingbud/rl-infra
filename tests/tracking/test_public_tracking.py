@@ -36,3 +36,12 @@ def test_terminal_transition_kept_and_failed_tail_masked():
     torch.testing.assert_close(reduce_transitions(values,mask),torch.tensor(3.))
     with pytest.raises(ValueError,match='empty'):
         reduce_transitions(values,torch.zeros_like(mask))
+
+
+def test_zero_error_tracking_has_finite_gradients():
+    q=torch.zeros(2,3,requires_grad=True)
+    current=state(q);reference=state(torch.zeros_like(q))
+    current.base_quat_w=current.base_quat_w.clone().requires_grad_()
+    sum(value.sum() for value in errors(current,reference).values()).backward()
+    assert torch.isfinite(q.grad).all()
+    assert torch.isfinite(current.base_quat_w.grad).all()

@@ -10,8 +10,6 @@ from torch.distributions import Normal
 
 from rl_infra.model.network.reference_tracking import Critic, Policy
 from rl_infra.environment.task.reference_tracking.mdp import (
-    CRITIC_EXTRA,
-    INV_DIM,
     normalize_xi,
 )
 
@@ -94,14 +92,16 @@ class SimulatorPPOLearner(nn.Module):
         super().__init__()
         self.mdp, self.motion = mdp, motion
         options = network_options or {}
-        self.pi = Policy(mdp.obs_dim, 73 * goal_frames, hist=hist, **options.get('actor', {})).to(device)
-        self.critic = Critic(INV_DIM + CRITIC_EXTRA + 73 * goal_frames, **options.get('critic', {})).to(
+        actor_options=dict(options.get('actor',{}))
+        actor_options.setdefault('num_joints',mdp.num_joints)
+        self.pi = Policy(mdp.obs_dim, mdp.goal_frame_dim * goal_frames, hist=hist, **actor_options).to(device)
+        self.critic = Critic(mdp.critic_feature_dim + mdp.goal_frame_dim * goal_frames, **options.get('critic', {})).to(
             device
         )
         import math
         if not math.isfinite(initial_std) or initial_std <= 0:
             raise ValueError('PPO initial standard deviation must be positive and finite')
-        self.log_std = nn.Parameter(torch.full((29,), math.log(initial_std), device=device))
+        self.log_std = nn.Parameter(torch.full((mdp.num_joints,), math.log(initial_std), device=device))
         if initial is not None:
             self.pi.load_state_dict(initial["pi"], strict=True)
             self.critic.load_state_dict(initial["critic"], strict=True)

@@ -8,7 +8,8 @@ from rl_infra.learning.action.residual import history_value
 import torch
 from torch import nn
 from torch.distributions import Normal
-from rl_infra.learning.runtime.go2.networks import ScalarNet,Dynamics
+from rl_infra.model.network.scalar import ScalarNet
+from rl_infra.model.network.world_model.go2 import Dynamics
 from rl_infra.learning.runtime.go2.replay import Replay
 from rl_infra.learning.algorithm.reference_ppo.learner import generalized_advantage
 from rl_infra.learning.metrics.tracking import RolloutMetrics

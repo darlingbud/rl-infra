@@ -1,5 +1,5 @@
 defaults:
-  - /sim/mujoco/robot@robot: g1
+  - /sim/isaaclab/robot@robot: g1
   - _self_
 engine: isaaclab
 executor: physx

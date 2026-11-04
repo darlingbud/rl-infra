@@ -206,7 +206,7 @@ def run(args, *, frame_callback=None):
     if ghost is not None:
         apply_reference_ghost(model,data,ghost,r['joint_pos'][frame],
                               r['body_pos_w'][frame,base],quat,joint_names=names)
-    builder=ActorObservation(c.observation,r,names,control_dt=dt,horizon_s=c.task.episode_length_s,
+    builder=ActorObservation(c.observation,r,names,action_config=c.action,control_dt=dt,horizon_s=c.task.episode_length_s,
         base_index=base,periodic=periodic,start_phase_s=frame/float(r['fps']),continuous=True)
     from rl_infra.learning.action.scale import resolve_scale
     action_scale = resolve_scale(c.action.scale,names)

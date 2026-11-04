@@ -38,7 +38,7 @@ def verify(directory, model, root):
     action_config = SimpleNamespace(**c['action'])
     from rl_infra.learning.action.scale import resolve_scale
     action_config.scale = resolve_scale(action_config.scale, names)
-    builder = ActorObservation(SimpleNamespace(**c['observation']), r, names,
+    builder = ActorObservation(SimpleNamespace(**c['observation']), r, names,action_config=action_config,
         control_dt=metadata['control_dt'],horizon_s=c['task']['episode_length_s'],base_index=base,
         periodic=loop['mode']=='repeat',continuous=metadata['backend']!='isaaclab')
     controls = read_table(directory, 'control')

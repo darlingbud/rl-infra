@@ -11,7 +11,7 @@ and unversioned measurements cannot be converted to this protocol.
 import math
 import torch
 
-from rl_infra.environment.robot.quaternion import conjugate, rotate, orientation_error_squared
+from rl_infra.environment.robot.quaternion import conjugate, rotate, orientation_error
 
 SEMANTICS = 'physical_tracking_v1'
 
@@ -28,10 +28,10 @@ def errors(current, reference):
     keypoint = current.keybody_pos_w-reference.keybody_pos_w
     return dict(
         mean_root_position_error_mm=(current.base_pos_w-reference.base_pos_w).norm(dim=-1)*1000,
-        mean_root_orientation_error_deg=orientation_error_squared(current.base_quat_w, reference.base_quat_w).sqrt()*(180/math.pi),
-        joint_position_rmse_deg=joint.square().mean(-1).sqrt()*(180/math.pi),
+        mean_root_orientation_error_deg=orientation_error(current.base_quat_w, reference.base_quat_w)*(180/math.pi),
+        joint_position_rmse_deg=joint.norm(dim=-1)/math.sqrt(joint.shape[-1])*(180/math.pi),
         joint_position_mae_deg=joint.abs().mean(-1)*(180/math.pi),
-        joint_velocity_rmse_rad_s=(current.joint_vel-reference.joint_vel).square().mean(-1).sqrt(),
+        joint_velocity_rmse_rad_s=(current.joint_vel-reference.joint_vel).norm(dim=-1)/math.sqrt(joint.shape[-1]),
         mean_local_tracked_body_error_mm=(local_keypoints(current)-local_keypoints(reference)).norm(dim=-1).mean(-1)*1000,
         mean_global_tracked_body_error_mm=keypoint.norm(dim=-1).mean(-1)*1000,
         root_linear_velocity_error_m_s=(current.base_lin_vel_w-reference.base_lin_vel_w).norm(dim=-1),

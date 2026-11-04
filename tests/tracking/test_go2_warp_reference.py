@@ -131,3 +131,29 @@ def test_standard_keypoints_match_board_urdf_without_hidden_correction(tmp_path)
             actual=mdp.kin.forward(*state)[0]
             expected=torch.from_numpy(z['body_pos_w']).float()
             assert (actual-expected).abs().max() < 1e-5
+
+
+def test_go2_ppo_uses_robot_dimensions_and_performs_real_rollout_update(tmp_path):
+    e=compose_experiment(overrides=['experiment=ppo_go2_warp54_mimic','execution.precision=fp32',
+        'train.num_envs=2','observation.history_length=2','observation.future_frames=2',
+        'network.encoder_hidden=[16]','network.decoder_hidden=[16]','network.critic_hidden=[16]',
+        'network.world_hidden=[16]','algorithm.ppo.minibatches=2','algorithm.ppo.epochs=1',
+        'execution.policy_microbatch=2'])
+    _,motion,mdp=load_task(e.config,e.paths(),tmp_path,device='cpu')
+    learner=make_learner(e.config,motion,mdp,device='cpu')
+    f=torch.tensor([0,1]);state=motion.ref_state(f);xi=torch.zeros(2,16);xi[:,0]=1
+    goal=motion.goal(f,2);history=mdp.obs(state,torch.zeros(2,12),xi,f)[:,None].expand(-1,2,-1)
+    critic_input=learner.critic_input(state,f,xi)
+    assert learner.log_std.shape==(12,) and learner.pi.goal_norm.mean.numel()==78
+    assert critic_input.shape[-1]==learner.critic.norm.mean.numel()
+    with torch.no_grad():
+        dist=learner.distribution(history,goal);action=dist.sample();value=learner.critic(critic_input)
+        sample=dict(history=history,goal=goal,critic_input=critic_input,sampled_action=action,
+                    log_probability=dist.log_prob(action).sum(-1),value=value,next_value=value+.1,
+                    reward=torch.tensor([.1,.2]),terminated=torch.zeros(2,dtype=torch.bool),
+                    ended=torch.zeros(2,dtype=torch.bool),std=dist.scale,mean=dist.loc)
+        rollout={k:v[None].expand(2,*v.shape).clone() for k,v in sample.items()}
+    before=learner.pi.dec[-1].weight.detach().clone()
+    learner.update(rollout)
+    assert not torch.equal(before,learner.pi.dec[-1].weight)
+    assert all(torch.isfinite(p).all() for p in learner.parameters())

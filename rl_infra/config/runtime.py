@@ -68,6 +68,7 @@ def validate(c: DictConfig) -> None:
     validate_tracking_protocol(c)
     check(c.schema_version in ('1.0','2.0'), 'schema_version', 'unsupported version')
     if c.reward.zest is not None and c.reward.zest.input_semantics == 'control_transition_v1':
+        check(c.action.clip == 20.,'action.clip','control_transition_v1 requires execution clip 20')
         check(c.action.previous_action == 'executed','action.previous_action','control_transition_v1 requires executed residual history')
         check(c.termination.kind == 'height_tilt_v1' and
               c.reward.zest.transition_height_error_m == c.termination.height_error_m and

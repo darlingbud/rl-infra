@@ -116,6 +116,8 @@ def make_schedule(c):
 def load_task(c, paths, output, *, device):
     """Build the selected robot asset, complete motion clips and shared task."""
     from pathlib import Path
+    if c.sim.engine != 'mujoco':
+        raise ValueError('Tracking asset construction supports MuJoCo only; no backend fallback is permitted')
     from rl_infra.config.tracking.validate import minimum_motion_frames
     from rl_infra.environment.task.reference_tracking.model import build_model
     from rl_infra.environment.task.reference_tracking.kinematics import G1Kinematics
@@ -125,7 +127,8 @@ def load_task(c, paths, output, *, device):
         model = build_native_model(paths['robot.mjcf_manifest'], Path(output)/'go2.xml', robot=c.robot, sim=c.sim)
     else:
         model = build_model(paths['robot.urdf'], Path(output)/'g1.xml',
-                            self_collisions=c.sim.self_collisions, physics_dt=c.sim.physics_dt, robot_name=c.robot.name)
+                            self_collisions=c.sim.self_collisions, physics_dt=c.sim.physics_dt, robot_name=c.robot.name,actuation=c.robot.actuation,
+                            armature=c.sim.robot.armature,frictionloss=c.sim.robot.frictionloss)
     kin = G1Kinematics(device, model, tracked=list(c.robot.tracked_bodies),
                        joint_names=list(c.robot.joint_names), include_fixed=c.robot.name == "go2_12dof_reference")
     loader = MotionLib.from_board if c.motion.format == "board_npz" else MotionLib.from_hdf5

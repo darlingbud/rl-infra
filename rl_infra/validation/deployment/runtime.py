@@ -187,9 +187,9 @@ def load_runtime(path, parameters=None):
     recorded=c.get('loop')
     if c.get('task_provider') == 'commanded_yaw_turn':
         builder=CommandedYawObservation(SimpleNamespace(**c['observation']),r['joint_pos'][0],
-                                        turn_rate_limit=c['turn_rate_limit_rad_s'])
+                                        turn_rate_limit=c['turn_rate_limit_rad_s'],action_config=SimpleNamespace(**c['action']))
     else:
-        builder=ActorObservation(SimpleNamespace(**c['observation']),r,c['names'],
+        builder=ActorObservation(SimpleNamespace(**c['observation']),r,c['names'],action_config=SimpleNamespace(**c['action']),
             control_dt=c['dt'],horizon_s=c['horizon_s'],base_index=c['base'],continuous=True,
             periodic=True if recorded is None else recorded.get('mode')=='repeat')
     return c,r,policy,builder
