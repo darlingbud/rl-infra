@@ -20,7 +20,7 @@ def validate(c):
         check(type(v) in (int, float) and math.isfinite(v) and v > 0, key, 'expected positive finite number')
     for key in ('sim.control_substeps', 'task.max_episode_steps', 'observation.history_length',
                 'observation.future_frames', 'network.latent_dim', 'train.num_envs',
-                'train.budget.real_vector_steps', 'train.budget.algorithm_updates', 'execution.policy_microbatch'):
+                'train.budget.real_vector_steps', 'train.budget.algorithm_updates', 'execution.policy_microbatch', 'train.checkpoint_keep_last'):
         v = OmegaConf.select(c, key)
         check(type(v) is int and v > 0, key, 'expected positive integer')
     check(type(c.train.seed) is int and c.train.seed >= 0, 'train.seed', 'expected nonnegative integer')

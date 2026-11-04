@@ -23,6 +23,7 @@ def atomic_json(path, value):
 
 def check_runtime(c):
     import torch
+    from .tracking_metrics import transition_tracking_errors
     if c.sim.backend != 'mujoco_warp':
         try:
             installed = version('isaacsim')
@@ -45,6 +46,7 @@ def check_runtime(c):
 
 def _history(history, observation, fresh):
     import torch
+    from .tracking_metrics import transition_tracking_errors
     return torch.where(fresh[:,None,None],observation[:,None].expand_as(history),
                        torch.cat((history[:,1:],observation[:,None]),1))
 
@@ -52,6 +54,7 @@ def _history(history, observation, fresh):
 def evaluate(c, model, motion, mdp, policy):
     """Independent physical worlds, complete planned denominators and RNG isolation."""
     import torch
+    from .tracking_metrics import transition_tracking_errors
     from rl_infra.backends.mujoco_warp.tracking import WarpTrackingBackend
     from rl_infra.environment.task.reference_tracking.mdp import MAX_STEP_REWARD
     from rl_infra.environment.task.reference_tracking.mdp import unflatten_state
@@ -68,6 +71,7 @@ def evaluate(c, model, motion, mdp, policy):
         executed = torch.zeros(env.N,device=device,dtype=torch.long)
         root_error_sum = torch.zeros_like(returns)
         body_error_sum = torch.zeros_like(returns)
+        tracking_sums = {}
         for _ in range(int(motion.clip_len.max())-1):
             active = ~env.done_eval
             if not active.any(): break
@@ -75,6 +79,8 @@ def evaluate(c, model, motion, mdp, policy):
             history = _history(history,observation,env.ep_step == 0)
             action = policy(history,motion.goal(env.f,c.observation.future_frames))
             transition = env.step(action)
+            for key,value in transition_tracking_errors(mdp,transition).items():
+                tracking_sums[key] = tracking_sums.get(key,torch.zeros_like(returns)) + torch.where(active,value,0.)
             returns += torch.where(active,transition['r'],0.)
             executed += active
             state = unflatten_state(transition['s1'])
@@ -91,6 +97,7 @@ def evaluate(c, model, motion, mdp, policy):
                   'per_clip_scores':scores.tolist(),'executed_transitions':executed.tolist(),
                   'planned_transitions':planned.tolist(),'failed_clips':int(env.failed_eval.sum()),
                   'complete':bool(env.done_eval.all()),'physics_status':env.status_summary()}
+        result['tracking'] = {key:float((value/executed.clamp_min(1)).mean()) for key,value in tracking_sums.items()}
         result.update(
             scope='Training-set benchmark; deterministic complete clips starting at frame zero',
             evaluation_protocol={'mode':('rl_infra_go2_warp_execution_clip_v1' if c.robot.name == 'go2_12dof_reference' else 'rl_infra_g1_warp_execution_clip_v1'),
@@ -104,6 +111,7 @@ def evaluate(c, model, motion, mdp, policy):
             clips=[dict(name=name,normalized_return=float(scores[i]),total_reward=float(returns[i]),
                         failed=bool(env.failed_eval[i]),planned_steps=int(planned[i]),
                         executed_steps=int(executed[i]),
+                        tracking={key:float(value[i]/executed[i].clamp_min(1)) for key,value in tracking_sums.items()},
                         mean_root_position_error_mm=float(1000*root_error_sum[i]/executed[i].clamp_min(1)),
                         mean_global_tracked_body_error_mm=float(1000*body_error_sum[i]/executed[i].clamp_min(1)))
                    for i,name in enumerate(motion.names)])
@@ -119,6 +127,7 @@ def run(experiment, output):
     """
     import numpy as np
     import torch
+    from .tracking_metrics import transition_tracking_errors
     from omegaconf import OmegaConf
     from rl_infra.backends.mujoco_warp.tracking import WarpTrackingBackend
     from rl_infra.environment.task.reference_tracking.mdp import unflatten_state,normalize_xi
@@ -221,6 +230,8 @@ def run(experiment, output):
             temporary.replace(target)
             atomic_json(output/'latest_checkpoint.json',{'path':str(target.relative_to(output)),
                 'sha256':hashlib.sha256(target.read_bytes()).hexdigest(),'clock':clock.copy()})
+            from .checkpoints import prune_intermediate_checkpoints
+            prune_intermediate_checkpoints(directory,c.train.checkpoint_keep_last)
             checkpoint_s += time.monotonic()-checkpoint_started
             return target
         def collect():
@@ -233,6 +244,10 @@ def run(experiment, output):
             step = clock['real_vector_steps']
             for key in ('normalized_return', 'completed_clip_fraction', 'frame_weighted_normalized_return'):
                 writer.add_scalar('Evaluation/'+key,result[key],step)
+            for key,value in result['tracking'].items(): writer.add_scalar('EvaluationTracking/'+key,value,step)
+            for clip in result['clips']:
+                for key,value in clip['tracking'].items():
+                    writer.add_scalar('EvaluationClips/'+clip['name']+'/'+key,value,step)
             writer.flush()
         def run_evaluation(label):
             nonlocal evaluation_s
@@ -250,6 +265,7 @@ def run(experiment, output):
         while (clock['real_vector_steps'] < c.train.budget.real_vector_steps and
                clock['algorithm_updates'] < c.train.budget.algorithm_updates and
                elapsed() < c.train.budget.wall_time_s):
+            tracking_batches = []
             collection_start = time.monotonic()
             step_timing = {key:0. for key in phase_totals}
             if schedule is not None:
@@ -264,6 +280,7 @@ def run(experiment, output):
                     raw = learner.pi(history,goal)+c.algorithm.exploration_std*torch.randn(c.train.num_envs,mdp.num_joints,device=device)
                     pressure.before_launch()
                     transition = env.step(raw)
+                    tracking_batches.append(transition_tracking_errors(mdp,transition))
                     learner.buffer.add(transition)
                     state,next_state = unflatten_state(transition['s']),unflatten_state(transition['s1'])
                     learner.wm.in_norm.update(learner.wm.inputs(state,mdp.world_action(transition['a'],transition['f']),normalize_xi(transition['xi'])))
@@ -330,6 +347,7 @@ def run(experiment, output):
                         raw = distribution.sample()
                         value = learner.critic(features)
                         transition = env.step(raw)
+                        tracking_batches.append(transition_tracking_errors(mdp,transition))
                         frame = torch.minimum(transition['f']+1,motion.clip_end[motion.clip_id[transition['f']]])
                         next_value = learner.critic(learner.critic_input(unflatten_state(transition['s1']),frame,transition['xi']))
                         records.append(dict(history=history,goal=goal,critic_input=features,
@@ -356,11 +374,16 @@ def run(experiment, output):
                      'replay_warmup' if clock['real_vector_steps'] <= c.algorithm.schedule.warmup_vector_steps else
                      'world_only' if schedule.actor_eligible_steps == 0 else
                      'joint_learning')
+            tracking_keys = list(tracking_batches[0])
+            tracking_values = torch.stack([torch.stack([batch[key].mean() for batch in tracking_batches]).mean()
+                                           for key in tracking_keys]).tolist()
+            tracking_metrics = dict(zip(tracking_keys,tracking_values))
             record = clock | {'training_wall_s':elapsed(),'real_mean_step_reward':mean_reward,'metrics':metrics,
-                              'phase':phase,'phase_timings':step_timing}
+                              'phase':phase,'phase_timings':step_timing,'tracking':tracking_metrics}
             if pressure is not None:
                 record['cache_pressure'] = pressure.summary()
             with (output/'metrics.jsonl').open('a') as stream: stream.write(json.dumps(record,allow_nan=False)+'\n')
+            for key,value in tracking_metrics.items(): writer.add_scalar('Tracking/'+key,value,clock['real_vector_steps'])
             for key,value in clock.items(): writer.add_scalar('clock/'+key,value,clock['real_vector_steps'])
             writer.add_scalar('reward/real_mean_step_reward',mean_reward,clock['real_vector_steps'])
             writer.add_scalar('reward/real_normalized_mean_step_reward',mean_reward/mdp.max_step_reward,clock['real_vector_steps'])

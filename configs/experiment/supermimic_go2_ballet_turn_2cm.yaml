@@ -7,5 +7,5 @@ name: supermimic_go2_ballet_turn_2cm
 motion:
   manifest: assets/motions/board_actions54/ballet_turn_2cm_manifest.json
 train:
-  # Concurrent runs have limited disk space: save initial and final only.
-  checkpoint_interval_s: 10800.0
+  checkpoint_interval_s: 900.0
+  checkpoint_keep_last: 3

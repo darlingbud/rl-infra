@@ -174,6 +174,7 @@ class Train:
     checkpoint: Optional[str] = None
     resume_mode: str = MISSING
     checkpoint_interval_s: float = MISSING
+    checkpoint_keep_last: int = 3
 
 
 @dataclass

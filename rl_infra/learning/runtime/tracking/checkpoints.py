@@ -105,3 +105,17 @@ def restore(bundle, contract, learner, env, schedule, *, mode):
     np.random.set_state(bundle['numpy_rng'])
     env.reset(torch.arange(env.N,device=env.device))
     return bundle['clock'].copy()
+
+
+def prune_intermediate_checkpoints(directory, keep_last):
+    """Only prune numbered snapshots, after the new snapshot is safely published."""
+    import re
+    if type(keep_last) is not int or keep_last < 1:
+        raise ValueError('keep_last must be a positive integer')
+    snapshots = []
+    for path in Path(directory).iterdir():
+        match = re.fullmatch(r'step_(\d+)\.pt', path.name)
+        if match and path.is_file() and not path.is_symlink():
+            snapshots.append((int(match[1]), path))
+    for _, path in sorted(snapshots, reverse=True)[keep_last:]:
+        path.unlink()

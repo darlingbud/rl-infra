@@ -13,4 +13,4 @@ reward:
 algorithm:
   bound_bootstrap: true
 train:
-  checkpoint_interval_s: 1800.0
+  checkpoint_interval_s: 900.0
