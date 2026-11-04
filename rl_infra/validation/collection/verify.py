@@ -27,8 +27,8 @@ def verify(directory, model, root):
     r = runtime_reference_arrays(motion, loop)
     asset = resolve_asset(root/c['robot']['asset_manifest'])
     names = metadata['joint_names']
-    if names != r['joint_names'].tolist():
-        raise ValueError('Joint order differs from reference')
+    from rl_infra.environment.motion.contract import reorder_joints
+    r = reorder_joints(r,names)
     base = r['body_names'].tolist().index(asset['base_body_name'])
     feet = [r['body_names'].tolist().index(n) for n in metadata['foot_names']]
     lower = np.array([asset['joints'][n]['lower'] for n in names])

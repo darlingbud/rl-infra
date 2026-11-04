@@ -26,6 +26,8 @@ def select_trained_motion(config, metadata, root, motion_name=None):
                   else [saved])
     if motion.hashes not in identities:
         raise ValueError('Selected reference was not part of the exported training motion library')
+    from rl_infra.environment.motion.contract import reorder_joints
+    motion.arrays = reorder_joints(motion.arrays, metadata['joint_names'])
     config.motion.bundle = selected
     config.motion.bundles = []
     return motion
