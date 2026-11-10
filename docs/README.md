@@ -10,7 +10,8 @@
 | [学习](learning/README.md) | 配置组合、Mimic / AMP、观测动作、RSI、恢复训练 |
 | [SuperMimic 接入 Spec（草案）](learning/supermimic-integration-spec.md) | 统一 PPO / SuperMimic 的 Hydra 配置、代码边界、消融及迁移验收 |
 | [SuperMimic 实现进度](learning/supermimic-implementation.md) | 已落地的配置与离线核心、测试及物理集成前置门槛 |
-| [验证](validation/README.md) | 检查点导出、Isaac Lab / MuJoCo 验证、实机与记录 |
+| [验证](validation/README.md) | 检查点导出、Isaac Lab / MuJoCo 验证与记录 |
+| [PlotJuggler 数据查看](PlotJuggler数据查看.md) | Isaac / SDK / 实机 CSV 对比布局 |
 | [基础设施](infrastructure/README.md) | Python 环境、服务器、日志口径、TensorBoard |
 | [网页工作台](infrastructure/workbench.md) | 本地训练看板、TensorBoard 嵌入和轨迹库 |
 | [轨迹接入训练 Spec](infrastructure/mimic-training-pipeline-spec.md) | 一键下发 Mimic、日志、MuJoCo 视频和动作包交付设计 |
@@ -35,7 +36,6 @@
 | `rl_infra/policy/` | 策略接口、确定性模型导出 |
 | `rl_infra/cli/` | 命令行参数和入口；不另写一套训练算法 |
 | `deployment_export/` | 独立离线部署包导出，不运行服务或机器人 |
-| `tools/motions/` | 专项轨迹修复与历史格式迁移 |
 
 配置不一定逐目录对应实现：没有独立实现就不建立空模块；DR 对 PhysX 的实际修改仍在后端。
 

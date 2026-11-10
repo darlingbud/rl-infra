@@ -105,4 +105,4 @@ TensorBoard 标量标签，PPO 写出 133 个；两轮的 JSONL 和事件步数�
 
 默认后台评估现在会把 `Evaluation/normalized_return`、失败/完成比例和每条轨迹得分
 写入训练 run 的同一 TensorBoard。配置、完整分母及调度方式见
-[Go2 checkpoint 并行评估](go2-evaluation.md)。
+Go2 checkpoint 并行评估（记录已归档）。

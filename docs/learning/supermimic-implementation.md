@@ -48,7 +48,7 @@ PhysX 继续明确拒绝，不自动切换后端。没有启动长训练或修�
 `train --preflight` 只检查配置、URDF/网格和 manifest 元数据，不启动 GPU，也不宣称
 验证 HDF5 数值、运行时或收敛，`resources().training_ready` 仍为 false。
 `train` 使用真实运行器，检查固定依赖版本、CUDA、HDF5 数组，再启动物理训练。
-G1 入口、来源采样/更新核对和真实数据 CLI 验收见 [G1 补齐记录](supermimic-g1-audit-20261103.md)。
+G1 入口、来源采样/更新核对和真实数据 CLI 验收记录已归档。
 
 ## 实际字段与实现消费方
 
@@ -93,7 +93,7 @@ SuperMimic Actor 在真实向量步更新统计，Critic 使用真实起点与�
 未改关节、惯性、执行器或其他属性。生产路径不提供静默 mesh fallback。
 初轮测试使用两个明确构造的 64 帧片段。后续已自行下载来源指定的 40 个公开 G1 LAFAN1 片段，
 转换为 441,140 帧 HDF5，并通过原 reader 全数据 golden 与两算法实际 GPU 短闭环。
-详见 [真实数据补充验收](supermimic-lafan1-validation-20261030.md)。
+真实数据补充验收记录已归档。
 
 ## GPU 生命周期与恢复
 
@@ -117,7 +117,6 @@ TorchScript 推理导出为 **history + goal 两输入**，包含冻结归一化
 
 项目内 `.venv-tracking` 通过 `--system-site-packages` 复用原 env_isaaclab 的 Torch，
 在项目虚拟环境内安装物理及 oracle 依赖，未改写原环境。
-依赖清单见 `environments/requirements_tracking_warp.txt`。
 
 - 本机 RTX 4060 Laptop，8 GiB；驱动 580.178.04；Torch 2.7.0+cu128。
 - 固定来源物理 ABI：MuJoCo 3.16.0、MuJoCo Warp 3.16.0、Warp 1.18.0。
@@ -151,12 +150,12 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
 当前日志和 JUnit：`runs/tracking-validation-20261030/`。
 最终 GPU 输入、输出与 checkpoint：`runs/tracking-validation-20261030-delivery/`。
 每算法每个 fresh 测试最多 24 个向量步 / 4 次算法更新；eager 恢复测试继续到累计 6 次。
-结果计数与最终验收表见 `docs/learning/supermimic-validation-20261030.md`。
+结果计数与最终验收表已归档。
 短测试模型不用于实机，也不表示收敛或复现论文成绩。
 
 ## 未完成工作与资源缺口
 
-1. 公开 G1 LAFAN1 数据已自行获取，真实片段短训练/评测链路已通过；默认 H32/microbatch512 的4096环境训练闭环已通过[服务器验收](supermimic-g1-server-validation-20261103.md)；跟踪收敛、其他规模配方和完整资产 bundle 验收仍未完成。
+1. 公开 G1 LAFAN1 数据已自行获取，真实片段短训练/评测链路已通过；默认 H32/microbatch512 的4096环境训练闭环已通过服务器验收（已归档）；跟踪收敛、其他规模配方和完整资产 bundle 验收仍未完成。
 2. PhysX 状态/动作适配与独立 runner/evaluator 仍需实现；需独立来源兼容环境，不能覆盖现有 5.1。
 3. Go2 名称化/维度通用化、真实/想象奖励输入与梯度表仍需实现。接触力、applied torque 等缺项不得补零。
 4. 现有任务服务与结果页面 adapter 尚未接入；当前仅有运行器产物/TensorBoard。

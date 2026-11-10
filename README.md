@@ -52,7 +52,6 @@ bash scripts/sim2sim.sh /path/export_onnx --headless --duration 10
 ```
 
 部署服务使用的 `go2.policy.package.v2` 由独立的 [deployment_export/](deployment_export/README.md) 生成。
-它与 Python 单次 `onnxreal` 的运行参数格式不同，不能直接互换。
 
 ## 文档
 

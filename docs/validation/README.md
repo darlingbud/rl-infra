@@ -62,74 +62,7 @@ bash scripts/sim2sim.sh /path/export_onnx --headless --duration 10
 此入口支持轨迹跟踪 Actor，不支持 AMP 指令转向。`--loop-mode` 等显示/回放覆盖不修改训练模型，
 但结果不能再当成原训练契约下的严格验证。
 
-## 本机 Unitree SDK 播放
-
-```bash
-bash scripts/onnxplay.sh /absolute/path/export_onnx --dry-run
-bash scripts/onnxplay.sh /absolute/path/export_onnx
-```
-
-不指定 `--duration` 时读取训练契约的完整时长，一次性轨迹不强制循环；也可显式指定秒数。
-输入是训练侧 `export_onnx`（带 export_manifest.json），不是服务部署包目录。
-复用当前 `prepare_runtime` 的观测、采样和动作公式，不额外裁剪 PD 目标。
-默认 6 秒固定 PD 起身、0.5 秒保持、0.5 秒到参考首帧；支持 `--stand-time` 和 `--stand-hold`。
-进入策略阶段后，默认用 0.5 秒 smoothstep 将 RL 残差贡献从 0 加载到 100%；
-只缩放动作残差（在 tanh 等动作处理之后的贡献），不缩放参考、不减慢轨迹时钟，
-last_action 仍使用模型原始输出。可用 `--rl-ramp SECONDS` 配置，0 表示关闭。
-同时默认用 0.5 秒平滑切换参考目标基线、Kp、Kd（`--handoff-time`），
-首个策略指令延续最后一个起身指令，结束时达到策略增益；残差只加载一次，不叠乘两次斜坡。
-起身/保持/首帧对齐之间也延续上一条目标指令，不在每个阶段把目标重置为实际角度。
-这是本机播放侧的加载过渡，不修改训练契约或已导出的服务部署包。
-SDK 下发为 500 Hz，策略频率取训练契约；固定 `lo/domain 77`，没有实机网卡或 domain 参数。
-同时存在另一个本机 Unitree MuJoCo 时拒绝启动，避免两个状态流混入。
-
-默认仿真路径为 `~/work/unitree_mujoco/simulate/build/unitree_mujoco`，可通过
-`SIM2REAL_UNITREE_MUJOCO` 指定。默认使用 deploy 环境收发 SDK，m2kdr 准备数据。
-`--headless` 需要宿主机安装 xvfb-run；当前未安装时请用桌面窗口。
-仅保留 Unitree MuJoCo 主窗口；旧命令的 `--show-reference` 被兼容忽略，不再启动影子进程。
-日志在 `outputs/sdk/onnxplay_*/`，含 runtime.json、sdk_metrics.csv、simulator.log 和 result.json。
-`physical_trace.csv` 覆盖起身、保持、参考对齐、接管和策略阶段，记录模拟器
-SportModeState 的 base 高度、竖直速度、状态年龄，以及实际关节和下发目标/增益。
-当前外部仿真桥没有填充有效足端接触力；因此另存 URDF FK 足底球到 z=0 地面的间隙及
-1cm 阈值几何接触估计。这不是 MuJoCo 求解器的真实接触/接触力，在楼梯或非平地上不适用；
-缺失/陈旧机身位置时标记 NaN/未知，不把零值当作离地。
-播放成功不等于部署服务/C++或实机验收；底层使用本机外部 Unitree MuJoCo 的场景与动力学配置。
-
-## 单次实机入口
-
-```bash
-# 完全离线：不建立 DDS，不发送命令
-bash scripts/onnxreal.sh /path/export_onnx eth0 --dry-run
-```
-
-`eth0` 是示例，实际接口须由操作者确认。脚本先准备本次 `runtime.json` 和 `runtime_reference.npz`，
-再启动 Unitree 控制器；结果目录为 `outputs/real/onnxreal_<随机标识>/`。
-如果输入不是 ONNX，脚本会先调用训练环境完成转换。
-
-| 环境变量 | 用途 |
-| --- | --- |
-| `SIM2REAL_EXPORT_PYTHON` | 必要时转换 ONNX，默认 env_isaaclab |
-| `SIM2REAL_MUJOCO_PYTHON` | 模型检查和运行参数准备，默认 m2kdr |
-| `SIM2REAL_SDK_PYTHON` | 单次 Unitree 执行器，默认 deploy |
-
-以上默认解释器位于 `~/miniconda3/envs/`，其他机器须覆盖，不能假定环境名称相同。
-不带 `--execute` 的默认模式会建立通信并做只读预检，但不发布 LowCmd；它不同于完全离线的 `--dry-run`。
-真实运动需要显式 `--execute` 并输入 `MOVE`。执行前核对目标机器人、有线接口、吊装/隔离测试区域和急停。
-异常、Ctrl+C 和正常结束均由会话负责阻尼收尾；这不是经过完整实机验收的安全保证。
-
-当前默认 LowCmd 目标频率为 500 Hz、RL 残差渐入 0.5 秒。
-状态超时、方向偏差和重复 deadline miss 等安全处理以 `onnx_real --help` 及控制器代码为准，
-不能把历史服务中的“全部警告”设置推断为当前单次入口的默认行为。
-
-实现位置：`validation/deployment/onnx.py` 管策略循环，`backends/unitree/session.py` 管通信和接管。
-准备阶段仍复用 MuJoCo 验证模块的模型检查，观测组装复用 MuJoCo 目录内的 NumPy 实现；
-实际执行阶段不运行 MuJoCo、Isaac Lab 或 PPO 训练器。
-
 ## 数据记录与离线核验
-
-单次实机记录为运行目录中的 `real_metrics.csv`，含观测/动作、参考/目标/实测关节数据及循环时效性字段。
-字段定义见 `validation/deployment/onnx.py` 的 `REAL_TIMING_FIELDS`，不要套用旧 SDK 采集列名。
-长尾延迟应结合最大 LowCmd 间隔、状态年龄、GC、上下文切换和缺页记录分析，不能只看平均耗时。
 
 Isaac Lab 采集使用 `validation/collection/` 的预分配内存记录器，结束时保存 raw 数组并转 CSV。
 SIGKILL、崩溃或断电会丢失尚未落盘的 RAM 数据。校验入口：
@@ -170,5 +103,4 @@ python -m rl_infra.cli.record_expert /path/export \
 
 [deployment_export/](../../deployment_export/README.md) 生成服务接受的 `go2.policy.package.v2`，
 只覆盖已适配的 64 维无记忆 Mimic 子集。它不包含常驻服务，也不上传安装或执行真实动作。
-Python `onnxreal` 的 runtime 文件与该协议不是同一种格式。
 文件完整性、源模型数值、native runtime 数值、动力学效果和实机验收必须分别记录。
