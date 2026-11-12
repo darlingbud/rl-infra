@@ -70,7 +70,10 @@ def test_export_package_and_archive(source_factory, standby):
     assert runtime['schema_version'] == 'go2.policy.runtime.v2'
     assert runtime['identity'] == {k: motion['identity'][k] for k in ('action_id','action_version','role')}
     assert 'execution' not in motion
-    assert [entry['path'] for entry in motion['files']] == ['runtime.json']
+    expected_files = sorted(path.relative_to(args.output).as_posix()
+                            for path in args.output.rglob('*')
+                            if path.is_file() and path.name != 'motion.json')
+    assert [entry['path'] for entry in motion['files']] == expected_files
     assert result['motion_sha256'] == sha(args.output / 'motion.json')
     assert not (args.output / 'manifest.json').exists()
     assert result['source_model_parity'] == 'passed'
@@ -119,7 +122,8 @@ def test_export_package_and_archive(source_factory, standby):
     with pytest.raises(FileExistsError):
         export_package(args)
     (args.output / 'policy.onnx').write_bytes(b'tampered')
-    verify_integrity(args.output)  # v4 intentionally does not hash model resources.
+    with pytest.raises(ValueError, match='inventory or digest'):
+        verify_integrity(args.output)
     runtime['annotations']['review_change'] = True
     write_json(args.output / 'runtime.json', runtime)
     with pytest.raises(ValueError, match='inventory or digest'):

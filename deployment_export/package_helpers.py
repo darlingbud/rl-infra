@@ -36,12 +36,22 @@ def identity_part(value):
     return value
 
 
-def runtime_inventory(root):
+def package_inventory(root):
+    """Inventory every deployable resource; motion.json is the metadata root and cannot hash itself."""
     root = Path(root)
     if root.is_symlink() or any((root / name).is_symlink() for name in ('motion.json', 'runtime.json')):
         raise ValueError('JSON/package symlink not permitted')
-    path = root / 'runtime.json'
-    return [{'path': 'runtime.json', 'size_bytes': path.stat().st_size, 'sha256': sha(path)}]
+    entries = []
+    for path in sorted(root.rglob('*')):
+        if path.is_symlink():
+            raise ValueError('Package symlink not permitted')
+        if not path.is_file():
+            continue
+        name = path.relative_to(root).as_posix()
+        if name in ('motion.json', 'manifest.json', 'signature.json'):
+            continue
+        entries.append({'path': name, 'size_bytes': path.stat().st_size, 'sha256': sha(path)})
+    return entries
 
 
 def verify_integrity(root):
@@ -66,8 +76,10 @@ def verify_integrity(root):
     if any(f['path'] in ('motion.json', 'manifest.json') for f in motion['files']):
         raise ValueError('Metadata cannot inventory itself')
     entries = [f for f in motion['files'] if f['path'] == 'runtime.json']
-    if entries != runtime_inventory(root):
+    if entries != [e for e in package_inventory(root) if e['path'] == 'runtime.json']:
         raise ValueError('runtime.json inventory or digest mismatch')
+    if motion['files'] != package_inventory(root):
+        raise ValueError('Package inventory or digest mismatch')
     return motion
 
 
@@ -89,7 +101,7 @@ def freeze_motion(root):
         raise ValueError('Motion/runtime identity mismatch')
     if 'execution' in motion:
         raise ValueError('v4 execution belongs in runtime.json')
-    files = runtime_inventory(root)
+    files = package_inventory(root)
     motion['files'] = files
     write_json(root / 'motion.json', motion)
     verify_integrity(root)

@@ -24,7 +24,7 @@ def test_v4_metadata_and_archive(package, tmp_path):
     digest = freeze_motion(package)
     motion = verify_integrity(package)
     assert digest == sha(package / 'motion.json')
-    assert [f['path'] for f in motion['files']] == ['runtime.json']
+    assert [f['path'] for f in motion['files']] == ['policy.onnx', 'runtime.json']
     assert not (package / 'manifest.json').exists()
     archive_package(package, tmp_path / 'new.zip')
     with zipfile.ZipFile(tmp_path / 'new.zip') as archive:
@@ -36,10 +36,12 @@ def test_v4_metadata_and_archive(package, tmp_path):
         archive_package(package, tmp_path / 'new.zip')
 
 
-def test_v4_only_binds_runtime_json(package):
+def test_v4_inventories_every_resource(package):
     freeze_motion(package)
-    (package / 'policy.onnx').unlink()
-    verify_integrity(package)  # Not a deployment-readiness validator.
+    (package / 'policy.onnx').write_bytes(b'tampered')
+    with pytest.raises(ValueError, match='inventory or digest'):
+        verify_integrity(package)
+    (package / 'policy.onnx').write_bytes(b'test model, not executable')
     runtime = read_json(package/'runtime.json')
     runtime['changed'] = True
     write_json(package/'runtime.json', runtime)
