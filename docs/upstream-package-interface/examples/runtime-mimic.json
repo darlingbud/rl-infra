@@ -1,0 +1,696 @@
+{
+ "schema_version": "go2.policy.runtime.v3",
+ "robot": "unitree_go2",
+ "identity": {
+  "action_id": "go2_walk_mimic",
+  "action_version": "v1",
+  "role": "motion"
+ },
+ "policy_type": "mimic",
+ "parameter_bindings": [],
+ "model": {
+  "path": "policy.onnx",
+  "inputs": [
+   {
+    "name": "observation_history",
+    "shape": [
+     1,
+     64
+    ],
+    "dtype": "float32",
+    "observation": "proprio"
+   }
+  ],
+  "output": {
+   "name": "raw_action_mean",
+   "shape": [
+    1,
+    12
+   ],
+   "dtype": "float32"
+  },
+  "recurrent": false
+ },
+ "observation": {
+  "source_conventions": {
+   "robot_joint_order": [
+    "FR_hip_joint",
+    "FR_thigh_joint",
+    "FR_calf_joint",
+    "FL_hip_joint",
+    "FL_thigh_joint",
+    "FL_calf_joint",
+    "RR_hip_joint",
+    "RR_thigh_joint",
+    "RR_calf_joint",
+    "RL_hip_joint",
+    "RL_thigh_joint",
+    "RL_calf_joint"
+   ],
+   "robot_quaternion": {
+    "component_order": "wxyz",
+    "from_frame": "base",
+    "to_frame": "world"
+   },
+   "world_unit_gravity": [
+    0,
+    0,
+    -1
+   ]
+  },
+  "normalization": "in_model",
+  "inputs": [
+   {
+    "id": "proprio",
+    "sampling": {
+     "kind": "history",
+     "offsets": [
+      0
+     ],
+     "reset_fill": "repeat_first"
+    },
+    "layout": "term_major",
+    "terms": [
+     {
+      "id": "torso_ang_vel_b",
+      "source": "robot.base_ang_vel_b",
+      "output_width": 3,
+      "operations": []
+     },
+     {
+      "id": "torso_gravity_b",
+      "source": "robot.base_quat_w",
+      "output_width": 3,
+      "operations": [
+       {
+        "op_id": "quaternion_decode",
+        "version": 1,
+        "params": {
+         "component_order": "wxyz",
+         "normalization": "normalize"
+        }
+       },
+       {
+        "op_id": "rotate_vector",
+        "version": 1,
+        "params": {
+         "from_frame": "world",
+         "to_frame": "base",
+         "direction": "inverse",
+         "vector": [
+          0,
+          0,
+          -1
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "joint_pos",
+      "source": "robot.joint_pos",
+      "output_width": 12,
+      "operations": [
+       {
+        "op_id": "joint_reorder",
+        "version": 1,
+        "params": {
+         "source_order": [
+          "FR_hip_joint",
+          "FR_thigh_joint",
+          "FR_calf_joint",
+          "FL_hip_joint",
+          "FL_thigh_joint",
+          "FL_calf_joint",
+          "RR_hip_joint",
+          "RR_thigh_joint",
+          "RR_calf_joint",
+          "RL_hip_joint",
+          "RL_thigh_joint",
+          "RL_calf_joint"
+         ],
+         "target_order": [
+          "FL_hip_joint",
+          "FL_thigh_joint",
+          "FL_calf_joint",
+          "FR_hip_joint",
+          "FR_thigh_joint",
+          "FR_calf_joint",
+          "RL_hip_joint",
+          "RL_thigh_joint",
+          "RL_calf_joint",
+          "RR_hip_joint",
+          "RR_thigh_joint",
+          "RR_calf_joint"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "joint_vel",
+      "source": "robot.joint_vel",
+      "output_width": 12,
+      "operations": [
+       {
+        "op_id": "joint_reorder",
+        "version": 1,
+        "params": {
+         "source_order": [
+          "FR_hip_joint",
+          "FR_thigh_joint",
+          "FR_calf_joint",
+          "FL_hip_joint",
+          "FL_thigh_joint",
+          "FL_calf_joint",
+          "RR_hip_joint",
+          "RR_thigh_joint",
+          "RR_calf_joint",
+          "RL_hip_joint",
+          "RL_thigh_joint",
+          "RL_calf_joint"
+         ],
+         "target_order": [
+          "FL_hip_joint",
+          "FL_thigh_joint",
+          "FL_calf_joint",
+          "FR_hip_joint",
+          "FR_thigh_joint",
+          "FR_calf_joint",
+          "RL_hip_joint",
+          "RL_thigh_joint",
+          "RL_calf_joint",
+          "RR_hip_joint",
+          "RR_thigh_joint",
+          "RR_calf_joint"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "last_action",
+      "source": "instance.last_raw_action",
+      "output_width": 12,
+      "operations": [
+       {
+        "op_id": "joint_reorder",
+        "version": 1,
+        "params": {
+         "source_order": [
+          "FR_hip_joint",
+          "FR_thigh_joint",
+          "FR_calf_joint",
+          "FL_hip_joint",
+          "FL_thigh_joint",
+          "FL_calf_joint",
+          "RR_hip_joint",
+          "RR_thigh_joint",
+          "RR_calf_joint",
+          "RL_hip_joint",
+          "RL_thigh_joint",
+          "RL_calf_joint"
+         ],
+         "target_order": [
+          "FL_hip_joint",
+          "FL_thigh_joint",
+          "FL_calf_joint",
+          "FR_hip_joint",
+          "FR_thigh_joint",
+          "FR_calf_joint",
+          "RL_hip_joint",
+          "RL_thigh_joint",
+          "RL_calf_joint",
+          "RR_hip_joint",
+          "RR_thigh_joint",
+          "RR_calf_joint"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "reference_base_height",
+      "source": "reference.body_pos_w",
+      "output_width": 1,
+      "operations": [
+       {
+        "op_id": "select",
+        "version": 1,
+        "params": {
+         "indices": [
+          2
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "reference_base_lin_vel_b",
+      "source": "reference.body_lin_vel_w",
+      "output_width": 3,
+      "operations": [
+       {
+        "op_id": "rotate_vector",
+        "version": 1,
+        "params": {
+         "from_frame": "world",
+         "to_frame": "ref_base",
+         "direction": "inverse",
+         "quaternion_source": "reference.body_quat_w"
+        }
+       }
+      ]
+     },
+     {
+      "id": "reference_base_ang_vel_b",
+      "source": "reference.body_ang_vel_w",
+      "output_width": 3,
+      "operations": [
+       {
+        "op_id": "rotate_vector",
+        "version": 1,
+        "params": {
+         "from_frame": "world",
+         "to_frame": "ref_base",
+         "direction": "inverse",
+         "quaternion_source": "reference.body_quat_w"
+        }
+       }
+      ]
+     },
+     {
+      "id": "reference_gravity_b",
+      "source": "reference.body_quat_w",
+      "output_width": 3,
+      "operations": [
+       {
+        "op_id": "quaternion_decode",
+        "version": 1,
+        "params": {
+         "component_order": "wxyz",
+         "normalization": "normalize"
+        }
+       },
+       {
+        "op_id": "rotate_vector",
+        "version": 1,
+        "params": {
+         "from_frame": "world",
+         "to_frame": "ref_base",
+         "direction": "inverse",
+         "vector": [
+          0,
+          0,
+          -1
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "reference_joint_pos",
+      "source": "reference.joint_pos",
+      "output_width": 12,
+      "operations": [
+       {
+        "op_id": "joint_reorder",
+        "version": 1,
+        "params": {
+         "source_order": [
+          "FR_hip_joint",
+          "FR_thigh_joint",
+          "FR_calf_joint",
+          "FL_hip_joint",
+          "FL_thigh_joint",
+          "FL_calf_joint",
+          "RR_hip_joint",
+          "RR_thigh_joint",
+          "RR_calf_joint",
+          "RL_hip_joint",
+          "RL_thigh_joint",
+          "RL_calf_joint"
+         ],
+         "target_order": [
+          "FL_hip_joint",
+          "FL_thigh_joint",
+          "FL_calf_joint",
+          "FR_hip_joint",
+          "FR_thigh_joint",
+          "FR_calf_joint",
+          "RL_hip_joint",
+          "RL_thigh_joint",
+          "RL_calf_joint",
+          "RR_hip_joint",
+          "RR_thigh_joint",
+          "RR_calf_joint"
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "action": {
+  "template": "reference_pose_residual",
+  "joint_names": [
+   "FR_hip_joint",
+   "FR_thigh_joint",
+   "FR_calf_joint",
+   "FL_hip_joint",
+   "FL_thigh_joint",
+   "FL_calf_joint",
+   "RR_hip_joint",
+   "RR_thigh_joint",
+   "RR_calf_joint",
+   "RL_hip_joint",
+   "RL_thigh_joint",
+   "RL_calf_joint"
+  ],
+  "base": "same_tick_reference.joint_pos",
+  "squash": "none",
+  "scale": [
+   0.25,
+   0.25,
+   0.25,
+   0.25,
+   0.25,
+   0.25,
+   0.25,
+   0.25,
+   0.25,
+   0.25,
+   0.25,
+   0.25
+  ],
+  "output_unit": "rad",
+  "direction_sign": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ],
+  "zero_offset": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "kp": [
+   20.0,
+   20.0,
+   40.0,
+   20.0,
+   20.0,
+   40.0,
+   20.0,
+   20.0,
+   40.0,
+   20.0,
+   20.0,
+   40.0
+  ],
+  "kd": [
+   1.0,
+   1.0,
+   2.0,
+   1.0,
+   1.0,
+   2.0,
+   1.0,
+   1.0,
+   2.0,
+   1.0,
+   1.0,
+   2.0
+  ],
+  "lower": [
+   -0.94248,
+   -1.3177249999999998,
+   -2.6284530000000004,
+   -0.94248,
+   -1.3177249999999998,
+   -2.6284530000000004,
+   -0.94248,
+   -0.2705250000000001,
+   -2.6284530000000004,
+   -0.94248,
+   -0.2705250000000001,
+   -2.6284530000000004
+  ],
+  "upper": [
+   0.94248,
+   3.237625,
+   -0.9320069999999998,
+   0.94248,
+   3.237625,
+   -0.9320069999999998,
+   0.94248,
+   4.284825,
+   -0.9320069999999998,
+   0.94248,
+   4.284825,
+   -0.9320069999999998
+  ],
+  "target_limit_behavior": "none",
+  "dq": {
+   "constant": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "unit": "rad/s"
+  },
+  "tau": {
+   "constant": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "unit": "N*m"
+  }
+ },
+ "reference": {
+  "kind": "fixed_asset",
+  "fields": [
+   {
+    "name": "body_pos_w",
+    "path": "assets/base_pos_w.npy",
+    "dtype": "<f4",
+    "shape": [
+     106,
+     3
+    ],
+    "unit": "m",
+    "frame": "world"
+   },
+   {
+    "name": "body_quat_w",
+    "path": "assets/base_quat_w.npy",
+    "dtype": "<f4",
+    "shape": [
+     106,
+     4
+    ],
+    "unit": "unit_quaternion",
+    "frame": "world",
+    "component_order": "wxyz",
+    "from_frame": "ref_base",
+    "to_frame": "world"
+   },
+   {
+    "name": "body_lin_vel_w",
+    "path": "assets/base_lin_vel_w.npy",
+    "dtype": "<f4",
+    "shape": [
+     106,
+     3
+    ],
+    "unit": "m/s",
+    "frame": "world"
+   },
+   {
+    "name": "body_ang_vel_w",
+    "path": "assets/base_ang_vel_w.npy",
+    "dtype": "<f4",
+    "shape": [
+     106,
+     3
+    ],
+    "unit": "rad/s",
+    "frame": "world"
+   },
+   {
+    "name": "joint_pos",
+    "path": "assets/joint_pos.npy",
+    "dtype": "<f4",
+    "shape": [
+     106,
+     12
+    ],
+    "unit": "rad",
+    "frame": "joint",
+    "joint_names": [
+     "FR_hip_joint",
+     "FR_thigh_joint",
+     "FR_calf_joint",
+     "FL_hip_joint",
+     "FL_thigh_joint",
+     "FL_calf_joint",
+     "RR_hip_joint",
+     "RR_thigh_joint",
+     "RR_calf_joint",
+     "RL_hip_joint",
+     "RL_thigh_joint",
+     "RL_calf_joint"
+    ]
+   },
+   {
+    "name": "joint_vel",
+    "path": "assets/joint_vel.npy",
+    "dtype": "<f4",
+    "shape": [
+     106,
+     12
+    ],
+    "unit": "rad/s",
+    "frame": "joint",
+    "joint_names": [
+     "FR_hip_joint",
+     "FR_thigh_joint",
+     "FR_calf_joint",
+     "FL_hip_joint",
+     "FL_thigh_joint",
+     "FL_calf_joint",
+     "RR_hip_joint",
+     "RR_thigh_joint",
+     "RR_calf_joint",
+     "RL_hip_joint",
+     "RL_thigh_joint",
+     "RL_calf_joint"
+    ]
+   }
+  ],
+  "time": {
+   "kind": "uniform",
+   "fps": 50.0,
+   "duration_s": 2.12
+  },
+  "reference_time_offset_steps": 1,
+  "future_reference_offsets": [],
+  "sampling": {
+   "vector": "linear",
+   "rotation": "shortest_arc_slerp",
+   "near_parallel_dot_threshold": 0.9995
+  },
+  "end_sampling": "clamp_last",
+  "loop": "none",
+  "playback": {
+   "start_frame": 0,
+   "end_frame": 106,
+   "repeat_count": 1
+  }
+ },
+ "execution": {
+  "policy_dt_s": 0.02,
+  "last_action_init": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "kind": "finite",
+  "end_condition": "reference_or_duration",
+  "duration_s": 2.12
+ },
+ "safety": {
+  "profile": "standard"
+ },
+ "annotations": {
+  "bridge_scope": "rl_infra runtime.v3 contract",
+  "model_joint_order": [
+   "FL_hip_joint",
+   "FL_thigh_joint",
+   "FL_calf_joint",
+   "FR_hip_joint",
+   "FR_thigh_joint",
+   "FR_calf_joint",
+   "RL_hip_joint",
+   "RL_thigh_joint",
+   "RL_calf_joint",
+   "RR_hip_joint",
+   "RR_thigh_joint",
+   "RR_calf_joint"
+  ],
+  "frontend_reference": {
+   "fps": 50.0,
+   "joint_names": [
+    "FR_hip_joint",
+    "FR_thigh_joint",
+    "FR_calf_joint",
+    "FL_hip_joint",
+    "FL_thigh_joint",
+    "FL_calf_joint",
+    "RR_hip_joint",
+    "RR_thigh_joint",
+    "RR_calf_joint",
+    "RL_hip_joint",
+    "RL_thigh_joint",
+    "RL_calf_joint"
+   ],
+   "component_order": "wxyz",
+   "fields": {
+    "base_pos_w": "assets/base_pos_w.npy",
+    "base_quat_w": "assets/base_quat_w.npy",
+    "base_lin_vel_w": "assets/base_lin_vel_w.npy",
+    "base_ang_vel_w": "assets/base_ang_vel_w.npy",
+    "joint_pos": "assets/joint_pos.npy",
+    "joint_vel": "assets/joint_vel.npy"
+   }
+  }
+ }
+}
