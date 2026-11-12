@@ -55,7 +55,7 @@ def verify_integrity(root):
     for key in ('action_id','action_version'):
         identity_part(motion['identity'][key])
     runtime=read_json(root/'runtime.json')
-    if runtime['schema_version'] != 'go2.policy.runtime.v2':
+    if runtime['schema_version'] not in ('go2.policy.runtime.v2','go2.policy.runtime.v3'):
         raise ValueError('Unsupported runtime format')
     if runtime.get('identity') != {key:motion['identity'][key] for key in ('action_id','action_version','role')}:
         raise ValueError('Motion/runtime identity mismatch')
@@ -83,7 +83,7 @@ def freeze_motion(root):
     for key in ('action_id', 'action_version'):
         identity_part(motion['identity'][key])
     runtime = read_json(root / 'runtime.json')
-    if runtime['schema_version'] != 'go2.policy.runtime.v2':
+    if runtime['schema_version'] not in ('go2.policy.runtime.v2','go2.policy.runtime.v3'):
         raise ValueError('Unsupported runtime format')
     if runtime.get('identity') != {key: motion['identity'][key] for key in ('action_id', 'action_version', 'role')}:
         raise ValueError('Motion/runtime identity mismatch')

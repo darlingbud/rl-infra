@@ -18,6 +18,8 @@ from pathlib import Path
 import numpy as np
 from omegaconf import OmegaConf
 
+from deployment_export.package_helpers import archive_package, freeze_motion
+
 SDK = [f'{leg}_{part}_joint' for leg in ('FR', 'FL', 'RR', 'RL') for part in ('hip', 'thigh', 'calf')]
 
 
@@ -172,7 +174,11 @@ def export(source, output, project_root, action_id, version, display_name):
                         ('body_lin_vel_w', 'm/s'), ('body_ang_vel_w', 'rad/s'),
                         ('joint_pos', 'rad'), ('joint_vel', 'rad/s')):
         path = f'assets/{field.replace("body_", "base_")}.npy'
-        np.save(output/path, arrays[field], allow_pickle=False)
+        value = np.ascontiguousarray(arrays[field], dtype='<f4')
+        if not value.flags.c_contiguous:
+            raise ValueError(f'{field} is not C-contiguous')
+        np.save(output/path, value, allow_pickle=False)
+        arrays[field] = value
         spec = {'name': field, 'path': path, 'dtype': '<f4', 'shape': list(arrays[field].shape), 'unit': unit,
                 'frame': 'world' if field.startswith('body_') else 'joint'}
         if field.startswith('joint_'): spec['joint_names'] = SDK
@@ -271,7 +277,9 @@ def export(source, output, project_root, action_id, version, display_name):
                       'playback': {'start_frame': 0, 'end_frame': int(len(arrays['joint_pos'])),
                                    'repeat_count': 1}},
         'execution': {'policy_dt_s': dt, 'last_action_init': [0]*12, 'kind': 'finite',
-                      'end_condition': 'reference_or_duration'},
+                      'end_condition': 'reference_or_duration',
+                      'duration_s': float(len(arrays['joint_pos'])/arrays['fps'])},
+        'safety': {'profile': 'standard'},
         'annotations': {'bridge_scope': 'rl_infra runtime.v3 contract',
                         'model_joint_order': model_names,
                         'frontend_reference': {'fps': arrays['fps'], 'joint_names': SDK,
@@ -283,10 +291,9 @@ def export(source, output, project_root, action_id, version, display_name):
                    'parameters': [], 'reference': {'fps': arrays['fps'], 'frame_count': len(arrays['joint_pos'])}}
     (output/'runtime.json').write_text(json.dumps(runtime, ensure_ascii=False, indent=1)+'\n')
     (output/'motion.json').write_text(json.dumps(motion_json, ensure_ascii=False, indent=1)+'\n')
+    freeze_motion(output)
     archive = output.parent/f'{action_id}-{version}.go2pkg.zip'
-    with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as z:
-        for p in sorted(output.rglob('*')):
-            if p.is_file(): z.write(p, p.relative_to(output).as_posix())
+    archive_package(output, archive)
     return {'package': str(archive), 'directory': str(output), 'format': fmt}
 
 
