@@ -187,7 +187,8 @@ class Pipeline:
         if self.validation=='passed':
             self.run([post,'-m','training_console.adapters.package_entry',str(self.work/'onnx'),'--project-root',str(self.root),'--output',str(self.work/'package'),
                 '--action-id',self.assignment['package_action_id'],'--action-version',self.assignment['action_version'],
-                '--display-name',str(self.assignment['preview'].get('display_name',self.assignment['action_id']))],'packaging',600)
+                '--display-name',str(self.assignment['preview'].get('display_name',self.assignment['action_id'])),
+                '--contract-dir',self.config['package_contract_dir'],'--verifier',self.config['package_verifier']],'packaging',600)
         self.stage='uploading';self.flush()
         for name in ('sim2sim.mp4','result.json'):
             self.upload(self.work/'validation'/name,name)

@@ -1,13 +1,12 @@
-"""Export a Go2 policy to go2.policy.package.v4 with runtime.v3 observation inputs.
+"""Export a Go2 policy to go2.action-package v1 with runtime.v3 observation inputs.
 
 Two interface formats are supported:
 
 * ``tracking_two_input_v1`` (SuperMimic): ``obs_hist`` + ``goal`` inputs.
 * schema 2.0 (Mimic): one 64-D ``observation_history`` input.
 
-The package boundary is always SDK joint order. Model-order inputs are reordered by
-``joint_reorder`` operations; model-order outputs are wrapped with a fixed permutation
-inside the ONNX graph, because the runtime contract has no action-side reorder.
+The package uses SDK joint order. Model-order inputs use explicit joint_reorder
+operations; model outputs are reordered by a fixed ONNX permutation.
 """
 import argparse
 import json
@@ -18,7 +17,8 @@ from pathlib import Path
 import numpy as np
 from omegaconf import OmegaConf
 
-from deployment_export.package_helpers import archive_package, freeze_motion
+from deployment_export.package_helpers import archive_package, freeze_motion, motion_parameters, identity_part
+from deployment_export.validation import validate_package
 
 SDK = [f'{leg}_{part}_joint' for leg in ('FR', 'FL', 'RR', 'RL') for part in ('hip', 'thigh', 'calf')]
 
@@ -65,6 +65,24 @@ def heading_rot6d():
         'anchor_quaternion_source': 'anchor_reference.body_quat_w', 'component_order': 'wxyz',
         'normalization': 'normalize', 'heading_method': 'projected_x_axis_eps',
         'epsilon': 1e-9, 'flatten_order': 'first_two_columns_row_major'}}
+
+
+def yaw_error_sincos(target='reference.body_quat_w', component_order='wxyz'):
+    """Measured robot yaw minus target yaw, as ``[sin, cos]``.
+
+    The term source must be the measured base quaternion (``robot.base_quat_w``).
+    ``target`` is either a quaternion source (e.g. ``reference.body_quat_w`` or
+    ``anchor_reference.body_quat_w``) or a scalar yaw source exposed as a goal
+    parameter (e.g. ``parameter.target_yaw``).
+    """
+    params = ({'target_yaw_source': target} if target.startswith('parameter.')
+              else {'target_quaternion_source': target})
+    params.update(component_order=component_order, normalization='normalize')
+    return {'op_id': 'yaw_error_sincos', 'version': 1, 'params': params}
+
+
+def yaw_error_term(term_id='yaw_error', target='reference.body_quat_w'):
+    return term(term_id, 'robot.base_quat_w', 2, [yaw_error_sincos(target)])
 
 
 def term(term_id, source, width, operations=None):
@@ -142,7 +160,6 @@ def load_reference(source, project_root, interface, config):
 
 
 def robot_limits(project_root, config, model_names):
-    from deployment_export.export_rl_infra_v2 import target_bounds
     path = project_root/'assets/robots/go2/isaaclab/asset_manifest.json'
     robot = json.loads(path.read_text())
     factor = float(getattr(config.robot, 'soft_joint_limit_factor', 0.9))
@@ -152,12 +169,30 @@ def robot_limits(project_root, config, model_names):
     return [lower[i] for i in idx], [upper[i] for i in idx]
 
 
-def export(source, output, project_root, action_id, version, display_name):
+def target_bounds(robot, names, factor):
+    if not np.isfinite(factor) or not 0 < factor <= 1:
+        raise ValueError('Invalid soft joint limit factor')
+    lower = np.array([robot['joints'][name]['lower'] for name in names])
+    upper = np.array([robot['joints'][name]['upper'] for name in names])
+    center, half = (lower + upper) / 2, (upper - lower) * factor / 2
+    return (center - half).tolist(), (center + half).tolist()
+
+
+def motion_document(action_id, version, display_name, frame_count):
+    parameters, _ = motion_parameters(frame_count)
+    return {'schema_version': 'go2.action-package.motion.v1',
+            'identity': {'action_id': action_id, 'action_version': version,
+                         'display_name': display_name, 'description': 'rl-infra export'},
+            'parameters': parameters}
+
+
+def export(source, output, project_root, action_id, version, display_name, *, contract_dir, verifier):
+    identity_part(action_id)
+    identity_part(version)
     source, output, project_root = Path(source).resolve(), Path(output).resolve(), Path(project_root).resolve()
     if output.exists():
         raise FileExistsError(output)
     output.mkdir(parents=True)
-    (output/'assets').mkdir()
     interface = load_interface(source)
     config = OmegaConf.load(source/'resolved_config.yaml')
     fmt = interface.get('format')
@@ -173,18 +208,15 @@ def export(source, output, project_root, action_id, version, display_name):
     for field, unit in (('body_pos_w', 'm'), ('body_quat_w', 'unit_quaternion'),
                         ('body_lin_vel_w', 'm/s'), ('body_ang_vel_w', 'rad/s'),
                         ('joint_pos', 'rad'), ('joint_vel', 'rad/s')):
-        path = f'assets/{field.replace("body_", "base_")}.npy'
         value = np.ascontiguousarray(arrays[field], dtype='<f4')
         if not value.flags.c_contiguous:
             raise ValueError(f'{field} is not C-contiguous')
-        np.save(output/path, value, allow_pickle=False)
         arrays[field] = value
-        spec = {'name': field, 'path': path, 'dtype': '<f4', 'shape': list(arrays[field].shape), 'unit': unit,
+        spec = {'name': field, 'key': field, 'dtype': '<f4', 'unit': unit,
                 'frame': 'world' if field.startswith('body_') else 'joint'}
         if field.startswith('joint_'): spec['joint_names'] = SDK
         if field == 'body_quat_w': spec.update(component_order='wxyz', from_frame='ref_base', to_frame='world')
         fields.append(spec)
-        frontend[path.split('/')[-1].replace('.npy', '')] = path
 
     if fmt == 'tracking_two_input_v1':
         default_q = [float(x) for x in interface['action']['default_q']]
@@ -258,43 +290,42 @@ def export(source, output, project_root, action_id, version, display_name):
 
     lower, upper = robot_limits(project_root, config, model_names)
     dt = float(interface.get('control_dt', 0.02))
+    frame_count = int(len(arrays['joint_pos']))
+    _, bindings = motion_parameters(frame_count)
     runtime = {
         'schema_version': 'go2.policy.runtime.v3', 'robot': 'unitree_go2',
-        'identity': {'action_id': action_id, 'action_version': version, 'role': 'motion'},
-        'policy_type': 'mimic', 'parameter_bindings': [], 'model': model, 'observation': observation,
+        'policy_type': 'finite_duration', 'parameter_bindings': bindings, 'model': model, 'observation': observation,
         'action': {'template': 'reference_pose_residual', 'joint_names': SDK,
-                   'base': 'same_tick_reference.joint_pos', 'squash': 'none', 'scale': scale,
+                   'base': 'same_tick_reference.joint_pos', 'scale': scale,
                    'output_unit': 'rad', 'direction_sign': [1]*12, 'zero_offset': [0]*12,
                    'kp': kp, 'kd': kd, 'lower': lower, 'upper': upper, 'target_limit_behavior': 'none',
                    'dq': {'constant': [0]*12, 'unit': 'rad/s'}, 'tau': {'constant': [0]*12, 'unit': 'N*m'}},
+        # start/end/repeat/duration 已由 parameter_bindings 提供，这里不能写固定值。
         'reference': {'kind': 'fixed_asset', 'fields': fields,
-                      'time': {'kind': 'uniform', 'fps': arrays['fps'],
-                               'duration_s': float(len(arrays['joint_pos'])/arrays['fps'])},
+                      'asset': {'path': 'reference.npz'},
+                      'playback': {},
+                      'time': {'kind': 'uniform', 'fps': arrays['fps']},
+                      # 训练在 reset 时用 RSI 把机器人放到参考位姿上（anchor=identity），
+                      # 部署必须把参考首帧朝向对齐到实机初始朝向才能复现同一观测分布。
+                      'alignment': 'start_pose',
                       'reference_time_offset_steps': offset_steps, 'future_reference_offsets': [],
                       'sampling': {'vector': 'linear', 'rotation': 'shortest_arc_slerp',
                                    'near_parallel_dot_threshold': .9995},
-                      'end_sampling': 'clamp_last', 'loop': 'none',
-                      'playback': {'start_frame': 0, 'end_frame': int(len(arrays['joint_pos'])),
-                                   'repeat_count': 1}},
+                      'end_sampling': 'clamp_last', 'loop': 'none'},
         'execution': {'policy_dt_s': dt, 'last_action_init': [0]*12, 'kind': 'finite',
-                      'end_condition': 'reference_or_duration',
-                      'duration_s': float(len(arrays['joint_pos'])/arrays['fps'])},
+                      'end_condition': 'reference_or_duration'},
         'safety': {'profile': 'standard'},
-        'annotations': {'bridge_scope': 'rl_infra runtime.v3 contract',
-                        'model_joint_order': model_names,
-                        'frontend_reference': {'fps': arrays['fps'], 'joint_names': SDK,
-                                               'component_order': 'wxyz', 'fields': frontend}},
+
     }
-    motion_json = {'schema_version': 'go2.policy.motion.v3', 'package_format': 'go2.policy.package.v4',
-                   'identity': {'action_id': action_id, 'action_version': version,
-                                'display_name': display_name, 'description': 'rl-infra 导出', 'role': 'motion'},
-                   'parameters': [], 'reference': {'fps': arrays['fps'], 'frame_count': len(arrays['joint_pos'])}}
+    np.savez(output/'reference.npz', **{field['name']: arrays[field['name']] for field in fields})
+    motion_json = motion_document(action_id, version, display_name, frame_count)
     (output/'runtime.json').write_text(json.dumps(runtime, ensure_ascii=False, indent=1)+'\n')
     (output/'motion.json').write_text(json.dumps(motion_json, ensure_ascii=False, indent=1)+'\n')
     freeze_motion(output)
+    report = validate_package(output, contract_dir, verifier)
     archive = output.parent/f'{action_id}-{version}.go2pkg.zip'
     archive_package(output, archive)
-    return {'package': str(archive), 'directory': str(output), 'format': fmt}
+    return {'package': str(archive), 'directory': str(output), 'format': 'go2.action-package/1.0.0', 'validation': report}
 
 
 def main(argv=None):
@@ -305,9 +336,12 @@ def main(argv=None):
     parser.add_argument('--action-id', required=True)
     parser.add_argument('--action-version', required=True)
     parser.add_argument('--display-name', default='动作导出')
+    parser.add_argument('--contract-dir', type=Path, required=True)
+    parser.add_argument('--verifier', type=Path, required=True)
     args = parser.parse_args(argv)
     print(json.dumps(export(args.source, args.output, args.project_root, args.action_id,
-                            args.action_version, args.display_name), ensure_ascii=False, indent=1))
+                            args.action_version, args.display_name,
+                            contract_dir=args.contract_dir, verifier=args.verifier), ensure_ascii=False, indent=1))
     return 0
 
 

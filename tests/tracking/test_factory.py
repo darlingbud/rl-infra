@@ -76,15 +76,24 @@ def test_common_action_mapping_keeps_raw_sample_and_returns_executed_target():
 
 
 def test_noise_configuration_does_not_mutate_another_task_or_source_defaults():
-    from rl_infra.environment.task.reference_tracking.mdp import OBS_NOISE
     kin, motion = fixture_motion()
-    original = OBS_NOISE.clone()
+    base = config('ppo_g1_reference', 'observation.noise=true')
     quiet = make_task(config('ppo_g1_reference', 'observation.noise=false'), kin, motion, device='cpu')
-    noisy = make_task(config('ppo_g1_reference', 'observation.noise=true'), kin, motion, device='cpu')
+    noisy = make_task(base, kin, motion, device='cpu')
     assert not quiet.obs_noise.any()
-    torch.testing.assert_close(OBS_NOISE, original)
-    torch.testing.assert_close(noisy.obs_noise, original[:noisy.obs_dim])
+    n = noisy.num_joints
+    values = (base.observation.noise_std if base.observation.noise_distribution == 'gaussian'
+              else base.observation.noise_half_width)
+    expected = torch.tensor(
+        [values['joint_position']] * n + [values['joint_velocity']] * n
+        + [values['angular_velocity']] * 3 + [values['gravity']] * 3
+        + [values['previous_action']] * n + [values['reference_orientation']] * 6
+    )[:noisy.obs_dim]
+    torch.testing.assert_close(noisy.obs_noise, expected)
     assert noisy.obs_noise.any()
+    # 重复构造同一配置不得互相污染
+    again = make_task(base, kin, motion, device='cpu')
+    torch.testing.assert_close(again.obs_noise, noisy.obs_noise)
 
 
 def test_network_precision_belongs_to_each_instance():
@@ -97,3 +106,24 @@ def test_network_precision_belongs_to_each_instance():
     assert Critic(10,hidden=[8]).amp_dtype is None
     assert WorldModel(hidden=[8]).amp_dtype is None
     assert torch.isfinite(fp32(torch.zeros(2,3,93),torch.zeros(2,146))).all()
+
+
+def test_task_constructor_rejects_incomplete_training_settings():
+    """Invalid training recipes fail before a learner or backend consumes them."""
+    from dataclasses import fields, replace
+    import pytest
+    from rl_infra.environment.task.reference_tracking.mdp import MDP, TaskSettings
+
+    recipe = config('supermimic_g1_reference')
+    kinematics, motion = fixture_motion()
+    task = make_task(recipe, kinematics, motion, device='cpu')
+    settings = TaskSettings(**{field.name: getattr(task, field.name) for field in fields(TaskSettings)})
+    invalid_settings = (
+        (replace(settings, action_scale=torch.ones(1)), 'Action scale'),
+        (replace(settings, obs_noise=torch.zeros(1)), 'Observation noise'),
+        (replace(settings, zest_reward=object(), reward_actuation=None), 'Mimic reward'),
+    )
+    for invalid, message in invalid_settings:
+        with pytest.raises(ValueError, match=message):
+            MDP(kinematics, motion, task.default_q, task.cfg,
+                reference_orientation=task.reference_orientation, settings=invalid)

@@ -1,3 +1,5 @@
+> 已废弃：不作为当前导出依据。唯一权威是目标 runtime 的 contracts/action-package/v1；使用说明见 deployment_export/README.md。
+
 # Go2 动作包接口文档（runtime.v3 / package.v4）
 
 面向动作控制台、低层 runtime 与部署工具，描述 `go2.policy.package.v4` 的目录结构、
@@ -241,6 +243,7 @@ source：
 - `playback` 对 `policy_type=mimic` 必填：字面量或 `parameter_bindings`
 - `0 ≤ start < end ≤ frame_count`，`repeat_count ≥ 1`
 - `loop` 必须 `none`
+- `alignment` 可选，取 `none`（缺省）或 `start_pose`：`start_pose` 表示每次执行首步把整条参考轨迹绕世界 z 轴旋到实机当前朝向（绕参考首帧位置旋转，首帧位置不动，关节量与片段选择不变），使 `yaw_error` 在动作开始时恒为 0
 
 ### 3.6 execution
 

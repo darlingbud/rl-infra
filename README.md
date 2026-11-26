@@ -51,7 +51,7 @@ python -m rl_infra.cli.export_onnx /path/export --output /path/export_onnx
 bash scripts/sim2sim.sh /path/export_onnx --headless --duration 10
 ```
 
-部署服务使用的 `go2.policy.package.v2` 由独立的 [deployment_export/](deployment_export/README.md) 生成。
+部署使用的 `go2.action-package` v1 由独立的 [deployment_export/](deployment_export/README.md) 生成。
 
 ## 文档
 

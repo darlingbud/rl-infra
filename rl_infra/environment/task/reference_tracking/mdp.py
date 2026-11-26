@@ -9,6 +9,7 @@ velocity of the pelvis link frame, joint positions and velocities.
 
 from __future__ import annotations
 from dataclasses import dataclass
+from typing import Any
 
 import torch
 
@@ -105,6 +106,33 @@ def invariant_features(S) -> torch.Tensor:
 INV_DIM = 1 + 6 + 3 + 3 + 29 + 29
 
 
+@dataclass(frozen=True)
+class TaskSettings:
+    """Resolved training settings, supplied atomically by the runtime factory.
+
+    MDP without these settings retains the basic reference-task behaviour used
+    by analytic tests. Full training requires these settings, including action
+    scaling and the backend's initialization/randomization recipes.
+    """
+    initialization: Any
+    randomization: Any
+    robot_name: str
+    actuation_profile: dict
+    action_kind: str
+    action_config: Any
+    termination_settings: Any
+    action_scale: torch.Tensor
+    imagination_action_clip: float | None
+    noise_distribution: str
+    obs_noise: torch.Tensor
+    xi_friction_center: float
+    xi_friction_half: float
+    zest_reward: Any = None
+    reward_dt: float | None = None
+    reward_actuation: dict | None = None
+    max_step_reward: float = MAX_STEP_REWARD
+
+
 class MDP:
     def __init__(
         self,
@@ -114,6 +142,7 @@ class MDP:
         cfg: RewardCfg = RewardCfg(),
         *,
         reference_orientation: bool = False,
+        settings: TaskSettings | None = None,
     ):
         self.kin, self.motion, self.cfg = kin, motion, cfg
         self.reference_orientation = reference_orientation
@@ -137,12 +166,40 @@ class MDP:
         self.obs_noise = torch.tensor([.01]*n + [.5]*n + [.2]*3 + [.05]*3 + [0.]*n + [.05]*6, device=dev)[:self.obs_dim]
         self.obs_scale = torch.tensor([1.]*n + [.1]*n + [.25]*3 + [1.]*3 + [1.]*n + [1.]*6, device=dev)[:self.obs_dim]
 
+        if settings is not None:
+            if settings.action_scale.shape != default_q.shape:
+                raise ValueError('Action scale must match the default joint pose')
+            if settings.obs_noise.shape != (self.obs_dim,):
+                raise ValueError('Observation noise must match the observation width')
+            if settings.zest_reward is not None and (settings.reward_dt is None or settings.reward_actuation is None):
+                raise ValueError('Mimic reward requires control dt and actuation settings')
+            self.initialization = settings.initialization
+            self.randomization = settings.randomization
+            self.robot_name = settings.robot_name
+            self.actuation_profile = settings.actuation_profile
+            self.action_kind = settings.action_kind
+            self.action_config = settings.action_config
+            self.termination_settings = settings.termination_settings
+            self.action_scale = settings.action_scale
+            self.imagination_action_clip = settings.imagination_action_clip
+            self.noise_distribution = settings.noise_distribution
+            self.obs_noise = settings.obs_noise
+            self.xi_friction_center = settings.xi_friction_center
+            self.xi_friction_half = settings.xi_friction_half
+            self.zest_reward = settings.zest_reward
+            self.reward_dt = settings.reward_dt
+            self.reward_actuation = settings.reward_actuation
+            self.max_step_reward = settings.max_step_reward
+
     # ---------------- observation ----------------
     def obs(self, S, a_prev, xi, f):
         from rl_infra.learning.observation.reference_tracking import observe
         return observe(self, S, a_prev, xi, f)
 
     def add_noise(self, o: torch.Tensor) -> torch.Tensor:
+        # uniform: 零均值、半宽为 obs_noise；gaussian: 零均值、标准差为 obs_noise（对齐 Mimic）。
+        if getattr(self, 'noise_distribution', 'uniform') == 'gaussian':
+            return o + torch.randn_like(o) * self.obs_noise
         return o + (2 * torch.rand_like(o) - 1) * self.obs_noise
 
     # ---------------- reward / termination ----------------
@@ -180,17 +237,26 @@ class MDP:
         from rl_infra.learning.reward.reference_tracking import evaluate
         return evaluate(self, S, f, a, a_prev, terms)
 
-    def termination(self, S, f) -> torch.Tensor:
+    def termination_reasons(self, S, f) -> dict:
+        """Per-condition failure masks (base_height / base_orientation_tracking / nonfinite).
+
+        Kept separate from :meth:`termination` so the physical backend can expose the
+        reason breakdown to termination metrics without changing the boolean contract
+        consumed by reward kernels.
+        """
         settings=getattr(self,'termination_settings',None)
         if settings is not None and settings.kind == 'height_tilt_v1':
             from types import SimpleNamespace
             from rl_infra.environment.task.termination import failure_reasons
             current=SimpleNamespace(base_pos_w=S[0],base_quat_w=mat_to_quat(S[1]))
             reference=SimpleNamespace(base_pos_w=self.motion.root_p[f],base_quat_w=mat_to_quat(self.motion.root_R[f]))
-            return torch.stack(list(failure_reasons(current,reference,settings).values())).any(0)
+            return failure_reasons(current,reference,settings)
         from rl_infra.environment.task.termination import height_tilt_errors, height_tilt_failure
         h,t = height_tilt_errors(S[0],S[1][...,2,2],self.motion.root_p[f],self.motion.root_R[f][...,2,2])
-        return torch.stack(list(height_tilt_failure(h,t,self.cfg.term_height,self.cfg.term_tilt).values())).any(0)
+        return height_tilt_failure(h,t,self.cfg.term_height,self.cfg.term_tilt)
+
+    def termination(self, S, f) -> torch.Tensor:
+        return torch.stack(list(self.termination_reasons(S, f).values())).any(0)
 
     def soft_termination(self, S, f, tz: float = 0.02, tt: float = 0.04):
         from rl_infra.environment.task.termination import height_tilt_errors, soft_failure
@@ -228,11 +294,12 @@ class MDP:
 CRITIC_EXTRA = 29 + 14 * 3 + 3 + 6 + XI_DIM
 
 
-def normalize_xi(xi: torch.Tensor) -> torch.Tensor:
+def normalize_xi(xi: torch.Tensor, center: float = 0.75, half: float = 0.45) -> torch.Tensor:
+    """把 DR 上下文归一化给世界模型；摩擦项的 center/half 由随机化区间决定。"""
     n = xi.shape[-1] - 4
     return torch.cat(
         (
-            (xi[..., :1] - 0.75) / 0.45,
+            (xi[..., :1] - center) / half,
             xi[..., 1:1+n] / 0.01,
             xi[..., 1+n:] / 0.05,
         ),

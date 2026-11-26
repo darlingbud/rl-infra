@@ -17,8 +17,7 @@ def network_options(c):
 
 def make_task(c, kinematics, motion, *, device):
     import torch
-    from rl_infra.environment.task.reference_tracking.mdp import MDP, RewardCfg
-    from rl_infra.environment.task.reference_tracking.robot import reference_robot
+    from rl_infra.environment.task.reference_tracking.mdp import MDP, RewardCfg, TaskSettings, MAX_STEP_REWARD
     r = c.reward
     if r.kind == 'zest':
         cfg = RewardCfg(soft_limit_factor=c.robot.soft_joint_limit_factor,
@@ -33,36 +32,46 @@ def make_task(c, kinematics, motion, *, device):
         cfg.term_height, cfg.term_tilt = c.termination.height_error_m, c.termination.tilt_error
     from rl_infra.environment.robot.control import effective_reference_profile
     profile = effective_reference_profile(c.robot,c.action)
-    mdp = MDP(kinematics, motion, torch.tensor(profile["default_q"], device=device), cfg,
-              reference_orientation=c.observation.reference_orientation)
-    mdp.initialization, mdp.randomization = c.initialization,c.randomization
-    mdp.robot_name = c.robot.name
-    mdp.actuation_profile = profile
-    mdp.action_kind = c.action.kind
     from omegaconf import OmegaConf
-    mdp.action_config = OmegaConf.to_object(c.action)
-    mdp.termination_settings = OmegaConf.to_object(c.termination)
-    mdp.action_scale = torch.tensor(profile['action_scale'], device=device)
-    if c.robot.name == 'go2_12dof_reference':
-        mdp.imagination_action_clip = c.action.clip
-    if r.kind in ('go2_mimic','zest'):
-        from omegaconf import OmegaConf
-        recipe = r if r.kind == 'zest' else r.mimic
-        mdp.zest_reward = OmegaConf.to_object(recipe)
-        mdp.reward_dt = c.sim.control_dt
-        mdp.imagination_action_clip = c.action.clip
-        mdp.reward_actuation = {k: torch.tensor(profile[k], device=device)
-                               for k in ('kp','kd','effort','action_scale')}
-        # Every positive kernel is <= 1; all other terms are nonpositive.
-        mdp.max_step_reward = c.sim.control_dt * sum(max(0., t.weight) for t in recipe.terms.values())
-    noise=c.observation.noise_half_width
-    n=mdp.num_joints
-    mdp.obs_noise=torch.tensor([noise['joint_position']]*n+[noise['joint_velocity']]*n+
-        [noise['angular_velocity']]*3+[noise['gravity']]*3+[noise['previous_action']]*n+
-        [noise['reference_orientation']]*6,device=device)[:mdp.obs_dim]
+
+    recipe = r if r.kind == 'zest' else r.mimic if r.kind == 'go2_mimic' else None
+    distribution = 'uniform'
+    noise = c.observation.noise_std if distribution == 'gaussian' else c.observation.noise_half_width
+    joint_count = len(profile['default_q'])
+    observation_width = 3 * joint_count + 6 + 6 * int(c.observation.reference_orientation)
+    observation_noise = torch.tensor(
+        [noise['joint_position']] * joint_count + [noise['joint_velocity']] * joint_count +
+        [noise['angular_velocity']] * 3 + [noise['gravity']] * 3 +
+        [noise['previous_action']] * joint_count + [noise['reference_orientation']] * 6,
+        device=device,
+    )[:observation_width]
     if not c.observation.noise:
-        mdp.obs_noise.zero_()
-    return mdp
+        observation_noise.zero_()
+    # World-model friction context is normalized to the configured DR range.
+    friction = c.randomization.robot_friction
+    settings = TaskSettings(
+        initialization=c.initialization,
+        randomization=c.randomization,
+        robot_name=c.robot.name,
+        actuation_profile=profile,
+        action_kind=c.action.kind,
+        action_config=OmegaConf.to_object(c.action),
+        termination_settings=OmegaConf.to_object(c.termination),
+        action_scale=torch.tensor(profile['action_scale'], device=device),
+        imagination_action_clip=c.action.clip if recipe is not None or c.robot.name == 'go2_12dof_reference' else None,
+        noise_distribution=distribution,
+        obs_noise=observation_noise,
+        xi_friction_center=0.5 * (float(friction[0]) + float(friction[1])),
+        xi_friction_half=max(0.5 * (float(friction[1]) - float(friction[0])), 1e-3),
+        zest_reward=OmegaConf.to_object(recipe) if recipe is not None else None,
+        reward_dt=c.sim.control_dt if recipe is not None else None,
+        reward_actuation={name: torch.tensor(profile[name], device=device)
+                          for name in ('kp', 'kd', 'effort', 'action_scale')} if recipe is not None else None,
+        max_step_reward=(c.sim.control_dt * sum(max(0., term.weight) for term in recipe.terms.values())
+                         if recipe is not None else MAX_STEP_REWARD),
+    )
+    return MDP(kinematics, motion, torch.tensor(profile['default_q'], device=device), cfg,
+               reference_orientation=c.observation.reference_orientation, settings=settings)
 
 
 def make_learner(c, motion, mdp, *, device):
@@ -124,7 +133,7 @@ def load_task(c, paths, output, *, device):
     from pathlib import Path
     if c.sim.engine != 'mujoco':
         raise ValueError('Tracking asset construction supports MuJoCo only; no backend fallback is permitted')
-    from rl_infra.config.tracking.validate import minimum_motion_frames
+    from rl_infra.config.tracking.validate import minimum_motion_frames, short_clip_notice
     from rl_infra.environment.task.reference_tracking.model import build_model
     from rl_infra.environment.task.reference_tracking.kinematics import G1Kinematics
     from rl_infra.environment.task.reference_tracking.motion import MotionLib
@@ -140,9 +149,16 @@ def load_task(c, paths, output, *, device):
     kin = G1Kinematics(device, model, tracked=list(c.robot.tracked_bodies),
                        joint_names=list(c.robot.joint_names), include_fixed=c.robot.name == "go2_12dof_reference")
     loader = MotionLib.from_board if c.motion.format == "board_npz" else MotionLib.from_hdf5
-    motion = loader(paths['motion.manifest'], kin, device,
-        minimum_frames=minimum_motion_frames(c),
-        normalize_initial_xy=c.motion.normalize_initial_xy,
-        normalize_initial_yaw=c.motion.normalize_initial_yaw,bin_frames=c.initialization.bin_frames,
-        goal_joint_velocity_scale=c.observation.goal_joint_velocity_scale)
+    loader_kwargs = dict(normalize_initial_xy=c.motion.normalize_initial_xy,
+                         normalize_initial_yaw=c.motion.normalize_initial_yaw,
+                         bin_frames=c.initialization.bin_frames,
+                         goal_joint_velocity_scale=c.observation.goal_joint_velocity_scale)
+    # 2026-11-15：段长不足只提醒、不拦截（用户决策）。窗口在末帧截断，训练照常进行。
+    # HDF5 清单的 minimum_frames 有 >=2 的结构性下限，board_npz 允许 0。
+    structural = 0 if c.motion.format == 'board_npz' else 2
+    motion = loader(paths['motion.manifest'], kin, device, minimum_frames=structural, **loader_kwargs)
+    minimum = minimum_motion_frames(c)
+    shortest = int(motion.clip_len.min())
+    if shortest < minimum:
+        print('WARNING: ' + short_clip_notice(shortest, minimum), flush=True)
     return model, motion, make_task(c, kin, motion, device=device)
