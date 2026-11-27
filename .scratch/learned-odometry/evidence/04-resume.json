@@ -1,0 +1,44 @@
+{
+  "off": {
+    "before": {
+      "world_updates": 6,
+      "actor_updates": 6,
+      "critic_updates": 6,
+      "real_vector_steps": 6
+    },
+    "after": {
+      "world_updates": 9,
+      "actor_updates": 9,
+      "critic_updates": 9,
+      "real_vector_steps": 9
+    },
+    "actor_max_change": 0.003041893243789673,
+    "estimator_max_change": 0.002509573008865118,
+    "artifacts": "/home/donquiheto/work/rl-infra/runs/supermimic_go2_warp54_mimic_odometry_smoke/issue04-off-resume",
+    "Odometry/schedule_progress_steps": 7,
+    "Odometry/schedule_target_predicted_fraction": 1.0,
+    "Odometry/branch_predicted_fraction": 1.0,
+    "Odometry/branch_truth_fraction": 0.0
+  },
+  "on": {
+    "before": {
+      "world_updates": 6,
+      "actor_updates": 6,
+      "critic_updates": 6,
+      "real_vector_steps": 6
+    },
+    "after": {
+      "world_updates": 9,
+      "actor_updates": 9,
+      "critic_updates": 9,
+      "real_vector_steps": 9
+    },
+    "actor_max_change": 0.0030422434210777283,
+    "estimator_max_change": 0.003851674497127533,
+    "artifacts": "/home/donquiheto/work/rl-infra/runs/supermimic_go2_warp54_mimic_odometry_smoke/issue04-on-resume",
+    "Odometry/schedule_progress_steps": 7,
+    "Odometry/schedule_target_predicted_fraction": 1.0,
+    "Odometry/branch_predicted_fraction": 1.0,
+    "Odometry/branch_truth_fraction": 0.0
+  }
+}

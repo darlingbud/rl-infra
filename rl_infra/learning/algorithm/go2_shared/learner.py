@@ -575,6 +575,18 @@ class Learner(nn.Module):
             if 'input_schedule' not in state:
                 raise ValueError('Checkpoint lacks predicted-input schedule state')
             self.input_schedule.load_state_dict(state['input_schedule'])
+            # Resume resets the simulator; discard all old episode-local state.
+            self.input_schedule.predicted.zero_()
+            self.odometry.history.zero_()
+            self.odometry.integrator.origin_xy.zero_()
+            self.odometry.integrator.displacement = torch.zeros_like(self.odometry.integrator.displacement)
+            self.odometry.sequences = [[] for _ in range(self.c.train.num_envs)]
+            self.odometry.trajectory_squared_error.zero_()
+            self.odometry.trajectory_coordinate_count.zero_()
+            self._pending_odometry_context = None
+            self._schedule_selection = None
+            self._rollout = []
+            self._iteration_metrics = {}
         elif 'odometry_estimator' in state or 'odometry_optimizer' in state:
             raise ValueError('Checkpoint has supervised-odometry state but configuration disables odometry')
         for k,v in state['counters'].items(): setattr(self,k,v)
