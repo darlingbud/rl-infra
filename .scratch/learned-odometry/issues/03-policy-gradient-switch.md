@@ -27,3 +27,9 @@ The supported `go2_shared` SuperMimic route routes policy gradients at the real 
 - Initial smoke attempt with warmup_steps=1 and default world_window=2 was correctly rejected by configuration validation; successful commands explicitly set world_window=1.
 - These are short mechanism checks, not convergence, accuracy or long-training claims. Deployment package tests require the absent sibling lowlevel-runtime contract and are excluded from the available-suite run.
 - Available full suite: `PYTHONPATH=. /tmp/opencode/learned-odometry-validation-venv/bin/python -m pytest -q --ignore=tests/deployment_export/test_package.py` — 466 passed, 10 skipped, 11 subtests passed in 77.84s. Log `/tmp/issue03-tests.log`. `git diff --check` passed.
+
+## Integration verification
+
+- Fast-forward merged `67b0dda4a5ac07666ec76eab5b6aba1fda6b389a` into `feat/learned-odometry-integration`; focused tests rerun: 53 passed in 15.35s.
+- Preserved all four smoke run directories (including checkpoints) at `/home/donquiheto/work/rl-infra/runs/supermimic_go2_warp54_mimic_odometry_smoke/issue03-{off,on}{,-weights}/`; copied logs to its `issue03-evidence/` directory. These ignored artifacts survive source worktree cleanup and are not committed.
+- Independently loaded preserved checkpoint_1/checkpoint_2 and confirmed actor weight/bias and estimator changes for both switch settings exactly match `03-weight-updates.json`.
