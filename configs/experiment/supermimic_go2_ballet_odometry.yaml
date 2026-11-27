@@ -11,7 +11,6 @@ train:
   steps_per_env: 16
   iterations: 10000
   save_interval: 100
-  checkpoint_interval_s: 900.0
   iteration_mode: total
   randomize_initial_episode_length: false
 algorithm:
