@@ -28,6 +28,67 @@ def test_supervised_odometry_is_opt_in_and_rejects_unsupported_routes():
         )
 
 
+def test_go2_odometry_smoke_uses_the_supported_public_go2_training_route():
+    import pytest
+
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.runtime import ConfigurationError
+    from rl_infra.learning.runtime.composition import preflight_training
+
+    experiment = compose_experiment(overrides=[
+        "experiment=supermimic_go2_warp54_mimic_odometry_smoke",
+    ])
+
+    assert experiment.config.runtime == "go2_shared"
+    assert experiment.config.algorithm.name == "supermimic"
+    assert experiment.config.algorithm.odometry.enabled is True
+    assert experiment.config.sim.backend == "mujoco_warp"
+    assert experiment.resources(strict=True)["issues"] == []
+    plan = preflight_training(experiment.config)
+    assert plan.route.name == "supermimic"
+    assert plan.backend.name == "mujoco_warp"
+    with pytest.raises(ConfigurationError, match="SuperMimic"):
+        compose_experiment(overrides=[
+            "experiment=ppo_go2_shared_warp",
+            "algorithm.odometry.enabled=true",
+        ])
+    with pytest.raises(ConfigurationError, match="MuJoCo Warp"):
+        compose_experiment(overrides=[
+            "experiment=supermimic_go2",
+            "algorithm.odometry.enabled=true",
+        ])
+
+
+def test_public_training_entry_dispatches_go2_odometry_recipe(monkeypatch):
+    from rl_infra.cli import train as train_cli
+    from rl_infra.learning.runtime.go2 import runner as go2_runner
+
+    observed = {}
+
+    def capture(experiment, args):
+        observed["runtime"] = experiment.config.runtime
+        observed["odometry"] = experiment.config.algorithm.odometry.enabled
+        observed["preflight"] = args.preflight
+        return 23
+
+    monkeypatch.setattr(go2_runner, "train", capture)
+
+    result = train_cli.main([
+        "--project-root",
+        str(__import__("pathlib").Path(__file__).resolve().parents[2]),
+        "experiment=supermimic_go2_warp54_mimic_odometry_smoke",
+        "machine.device=cpu",
+        "--preflight",
+    ])
+
+    assert result == 23
+    assert observed == {
+        "runtime": "go2_shared",
+        "odometry": True,
+        "preflight": True,
+    }
+
+
 def test_estimator_features_keep_only_deployable_proprioception_and_previous_action():
     from rl_infra.learning.algorithm.supermimic.odometry import odometry_features
 
@@ -44,6 +105,125 @@ def test_estimator_features_keep_only_deployable_proprioception_and_previous_act
         features,
         torch.tensor([[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 10.0, 11.0]]),
     )
+
+
+def test_go2_odometry_features_select_only_named_actor_proprioception():
+    from rl_infra.learning.algorithm.supermimic.odometry import odometry_features
+
+    observation = torch.tensor(
+        [[91.0, 92.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0,
+          7.0, 8.0, 9.0, 10.0, 99.0, 99.0]]
+    )
+    layout = {
+        "terms": [
+            {"name": "reference_joint_pos", "offset": 0, "width_per_frame": 2,
+             "history_offsets": None},
+            {"name": "torso_ang_vel_b", "offset": 2, "width_per_frame": 3,
+             "history_offsets": None},
+            {"name": "torso_gravity_b", "offset": 5, "width_per_frame": 3,
+             "history_offsets": None},
+            {"name": "joint_pos", "offset": 8, "width_per_frame": 2,
+             "history_offsets": None},
+            {"name": "joint_vel", "offset": 10, "width_per_frame": 2,
+             "history_offsets": None},
+            {"name": "last_action", "offset": 12, "width_per_frame": 2,
+             "history_offsets": None},
+        ],
+    }
+
+    features = odometry_features(
+        observation, torch.tensor([[11.0, 12.0]]), 2, actor_layout=layout
+    )
+
+    torch.testing.assert_close(
+        features,
+        torch.tensor([[7.0, 8.0, 9.0, 10.0, 1.0, 2.0, 3.0,
+                       4.0, 5.0, 6.0, 11.0, 12.0]]),
+    )
+
+
+def test_go2_supermimic_public_composition_updates_odometry_from_a_real_transition():
+    from types import SimpleNamespace
+
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.observation.spec import layout, widths
+    from rl_infra.learning.runtime.composition import _learner
+
+    experiment = compose_experiment(overrides=[
+        "experiment=supermimic_go2_warp54_mimic_odometry_smoke",
+        "machine.device=cpu",
+    ])
+    config = experiment.config
+    sizes = widths(
+        12,
+        4,
+        1,
+        1,
+        len(config.observation.future_reference_offsets),
+        0,
+        config.observation.future_reference_terms,
+    )
+    task = SimpleNamespace(n=12, state_dim=76, context_dim=16)
+    actor_layout = layout(config.observation, "actor", sizes)
+    learner = _learner(
+        config,
+        SimpleNamespace(**vars(task), observation_sizes=sizes),
+        {
+            "policy": torch.zeros(config.train.num_envs, actor_layout["dimension"]),
+            "critic": torch.zeros(config.train.num_envs, 64),
+        },
+    )
+    before = {
+        name: value.detach().clone()
+        for name, value in learner.odometry.estimator.state_dict().items()
+    }
+    count = config.train.num_envs
+    state = torch.zeros(count, 76)
+    state[:, 3] = 1.0
+    next_state = state.clone()
+    next_state[:, 0] = 0.02
+    actor = torch.zeros(count, actor_layout["dimension"])
+    critic = torch.zeros(count, 64)
+    transition = {
+        "s0": state,
+        "s1": next_state,
+        "clock": torch.zeros(count, 3),
+        "previous": torch.zeros(count, 12),
+        "context": torch.zeros(count, 16),
+        "actor": actor,
+        "critic": critic,
+        "action": torch.zeros(count, 12),
+        "logp": torch.zeros(count),
+        "reward": torch.zeros(count),
+        "next_critic": critic.clone(),
+        "terminated": torch.zeros(count, dtype=torch.bool),
+        "ended": torch.zeros(count, dtype=torch.bool),
+    }
+
+    metrics = learner.observe_real_transition(transition, vector_steps=1)
+
+    assert metrics["Odometry/velocity_loss"] > 0
+    assert metrics["Odometry/displacement_loss"] >= 0
+    from rl_infra.infrastructure.logging.groups import unknown_groups
+    assert unknown_groups(metrics) == []
+    assert any(
+        not torch.equal(before[name], value)
+        for name, value in learner.odometry.estimator.state_dict().items()
+    )
+    saved = learner.training_state()
+    assert "odometry_estimator" in saved and "odometry_optimizer" in saved
+    restored = _learner(
+        config,
+        SimpleNamespace(**vars(task), observation_sizes=sizes),
+        {
+            "policy": torch.zeros(config.train.num_envs, actor_layout["dimension"]),
+            "critic": torch.zeros(config.train.num_envs, 64),
+        },
+    )
+    restored.restore(saved)
+    for name, value in learner.odometry.estimator.state_dict().items():
+        torch.testing.assert_close(
+            value, restored.odometry.estimator.state_dict()[name])
 
 
 def test_velocity_label_uses_the_current_true_yaw_and_transition_interval():

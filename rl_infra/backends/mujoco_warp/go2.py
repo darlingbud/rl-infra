@@ -599,7 +599,7 @@ class MujocoWarpGo2Adapter:
         self.raw[ids] = 0
         self.previous[ids] = 0
         target = self._reset_action_target(q)
-        self.ctrl[ids[:, None], self.ai] = target[ids]
+        self.ctrl[ids[:, None], self.ai] = target
         self.observation_assembler.reset(ids)
         self.tracking_rewards[ids] = 1.
         self._foot_velocity[ids] = 0

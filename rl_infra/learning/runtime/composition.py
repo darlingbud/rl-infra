@@ -240,12 +240,20 @@ class CompositionRegistry:
 def _learner(config, backend, observations):
     from rl_infra.learning.algorithm.go2_shared.learner import Learner
 
+    odometry_layout = None
+    if config.algorithm.odometry.enabled:
+        from rl_infra.learning.observation.spec import layout
+
+        odometry_layout = layout(
+            config.observation, "actor", backend.observation_sizes)
+
     return Learner(
         backend,
         observations["policy"].shape[-1],
         observations["critic"].shape[-1],
         config,
         config.machine.device,
+        odometry_layout=odometry_layout,
     )
 
 

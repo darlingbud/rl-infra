@@ -20,8 +20,20 @@ class ModelLearning:
 
 
 @dataclass
+class SupervisedOdometry:
+    enabled: bool = False
+    history_length: int = 8
+    hidden_dims: List[int] = field(default_factory=lambda: [128, 128])
+    learning_rate: float = 0.001
+    velocity_loss_weight: float = 1.0
+    displacement_loss_weight: float = 1.0
+    sequence_length: int = 16
+
+
+@dataclass
 class Go2Algorithm(Algorithm):
     model: Optional[ModelLearning] = None
+    odometry: SupervisedOdometry = field(default_factory=SupervisedOdometry)
 
 
 @dataclass
@@ -81,6 +93,31 @@ def validate(c):
     check(c.reward.zest.torque_source == 'computed', 'reward.zest.torque_source', 'only computed torque is supervised')
     check(c.robot.actuator_kind == 'ideal_pd', 'robot.actuator_kind',
           'first Go2 integration supports static-limit IdealPD; dynamic torque envelope needs extra supervision')
+    odometry = c.algorithm.odometry
+    check(type(odometry.enabled) is bool, 'algorithm.odometry.enabled', 'boolean required')
+    if odometry.enabled:
+        check(c.algorithm.name == 'supermimic', 'algorithm.odometry.enabled',
+              'supervised odometry requires the SuperMimic learning route')
+        check(c.sim.backend == 'mujoco_warp', 'algorithm.odometry.enabled',
+              'supervised odometry currently requires the MuJoCo Warp backend')
+        required_terms = {'torso_ang_vel_b', 'torso_gravity_b', 'joint_pos', 'joint_vel'}
+        check(required_terms <= set(c.observation.actor_terms),
+              'observation.actor_terms',
+              'supervised odometry requires deployable torso/joint proprioception')
+        check(type(odometry.history_length) is int and odometry.history_length > 0,
+              'algorithm.odometry.history_length', 'positive integer required')
+        check(type(odometry.sequence_length) is int and odometry.sequence_length > 0,
+              'algorithm.odometry.sequence_length', 'positive integer required')
+        check(bool(odometry.hidden_dims) and
+              all(type(width) is int and width > 0 for width in odometry.hidden_dims),
+              'algorithm.odometry.hidden_dims', 'positive layer widths required')
+        check(math.isfinite(odometry.learning_rate) and odometry.learning_rate > 0,
+              'algorithm.odometry.learning_rate', 'positive finite value required')
+        for key in ('velocity_loss_weight', 'displacement_loss_weight'):
+            check(math.isfinite(odometry[key]) and odometry[key] >= 0,
+                  'algorithm.odometry.' + key, 'nonnegative finite weight required')
+        check(odometry.velocity_loss_weight + odometry.displacement_loss_weight > 0,
+              'algorithm.odometry', 'at least one supervision loss weight must be positive')
     m=c.algorithm.model
     if m is None:
         check(c.algorithm.name == 'mimic_ppo','algorithm.model','SuperMimic requires a model/replay/sampling recipe')

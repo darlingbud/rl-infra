@@ -1,17 +1,43 @@
 # @package _global_
+# One-iteration Go2 Warp mechanism check through the registered public route.
 defaults:
-  - supermimic_go2_warp54_mimic_smoke
+  - supermimic_go2_warp
   - _self_
+
 name: supermimic_go2_warp54_mimic_odometry_smoke
+motion:
+  bundle: assets/motions/go2_stand_10s
+train:
+  num_envs: 4
+  steps_per_env: 4
+  iterations: 1
+  save_interval: 1
+  iteration_mode: total
+  randomize_initial_episode_length: false
+network:
+  actor_hidden_dims: [16, 16]
+  critic_hidden_dims: [16, 16]
+  world_hidden_dims: [32, 32]
 algorithm:
+  model:
+    replay_steps: 64
+    warmup_steps: 8
+    world_window: 2
+    world_batch: 4
+    world_batches: 1
+    imagination_horizon: 2
+    imagination_batch: 4
+    world_only_updates: 0
   odometry:
     enabled: true
-    # Short warm-start window; deployment-visible proprioception and previous action only.
+    # Deployment-visible proprioception history plus the previous executed action.
     history_length: 8
     hidden_dims: [128, 128]
-    # Compatible small-step Adam default for this mechanism-validation recipe.
     learning_rate: 0.001
     velocity_loss_weight: 1.0
     displacement_loss_weight: 1.0
-    # Truncate gradients every 16 real control transitions; keep numeric integration continuous.
+    # Truncate gradients every 16 real transitions, without resetting integration.
     sequence_length: 16
+evaluation:
+  parallel:
+    enabled: false

@@ -191,3 +191,45 @@ def test_real_warp_composition_uses_shared_ppo_and_reset_contract(tmp_path, para
             preflight_training(unsupported)
     finally:
         backend.close()
+
+
+@pytest.mark.skipif(
+    os.environ.get("TRACKING_GPU_TESTS") != "1",
+    reason="explicit CUDA/MuJoCo Warp acceptance test",
+)
+def test_real_warp_partial_reset_indexes_subset_local_action_targets(tmp_path):
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.preflight import preflight
+    from rl_infra.learning.runtime.composition import compose_training
+
+    experiment = compose_experiment(".", [
+        "experiment=ppo_go2_shared_warp",
+        "motion.bundle=assets/motions/go2_stand_10s",
+        "train.num_envs=4",
+        "train.steps_per_env=2",
+        "network.actor_hidden_dims=[16,16]",
+        "network.critic_hidden_dims=[16,16]",
+    ])
+    motion, robot_asset, _, _ = preflight(experiment)
+    composition = compose_training(
+        experiment.config,
+        asset_path=experiment.paths()["sim.robot.mjcf_manifest"],
+        motion=motion,
+        output_dir=tmp_path,
+        robot_asset=robot_asset,
+    )
+    backend = composition.backend
+    try:
+        ids = torch.tensor([2, 3], device=experiment.config.machine.device)
+        backend._reset_ids(ids)
+        torch.cuda.synchronize()
+
+        rows = backend.clip_starts[backend.clip_ids[ids]] + backend.start_frames[ids]
+        reference_q = backend.reference["joint_pos"][rows]
+        expected_target = backend._reset_action_target(reference_q)
+        torch.testing.assert_close(
+            backend.ctrl[ids[:, None], backend.ai], expected_target)
+        torch.testing.assert_close(
+            backend.raw[ids], torch.zeros_like(backend.raw[ids]))
+    finally:
+        backend.close()

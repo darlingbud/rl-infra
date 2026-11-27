@@ -3,6 +3,14 @@ defaults:
   - _self_
 name: supermimic
 schedule: fixed
+odometry:
+  enabled: false
+  history_length: 8
+  hidden_dims: [128, 128]
+  learning_rate: 0.001
+  velocity_loss_weight: 1.0
+  displacement_loss_weight: 1.0
+  sequence_length: 16
 # Physical vector steps are the scheduling clock. One model update and one
 # imagined policy/value update per step after the respective warmups.
 model:

@@ -27,7 +27,7 @@ def optimize(loss,optimizer,parameters,limit):
 
 
 class Learner(nn.Module):
-    def __init__(self,task,actor_dim,critic_dim,c,device):
+    def __init__(self,task,actor_dim,critic_dim,c,device,*,odometry_layout=None):
         super().__init__(); self.task,self.c=task,c
         # Both arms get identical policy/value initial weights for a given seed.
         self.actor=ScalarNet(actor_dim,c.network.actor_hidden_dims,task.n,c,'actor').to(device)
@@ -39,10 +39,40 @@ class Learner(nn.Module):
             self.world=Dynamics(task,c).to(device)
             self.opt_w=torch.optim.Adam(self.world.parameters(),lr=c.algorithm.learning_rate)
             self.replay=Replay(c.algorithm.model.replay_steps)
+        self.odometry=None; self.odometry_layout=odometry_layout
+        if c.algorithm.odometry.enabled:
+            if odometry_layout is None:
+                raise ValueError('Enabled supervised odometry requires the resolved actor observation layout')
+            from rl_infra.learning.algorithm.supermimic.odometry import SupervisedOdometry
+            settings=c.algorithm.odometry
+            self.odometry=SupervisedOdometry(
+                num_envs=c.train.num_envs,num_joints=task.n,
+                history_length=settings.history_length,hidden_dims=list(settings.hidden_dims),
+                learning_rate=settings.learning_rate,
+                velocity_loss_weight=settings.velocity_loss_weight,
+                displacement_loss_weight=settings.displacement_loss_weight,
+                sequence_length=settings.sequence_length,
+                dt=c.sim.physics_dt*c.sim.control_substeps,device=device)
         self.diagnostics_enabled=any(output.enabled for output in c.logging.values())
         self.world_updates=0; self.actor_updates=0; self.critic_updates=0
         self._rollout=[]
         self._iteration_metrics={}
+
+    def _observe_odometry(self,transition):
+        if self.odometry is None:
+            return {}
+        from rl_infra.environment.robot.state import RobotState
+        from rl_infra.environment.task.reference_tracking.rotations import quat_to_mat
+
+        before=RobotState.from_tensor(transition['s0'],self.task.n)
+        after=RobotState.from_tensor(transition['s1'],self.task.n)
+        metrics=self.odometry.step(
+            transition['actor'],transition['previous'],
+            (before.root_position_w,quat_to_mat(before.root_orientation_wxyz)),
+            (after.root_position_w,quat_to_mat(after.root_orientation_wxyz)),
+            transition['clock'][:,2] == 0,transition['ended'],
+            actor_layout=self.odometry_layout)
+        return {'Odometry/'+name:value for name,value in metrics.items()}
 
     def distribution(self,obs):
         return Normal(self.actor(obs),self.c.network.init_noise_std)
@@ -235,11 +265,13 @@ class Learner(nn.Module):
 
     def observe_real_transition(self, transition, vector_steps):
         """Feed one backend-neutral real transition into this learner's update route."""
+        odometry_metrics=self._observe_odometry(transition)
         if self.world is not None:
             self._iteration_metrics=self.model_step(transition,vector_steps)
+            self._iteration_metrics.update(odometry_metrics)
             return self._iteration_metrics
         self._rollout.append(transition)
-        return {}
+        return odometry_metrics
 
     def finish_iteration(self):
         """Complete the learner-specific update boundary for one shared iteration."""
@@ -252,14 +284,25 @@ class Learner(nn.Module):
         return self.ppo(rollout)
 
     def training_state(self):
-        return dict(networks=self.state_dict(),actor_optimizer=self.opt_a.state_dict(),
+        state=dict(networks=self.state_dict(),actor_optimizer=self.opt_a.state_dict(),
             critic_optimizer=self.opt_v.state_dict(),world_optimizer=None if self.opt_w is None else self.opt_w.state_dict(),
             replay=None if self.replay is None else self.replay.state_dict(),
             counters=dict(world_updates=self.world_updates,actor_updates=self.actor_updates,critic_updates=self.critic_updates))
+        if self.odometry is not None:
+            state['odometry_estimator']=self.odometry.estimator.state_dict()
+            state['odometry_optimizer']=self.odometry.optimizer.state_dict()
+        return state
 
     def restore(self,state):
         self.load_state_dict(state['networks']); self.opt_a.load_state_dict(state['actor_optimizer'])
         self.opt_v.load_state_dict(state['critic_optimizer'])
         if self.world is not None:
             self.opt_w.load_state_dict(state['world_optimizer']); self.replay.load_state_dict(state['replay'])
+        if self.odometry is not None:
+            if 'odometry_estimator' not in state or 'odometry_optimizer' not in state:
+                raise ValueError('Checkpoint lacks supervised-odometry estimator or optimizer state')
+            self.odometry.estimator.load_state_dict(state['odometry_estimator'])
+            self.odometry.optimizer.load_state_dict(state['odometry_optimizer'])
+        elif 'odometry_estimator' in state or 'odometry_optimizer' in state:
+            raise ValueError('Checkpoint has supervised-odometry state but configuration disables odometry')
         for k,v in state['counters'].items(): setattr(self,k,v)

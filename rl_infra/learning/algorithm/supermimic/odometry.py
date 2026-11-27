@@ -31,10 +31,41 @@ class VelocityEstimator(nn.Module):
         return self.network(history.flatten(start_dim=-2))
 
 
-def odometry_features(observation, previous_action, joint_count: int):
+def odometry_features(
+    observation, previous_action, joint_count: int, *, actor_layout=None
+):
     """Select deployable proprioception, excluding reference-orientation fields."""
     if type(joint_count) is not int or joint_count < 1:
         raise ValueError("joint_count must be a positive integer")
+    if actor_layout is not None:
+        terms = {term["name"]: term for term in actor_layout["terms"]}
+
+        def current_value(name, width):
+            if name not in terms:
+                raise ValueError(
+                    f"actor layout lacks required odometry proprioception {name!r}"
+                )
+            term = terms[name]
+            if term["width_per_frame"] != width:
+                raise ValueError(f"actor layout has an invalid width for {name!r}")
+            offsets = term["history_offsets"]
+            frame = 0 if offsets is None else offsets.index(0)
+            start = term["offset"] + frame * width
+            return observation[..., start : start + width]
+
+        proprioception = torch.cat(
+            [
+                current_value("joint_pos", joint_count),
+                current_value("joint_vel", joint_count),
+                current_value("torso_ang_vel_b", 3),
+                current_value("torso_gravity_b", 3),
+            ],
+            dim=-1,
+        )
+        if previous_action.shape[:-1] != observation.shape[:-1] or previous_action.shape[-1] != joint_count:
+            raise ValueError("previous_action must match observation batch dimensions and joint count")
+        return torch.cat((proprioception, previous_action), dim=-1)
+
     proprio_width = 2 * joint_count + 6
     if observation.shape[-1] < proprio_width:
         raise ValueError("observation is narrower than joint and base proprioception")
@@ -200,10 +231,23 @@ class SupervisedOdometry:
             float(gradient_norm.detach()),
         )
 
-    def step(self, observation, previous_action, state, next_state, fresh, ended=None):
+    def step(
+        self,
+        observation,
+        previous_action,
+        state,
+        next_state,
+        fresh,
+        ended=None,
+        *,
+        actor_layout=None,
+    ):
         """Consume one real transition; ``state`` tuples follow the shared MDP contract."""
         features = odometry_features(
-            observation, previous_action, self.num_joints
+            observation,
+            previous_action,
+            self.num_joints,
+            actor_layout=actor_layout,
         ).to(self.device)
         position, rotation = state[0], state[1]
         next_position = next_state[0]

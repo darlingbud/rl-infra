@@ -3,3 +3,11 @@ defaults:
   - _self_
 schedule: fixed
 model: null
+odometry:
+  enabled: false
+  history_length: 8
+  hidden_dims: [128, 128]
+  learning_rate: 0.001
+  velocity_loss_weight: 1.0
+  displacement_loss_weight: 1.0
+  sequence_length: 16

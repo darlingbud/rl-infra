@@ -13,6 +13,8 @@ console:
     - Episode/duration_s
     - Termination/failure_episode_fraction
     - WorldModel/loss
+    - Odometry/velocity_loss
+    - Odometry/displacement_loss
     - Loss/actor
     - Loss/value
     - Imagination/final_survival

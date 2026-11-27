@@ -14,6 +14,7 @@ rsl_rl 原生 loss 键（`value_function` / `surrogate` / `entropy` 等）没有
 GROUPS = (
     # 本仓（环境 / 训练诊断）
     'Assistance', 'Base', 'Control', 'Disc', 'Episode', 'FootAmplitude', 'Loss', 'Motion',
+    'Odometry',
     'Reference', 'Reset', 'Reward', 'RewardPercent', 'Sampling', 'Task', 'Termination', 'Tracking',
     # rsl_rl 基础 runner 自己的标量
     'PPO', 'Perf', 'Policy', 'Rnd', 'Train',
