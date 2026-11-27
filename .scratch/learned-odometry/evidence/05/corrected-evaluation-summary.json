@@ -1,0 +1,64 @@
+{
+  "off": {
+    "transitions": 2040,
+    "ended": 1020,
+    "terminated": 1020,
+    "length_quantiles": [
+      2.0,
+      2.0,
+      2.0,
+      2.0
+    ],
+    "endpoint_quantiles": [
+      0.0005714891159070236,
+      0.0005714891159070236,
+      0.0005714891159070236
+    ],
+    "pooled_xy_rmse": 0.00028893518551176023,
+    "episode_rmse_quantiles": [
+      0.0002889355230734444,
+      0.0002889355230734444,
+      0.0002889355230734444
+    ],
+    "velocity_rmse": 0.01278281865874748,
+    "action_rms_mean": 9.10237133362714,
+    "all_predicted": true,
+    "censored_lengths": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "on": {
+    "transitions": 2040,
+    "ended": 1020,
+    "terminated": 1020,
+    "length_quantiles": [
+      2.0,
+      2.0,
+      2.0,
+      2.0
+    ],
+    "endpoint_quantiles": [
+      0.01344011590003419,
+      0.013440119204055622,
+      0.013440119204055622
+    ],
+    "pooled_xy_rmse": 0.008986021243654337,
+    "episode_rmse_quantiles": [
+      0.008986020746355657,
+      0.00898602198178663,
+      0.00898602198178663
+    ],
+    "velocity_rmse": 0.3010840271003405,
+    "action_rms_mean": 16.70649266242981,
+    "all_predicted": true,
+    "censored_lengths": [
+      0,
+      0,
+      0,
+      0
+    ]
+  }
+}

@@ -178,6 +178,15 @@ def test_real_warp_composition_uses_shared_ppo_and_reset_contract(tmp_path, para
             for name, value in learner.actor.named_parameters()
         )
 
+        # Force a real terminal step: reset must not erase caller-owned rollout labels.
+        backend.elapsed_steps.fill_(100000)
+        terminal_action = torch.full_like(backend.raw, 0.25)
+        expected_action = terminal_action.clone()
+        _, _, _, _, terminal_extra = backend.step(terminal_action)
+        assert terminal_extra["ended"].all()
+        torch.testing.assert_close(terminal_action, expected_action)
+        torch.testing.assert_close(backend.previous, torch.zeros_like(backend.previous))
+
         backend.reset()
         torch.testing.assert_close(backend.raw, torch.zeros_like(backend.raw))
         torch.testing.assert_close(backend.previous, torch.zeros_like(backend.previous))
