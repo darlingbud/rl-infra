@@ -11,7 +11,7 @@ train:
   num_envs: 128
   steps_per_env: 16
   iterations: 10000
-  save_interval: 100
+  save_interval: 1
   iteration_mode: total
   randomize_initial_episode_length: false
 algorithm:
