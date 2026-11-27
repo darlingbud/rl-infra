@@ -8,7 +8,7 @@ motion:
   bundle: assets/motions/go2_ballet_1125
   loop_mode: manifest
 train:
-  num_envs: 256
+  num_envs: 128
   steps_per_env: 16
   iterations: 10000
   save_interval: 100
