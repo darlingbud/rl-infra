@@ -6,6 +6,7 @@ defaults:
 name: supermimic_go2_ballet_odometry
 motion:
   bundle: assets/motions/go2_ballet_1125
+  loop_mode: manifest
 train:
   num_envs: 256
   steps_per_env: 16
