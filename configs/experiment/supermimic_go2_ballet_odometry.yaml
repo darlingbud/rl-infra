@@ -23,3 +23,7 @@ algorithm:
 evaluation:
   parallel:
     enabled: false
+logging:
+  tensorboard:
+    enabled: true
+    groups: [all]

@@ -31,6 +31,7 @@ def train(experiment, args, preflight_result):
         raise ValueError("--run-name must be one directory name")
     output = experiment.snapshot(Path(paths["machine.runs_dir"]) / c.name / run_name)
     backend = None
+    logger = None
     try:
         random.seed(c.train.seed)
         np.random.seed(c.train.seed)
@@ -74,6 +75,9 @@ def train(experiment, args, preflight_result):
             "resume_physics": "fresh episodes; learner, RSI, and RNG restored",
         })
 
+        from rl_infra.learning.runtime.go2.logging import TransitionLogger
+        logger = TransitionLogger(c, output)
+
         def collect_transition(obs, active_learner):
             state0 = backend.capture()
             clock = backend.clock()
@@ -107,16 +111,21 @@ def train(experiment, args, preflight_result):
             }
             if history is not None:
                 transition.update({f"{group}_history": value for group, value in history.items()})
+            logger.transition(transition)
             return next_obs, transition
 
         run_lifecycle(
             experiment, output, composition, observations, policy, digest,
             collect_transition, backend.reset,
+            callbacks={"on_transition": logger.logger.updates,
+                       "on_update": logger.logger.updates, "on_iteration": logger.emit},
         )
         return 0
     except Exception as error:
         _write_json(output / "training_error.json", {"error": str(error)})
         raise
     finally:
+        if logger is not None:
+            logger.close()
         if backend is not None:
             backend.close()

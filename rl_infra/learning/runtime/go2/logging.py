@@ -134,3 +134,47 @@ def evaluation_scalars(result,control_dt):
         **{'Evaluation/'+k:result[k] for k in ('max_actor_parity_error','max_critic_parity_error',
                                              'max_reward_parity_error','max_foot_fk_error_m')},
     }
+
+
+class TransitionLogger:
+    """Native backend diagnostics using only the shared transition contract."""
+    def __init__(self, config, directory):
+        from torch.utils.tensorboard import SummaryWriter
+        self.writer = SummaryWriter(str(Path(directory)/'tensorboard')) if config.logging.tensorboard.enabled else None
+        self.logger = RunLogger(config, directory, self.writer)
+        self.returns = torch.zeros(config.train.num_envs, device=config.machine.device)
+        self.lengths = torch.zeros_like(self.returns)
+        self.rewards = []
+        self.completed_returns = []
+        self.completed_lengths = []
+
+    def transition(self, transition):
+        reward = transition['reward'].detach().reshape(-1)
+        ended = transition['ended'].bool().reshape(-1)
+        self.returns += reward
+        self.lengths += 1
+        self.rewards.append(reward.mean())
+        self.completed_returns.extend(self.returns[ended].tolist())
+        self.completed_lengths.extend(self.lengths[ended].tolist())
+        self.returns[ended] = 0
+        self.lengths[ended] = 0
+
+    def emit(self, iteration, vector_steps, metrics, elapsed):
+        scalars = self.logger.interval.drain()
+        scalars.update({'Reward/mean':float(torch.stack(self.rewards).mean()),
+            'Episode/completed_count':len(self.completed_lengths),
+            'Perf/transitions_per_s':len(self.rewards)*self.returns.numel()/elapsed,
+            'Perf/iteration_s':elapsed})
+        if self.completed_lengths:
+            scalars['Episode/length_mean'] = sum(self.completed_lengths)/len(self.completed_lengths)
+            scalars['Episode/return_mean'] = sum(self.completed_returns)/len(self.completed_returns)
+        self.logger.write(scalars, iteration=iteration, vector_steps=vector_steps)
+        self.rewards.clear()
+        self.completed_lengths.clear()
+        self.completed_returns.clear()
+        return {}
+
+    def close(self):
+        if self.writer is not None:
+            self.writer.flush()
+            self.writer.close()
