@@ -158,6 +158,17 @@ class Schedule:
 
 
 @dataclass
+class SupervisedOdometry:
+    enabled: bool = False
+    history_length: int = 8
+    hidden_dims: List[int] = field(default_factory=lambda: [128, 128])
+    learning_rate: float = 0.001
+    velocity_loss_weight: float = 1.0
+    displacement_loss_weight: float = 1.0
+    sequence_length: int = 16
+
+
+@dataclass
 class PPO:
     rollout_steps: int = MISSING
     epochs: int = MISSING
@@ -181,6 +192,7 @@ class Algorithm:
     replay: Optional[Replay] = None
     imagination: Optional[Imagination] = None
     schedule: Optional[Schedule] = None
+    odometry: SupervisedOdometry = field(default_factory=SupervisedOdometry)
     ppo: Optional[PPO] = None
 
 

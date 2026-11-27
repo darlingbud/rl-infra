@@ -12,6 +12,28 @@ def validate(c):
     from rl_infra.config.capabilities import validate_sim_route, validate_tracking_protocol
     validate_sim_route(c)
     validate_tracking_protocol(c)
+    odometry = c.algorithm.odometry
+    check(type(odometry.enabled) is bool, 'algorithm.odometry.enabled', 'expected boolean')
+    if odometry.enabled:
+        check(c.algorithm.name == 'supermimic', 'algorithm.odometry.enabled',
+              'supervised odometry requires the SuperMimic learning route')
+        check(c.sim.backend == 'mujoco_warp', 'algorithm.odometry.enabled',
+              'supervised odometry currently requires the MuJoCo Warp backend')
+        check(type(odometry.history_length) is int and odometry.history_length > 0,
+              'algorithm.odometry.history_length', 'expected a positive integer')
+        check(type(odometry.sequence_length) is int and odometry.sequence_length > 0,
+              'algorithm.odometry.sequence_length', 'expected a positive integer')
+        check(bool(odometry.hidden_dims) and
+              all(type(width) is int and width > 0 for width in odometry.hidden_dims),
+              'algorithm.odometry.hidden_dims', 'expected positive layer widths')
+        check(math.isfinite(odometry.learning_rate) and odometry.learning_rate > 0,
+              'algorithm.odometry.learning_rate', 'expected a positive finite learning rate')
+        for key in ('velocity_loss_weight', 'displacement_loss_weight'):
+            value = odometry[key]
+            check(math.isfinite(value) and value >= 0,
+                  'algorithm.odometry.'+key, 'expected a nonnegative finite weight')
+        check(odometry.velocity_loss_weight + odometry.displacement_loss_weight > 0,
+              'algorithm.odometry', 'at least one supervision loss weight must be positive')
     check(c.termination.kind in ('backend_native','height_tilt_v1'),'termination.kind','unsupported failure protocol')
     check(c.observation.noise_distribution=='uniform','observation.noise_distribution','unsupported augmentation distribution')
     noise=c.observation.noise_half_width

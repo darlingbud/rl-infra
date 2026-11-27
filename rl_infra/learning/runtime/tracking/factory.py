@@ -100,7 +100,8 @@ def make_learner(c, motion, mdp, *, device):
     from rl_infra.learning.algorithm.supermimic.buffer import ReplayBuffer
     from rl_infra.learning.algorithm.supermimic.learner import ReferenceLearner
     args = SimpleNamespace(
-        device=device, goal_frames=c.observation.future_frames, hist=c.observation.history_length,
+        device=device, num_envs=c.train.num_envs,
+        goal_frames=c.observation.future_frames, hist=c.observation.history_length,
         horizon=a.imagination.horizon, lr=a.learning_rate, compile=c.execution.compile,
         wm_window=a.world_model.rollout_window, wm_batch=a.world_model.batch_size,
         pi_batch=a.imagination.batch_size, pi_microbatch=c.execution.policy_microbatch,
@@ -108,6 +109,13 @@ def make_learner(c, motion, mdp, *, device):
         critic_epochs=a.critic_epochs, critic_minibatches=a.critic_minibatches,
         bound_bootstrap=a.bound_bootstrap,
         height_temperature=a.imagination.height_temperature, tilt_temperature=a.imagination.tilt_temperature,
+        odometry={
+            **{key: a.odometry[key] for key in (
+                'enabled', 'history_length', 'hidden_dims', 'learning_rate',
+                'velocity_loss_weight', 'displacement_loss_weight', 'sequence_length',
+            )},
+            'dt': c.sim.control_dt,
+        },
     )
     replay = ReplayBuffer(a.replay.capacity_vector_steps, c.train.num_envs, device, num_joints=len(c.robot.joint_names))
     return ReferenceLearner(args, motion, mdp, replay, network_options=options)

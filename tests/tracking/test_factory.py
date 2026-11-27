@@ -35,6 +35,26 @@ def test_factory_preserves_same_initial_policy_and_critic():
     assert make_schedule(sm).config.physical_envs == 2
 
 
+def test_factory_constructs_the_opt_in_odometry_trainer_from_resolved_settings():
+    from omegaconf import OmegaConf
+
+    recipe = config('supermimic_g1_reference')
+    OmegaConf.set_readonly(recipe, False)
+    recipe.algorithm.odometry.enabled = True
+    recipe.algorithm.odometry.history_length = 5
+    recipe.algorithm.odometry.hidden_dims = [12, 8]
+    recipe.algorithm.odometry.sequence_length = 7
+    kin, motion = fixture_motion()
+    task = make_task(recipe, kin, motion, device='cpu')
+
+    learner = make_learner(recipe, motion, task, device='cpu')
+
+    assert learner.odometry.history_length == 5
+    assert learner.odometry.sequence_length == 7
+    assert learner.odometry.estimator.history_length == 5
+    assert learner.odometry.estimator.network[0].out_features == 12
+
+
 def test_task_uses_configured_reward_noise_and_termination():
     c = config('supermimic_g1_reference', 'observation.noise=false', 'reward.root_pos_std=0.7',
                'task.height_error_m=0.4', 'algorithm.imagination.height_temperature=0.03')

@@ -46,6 +46,23 @@ class ReferenceLearner:
             self.pi.parameters(), lr=args.lr, betas=(0.9, 0.95)
         )
         self.opt_v = torch.optim.Adam(self.critic.parameters(), lr=args.lr)
+        self.odometry = None
+        if getattr(args, "odometry", {}).get("enabled", False):
+            from .odometry import SupervisedOdometry
+
+            odometry = args.odometry
+            self.odometry = SupervisedOdometry(
+                num_envs=args.num_envs,
+                num_joints=mdp.num_joints,
+                history_length=odometry["history_length"],
+                hidden_dims=list(odometry["hidden_dims"]),
+                learning_rate=odometry["learning_rate"],
+                velocity_loss_weight=odometry["velocity_loss_weight"],
+                displacement_loss_weight=odometry["displacement_loss_weight"],
+                sequence_length=odometry["sequence_length"],
+                dt=odometry["dt"],
+                device=self.dev,
+            )
         self.ERR_FLOOR = torch.tensor(
             [0.003] * 3
             + [0.005] * 3
