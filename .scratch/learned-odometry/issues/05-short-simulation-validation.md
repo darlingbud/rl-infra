@@ -4,7 +4,7 @@
 
 **Blocked by:** 04：联合训练保存与恢复。
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 两组实验除策略梯度开关外保持相同配置，记录动作数据、初始化、随机种子、后端、默认参数与实际运行命令。
 - [ ] 完成真实采样、监督和策略参数更新、输入调度阶段验证、保存与独立进程恢复后的继续更新；运行长度足以展示监督损失趋势。
@@ -13,3 +13,7 @@
 - [ ] 记录实际回合长度、提前终止及有效样本范围，避免将短回合的低累计误差误读为精度提升；不强制两组共用固定测试轨迹。
 - [ ] 发布短程验收结果及未通过项，不将损失下降或短程结果宣称为优于规则里程计，不预设厘米级合格线。
 - [ ] 不启动未经安排的长程训练或真机部署；若依赖或设备缺失，明确标记未验收并记录复现所需条件。
+
+## Partial evidence
+
+Claimed at required base 163d9ef; integration tip merged (already up to date). Paired 20-iteration Warp training and separate-process restore executed; configurations differ only in gradient switch. See ../evidence/05/report.md, scripts, resolved configs and result JSONs. Durable artifacts: /home/donquiheto/work/rl-infra/runs/issue05/. 59 focused tests passed. Full-motion independent evaluation, episode scope and loss trend evidence remain unfinished; no acceptance boxes resolved and no accuracy claim.

@@ -690,7 +690,7 @@ class MujocoWarpGo2Adapter:
         next_critic = terminal_obs["critic"].clone()
         ids = ended.nonzero().flatten()
         self._record_adaptive_returns(ids, components)
-        self.previous = history_value(action, self.c.action)
+        self.previous = history_value(action, self.c.action).clone()
         self.observation_assembler.reset(ids)
         self._reset_ids(ids)
         self._cached_obs = self._task_observations(

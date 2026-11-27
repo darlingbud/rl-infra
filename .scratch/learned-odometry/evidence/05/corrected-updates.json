@@ -1,0 +1,22 @@
+{
+  "off": {
+    "network_changed_tensors": 34,
+    "estimator_changed_tensors": 6,
+    "counters": {
+      "world_updates": 313,
+      "actor_updates": 313,
+      "critic_updates": 313,
+      "real_vector_steps": 320
+    }
+  },
+  "on": {
+    "network_changed_tensors": 34,
+    "estimator_changed_tensors": 6,
+    "counters": {
+      "world_updates": 313,
+      "actor_updates": 313,
+      "critic_updates": 313,
+      "real_vector_steps": 320
+    }
+  }
+}
