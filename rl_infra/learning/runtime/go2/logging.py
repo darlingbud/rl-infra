@@ -148,9 +148,12 @@ class TransitionLogger:
         self.completed_returns = []
         self.completed_lengths = []
 
-    def transition(self, transition):
+    def transition(self, transition, *, components=None):
         reward = transition['reward'].detach().reshape(-1)
         ended = transition['ended'].bool().reshape(-1)
+        self.logger.interval.add('Reward/total_per_step', reward)
+        for name, value in (components or {}).items():
+            self.logger.interval.add(f'Reward/{self.logger.c.reward.kind}/{name}', value.detach())
         self.returns += reward
         self.lengths += 1
         self.rewards.append(reward.mean())
@@ -161,6 +164,7 @@ class TransitionLogger:
 
     def emit(self, iteration, vector_steps, metrics, elapsed):
         scalars = self.logger.interval.drain()
+        scalars.update(self.logger.reward_percent(scalars))
         scalars.update({'Reward/mean':float(torch.stack(self.rewards).mean()),
             'Episode/completed_count':len(self.completed_lengths),
             'Perf/transitions_per_s':len(self.rewards)*self.returns.numel()/elapsed,
@@ -168,6 +172,7 @@ class TransitionLogger:
         if self.completed_lengths:
             scalars['Episode/length_mean'] = sum(self.completed_lengths)/len(self.completed_lengths)
             scalars['Episode/return_mean'] = sum(self.completed_returns)/len(self.completed_returns)
+            scalars['Episode/duration_s'] = scalars['Episode/length_mean'] * self.logger.c.sim.dt * self.logger.c.sim.decimation
         self.logger.write(scalars, iteration=iteration, vector_steps=vector_steps)
         self.rewards.clear()
         self.completed_lengths.clear()

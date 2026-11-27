@@ -111,7 +111,7 @@ def train(experiment, args, preflight_result):
             }
             if history is not None:
                 transition.update({f"{group}_history": value for group, value in history.items()})
-            logger.transition(transition)
+            logger.transition(transition, components=extras["components"])
             return next_obs, transition
 
         run_lifecycle(

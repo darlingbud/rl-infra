@@ -22,5 +22,7 @@ def test_public_warp_run_records_scalars(tmp_path):
     directory = tmp_path/e.config.name/'logging'/'tensorboard'
     events = EventAccumulator(str(directory)).Reload()
     assert {'Reward/mean', 'Perf/transitions_per_s', 'Episode/completed_count'} <= set(events.Tags()['scalars'])
+    assert {'Reward/total_per_step', 'Reward/zest/joint_position',
+            'RewardPercent/joint_position'} <= set(events.Tags()['scalars'])
 
     assert {'Loss/actor', 'Loss/value', 'WorldModel/loss', 'Odometry/velocity_loss', 'Odometry/velocity_rmse', 'Odometry/schedule_target_predicted_fraction'} <= set(events.Tags()['scalars'])
