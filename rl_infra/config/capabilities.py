@@ -3,6 +3,15 @@
 
 def validate_sim_route(c):
     from rl_infra.config.runtime import check
+    if c.get('runtime') == 'go2_shared':
+        from rl_infra.learning.runtime.composition import registered_backend_sim_routes
+        registered = registered_backend_sim_routes()
+        route = (c.sim.engine, c.sim.executor)
+        valid = registered.get(c.sim.backend, frozenset())
+        check(route in valid, 'sim',
+              f'backend {c.sim.backend!r} has no registered engine/executor route {route!r}; '
+              'no backend fallback is available')
+        return
     backends={('isaaclab','physx'):{'isaaclab','isaac_physx'},('mujoco','warp'):{'mujoco_warp'}}
     route=(c.sim.engine,c.sim.executor)
     check(route in backends and c.sim.backend in backends[route], 'sim',
@@ -28,13 +37,33 @@ def validate_standard_go2_keypoints(robot):
           'robot.keypoint_positions','standard Go2 foot-link origins must match the declared robot interface')
 
 
+def is_retired_go2_training_route(config):
+    """Identify migrated Go2 reference training outside its shared composition."""
+    from omegaconf import OmegaConf
+
+    def select(path, default=None):
+        return OmegaConf.select(config, path, default=default)
+
+    return (
+        select('runtime') not in ('go2_shared', 'ohmyamp')
+        and select('robot.name') in ('go2', 'go2_12dof_reference')
+        and select('task.provider', select('task.kind')) == 'reference_tracking'
+    )
+
+
 def validate_composed_route(raw):
     from omegaconf import OmegaConf
     from rl_infra.config.runtime import check
     runtime=raw.get('runtime')
     if runtime=='ohmyamp':return
     backend=OmegaConf.select(raw,'sim.backend')
-    allowed=('mujoco_warp','isaac_physx') if runtime=='tracking_shared' else ('isaaclab',)
+    if runtime == 'tracking_shared':
+        allowed=('mujoco_warp','isaac_physx')
+    elif runtime == 'go2_shared':
+        from rl_infra.learning.runtime.composition import registered_training_names
+        allowed=registered_training_names()['backends']
+    else:
+        allowed=('isaaclab',)
     check(backend in allowed,'sim.backend',
           f'runtime {runtime or "on_policy"} cannot prepare {backend}; qualified profile backends are {allowed}. '
-          'PPO on Warp uses ppo_go2_warp54_mimic. No backend fallback is permitted')
+          'No backend fallback is permitted')

@@ -48,7 +48,18 @@ def export_checkpoint(checkpoint, output, project_root):
         raise FileExistsError(f'Export directory already exists: {output}')
     for candidate in (checkpoint.parent/'resolved_config.yaml',checkpoint.parent.parent/'resolved_config.yaml'):
         if candidate.is_file() and OmegaConf.select(OmegaConf.load(candidate),'runtime') == 'tracking_shared':
-            raise ValueError('tracking_shared uses a two-input history/goal policy; use its policy_export artifact. The single-input Go2 exporter does not support this interface.')
+            saved = OmegaConf.load(candidate)
+            if OmegaConf.select(saved, 'robot.name') == 'go2_12dof_reference':
+                raise ValueError(
+                    'Legacy Go2 tracking_shared checkpoints use an incompatible two-input '
+                    'history/goal policy; they cannot be exported through the go2_shared '
+                    'single-input exporter. Start a new go2_shared run with an explicit '
+                    'observation configuration.'
+                )
+            raise ValueError(
+                'The isolated G1 tracking_shared source policy uses a two-input history/goal '
+                'interface and is not supported by the Go2 single-input exporter.'
+            )
     config_path, interface_path = checkpoint.parent/'resolved_config.yaml', checkpoint.parent/'policy_interface.json'
     # Schema defaults only (e.g. zero future frames), never current experiment YAML.
     config, metadata = load_export_contract(config_path, interface_path)

@@ -52,3 +52,18 @@ def test_legacy_go2_exporter_explicitly_rejects_tracking_checkpoint(tmp_path):
     checkpoint.write_bytes(b'not opened: reject by saved runtime before tensor loading')
     with pytest.raises(ValueError,match='two-input history/goal'):
         export_checkpoint(checkpoint,tmp_path/'export',tmp_path)
+
+
+def test_legacy_go2_tracking_checkpoint_reports_incompatible_observation_interface(tmp_path):
+    from omegaconf import OmegaConf
+    from rl_infra.policy.export import export_checkpoint
+
+    OmegaConf.save(OmegaConf.create({
+        'runtime': 'tracking_shared',
+        'robot': {'name': 'go2_12dof_reference'},
+    }), tmp_path/'resolved_config.yaml')
+    checkpoint = tmp_path/'checkpoint_1.pt'
+    checkpoint.write_bytes(b'not opened: reject by saved runtime before tensor loading')
+
+    with pytest.raises(ValueError, match='incompatible two-input history/goal policy'):
+        export_checkpoint(checkpoint, tmp_path/'export', tmp_path)

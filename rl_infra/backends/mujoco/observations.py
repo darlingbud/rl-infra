@@ -2,10 +2,6 @@
 import numpy as np
 from rl_infra.environment.robot.kinematics import quaternion_matrix
 
-REFERENCE = ('reference_base_height','reference_base_lin_vel_b','reference_base_ang_vel_b',
-             'reference_gravity_b','reference_joint_pos')
-
-
 def yaw_from_quaternion(quat):
     """World yaw from a normalized wxyz quaternion."""
     w,x,y,z = np.asarray(quat,float)
@@ -171,7 +167,7 @@ class ActorObservation:
     def reference_quaternion(self, step):
         return sample(self.r['body_quat_w'][:,self.base],self.times(step,[0]),self.sample_dt,quaternion=True)[0]
 
-    def build(self, *, step, base_quat, omega_body, q, dq, raw):
+    def build(self, *, step, base_quat, omega_body, q, dq, raw, base_pos=None):
         if self.cached_step == step:
             return self.cached
         if self.action_config is not None:
@@ -184,8 +180,30 @@ class ActorObservation:
         state.update(torso_ang_vel_b=omega_body,
                      torso_gravity_b=quaternion_matrix(base_quat).T@np.array([0.,0.,-1.]),
                      joint_pos=q,joint_vel=dq,last_action=raw)
+        if 'reference_yaw_error_sincos' in c.actor_terms or 'reference_base_position_error_xy' in c.actor_terms:
+            target = sample(r['body_quat_w'][:,self.base], times[:1], self.sample_dt, quaternion=True)[0]
+            a = np.asarray(base_quat, dtype=float)
+            a = a / np.linalg.norm(a)
+            target = target / np.linalg.norm(target)
+            aw, ax, ay, az = a * np.array([1., -1., -1., -1.])
+            bw, bx, by, bz = target
+            w = aw*bw-ax*bx-ay*by-az*bz
+            x = aw*bx+ax*bw+ay*bz-az*by
+            y = aw*by-ax*bz+ay*bw+az*bx
+            z = aw*bz+ax*by-ay*bx+az*bw
+            error = np.arctan2(2*(w*z+x*y), 1-2*(y*y+z*z))
+            state['reference_yaw_error_sincos'] = np.array([np.sin(error), np.cos(error)])
+            if 'reference_base_position_error_xy' in c.actor_terms:
+                if base_pos is None:
+                    raise ValueError('Position-error observation requires measured base_pos in aligned world frame')
+                target_pos = sample(r['body_pos_w'][:,self.base], times[:1], self.sample_dt)[0]
+                forward = quaternion_matrix(target)[:2, 0]
+                c_heading, s_heading = forward / np.sqrt(forward @ forward + 1e-9)
+                dx, dy = (np.asarray(base_pos)-target_pos)[:2]
+                state['reference_base_position_error_xy'] = np.array([c_heading*dx+s_heading*dy, -s_heading*dx+c_heading*dy])
         if c.future_reference_offsets:
-            state['future_reference'] = np.concatenate([fields[n][1:] for n in REFERENCE],axis=-1).reshape(-1)
+            state['future_reference'] = np.concatenate(
+                [fields[n][1:] for n in c.future_reference_terms],axis=-1).reshape(-1)
         pieces = [np.asarray(state[n]).reshape(-1) for n in self.current_terms]
         if self.history_terms:
             values = [np.asarray(state[n]).reshape(-1) for n in self.history_terms]

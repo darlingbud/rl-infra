@@ -1,0 +1,6 @@
+# @package _global_
+defaults:
+  - ppo_go2_shared
+  - override /model/observation@observation: mimic_offsets
+  - _self_
+name: ppo_go2_shared_offsets

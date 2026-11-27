@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "python": "3.11.15 (main, Jun 11 2026, 15:20:16) [GCC 14.3.0]",
+  "python_executable": "/home/donquiheto/miniconda3/envs/env_isaaclab/bin/python",
+  "git_head": "96fe2740423b9d0924853b392c6ad0ded09f89b9",
+  "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+  "source_manifest_sha256": "8b3893985c48fde9b41a1d5be785f7ed80f466ecbf7837324f2467f7ea03417e",
+  "source_manifest_file_count": 512,
+  "scoped_git_diff_sha256": "0a9d4c6721b7506c56beabc6fbcbc345b2be3c28f700ff03941375f58da49e63",
+  "packages": {
+    "torch": "2.7.0+cu128",
+    "mujoco": "3.11.0",
+    "warp-lang": "1.16.0",
+    "mujoco-warp": "3.11.0",
+    "isaaclab": "0.47.2",
+    "isaaclab-sim": null,
+    "onnx": "1.18.0",
+    "onnxruntime": "1.30.0"
+  },
+  "torch_cuda_available": true,
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "mujoco_renderer": {
+    "mujoco_top_level_Renderer": false,
+    "classic_Renderer_import": "unavailable",
+    "classic_Renderer_error": "ModuleNotFoundError: No module named 'glfw'"
+  },
+  "runtime_verifier": "/home/donquiheto/work/lowlevel-runtime/output/rlinfra-v1-verifier/motion_policy_check",
+  "runtime_verifier_sha256": "faad39ac98c54687ba5dcffbc403e2115a3c4405faa020688d7a37dc67286ec7",
+  "runtime_contract": "/home/donquiheto/work/lowlevel-runtime/contracts/action-package/v1/contract.json",
+  "runtime_contract_sha256": "52e011f10b2c1deb2fd1efc5a3079f0ba297e2666c70110b97919b10c4c135f5"
+}

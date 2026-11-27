@@ -1,0 +1,416 @@
+"""Explicit task, learning-route, backend, and reward-extension registration."""
+from dataclasses import dataclass, field
+from typing import Callable
+
+
+# Reserved independently of algorithm registration; no AMP implementation is
+# installed until the reward module and its training contract exist.
+AMP_STYLE_REWARD = "amp_style"
+
+
+@dataclass(frozen=True)
+class TaskRegistration:
+    name: str
+    capabilities: frozenset[str]
+    observation_terms: frozenset[str]
+    build: Callable
+
+
+@dataclass(frozen=True)
+class LearningRouteRegistration:
+    name: str
+    requires_task: frozenset[str]
+    requires_backend: frozenset[str]
+    build: Callable
+
+
+@dataclass(frozen=True)
+class BackendRegistration:
+    name: str
+    capabilities: frozenset[str]
+    build: Callable
+    validate_config: Callable = lambda config: None
+    validate_inputs: Callable = lambda config, **inputs: None
+    sim_routes: frozenset[tuple[str, str]] = field(default_factory=frozenset)
+
+
+@dataclass(frozen=True)
+class RewardExtensionRegistration:
+    """An optional reward module, independent of the selected learning route."""
+
+    name: str
+    requires: frozenset[str]
+    build: Callable
+
+
+@dataclass(frozen=True)
+class _TrainingPlan:
+    task: TaskRegistration
+    route: LearningRouteRegistration
+    backend: BackendRegistration
+    rewards: tuple[RewardExtensionRegistration, ...]
+
+
+@dataclass(frozen=True)
+class TrainingComposition:
+    """The selected backend adapter, shared task, and learner for one run."""
+
+    backend: object
+    task: object
+    observer: object
+    learner: object
+    algorithm: str
+    simulator: str
+    observations: object = None
+    reward_extensions: tuple[object, ...] = field(default_factory=tuple)
+
+
+def _value(config, path, default=None):
+    value = config
+    for part in path.split("."):
+        if value is None:
+            return default
+        if isinstance(value, dict):
+            value = value.get(part, default)
+        else:
+            value = getattr(value, part, default)
+    return default if value is None else value
+
+
+def _selected_observations(config):
+    observation = _value(config, "observation")
+    if observation is None:
+        return set()
+    selected = set()
+    for key in ("actor_terms", "critic_terms", "actor_history_terms",
+                "critic_history_terms", "future_reference_terms"):
+        selected.update(_value(config, "observation." + key, []) or [])
+    return selected
+
+
+def _selected_capabilities(config):
+    task_selected = set()
+    backend_selected = set()
+    if _value(config, "randomization.enabled", False):
+        task_selected.add("domain_randomization")
+        backend_selected.add("domain_randomization")
+    if _value(config, "assistive_wrench.enabled", False):
+        task_selected.add("assistive_wrench")
+        backend_selected.add("assistive_wrench")
+    if _value(config, "motion.chain", "none") not in (None, "none"):
+        task_selected.add("motion_chaining")
+        backend_selected.add("motion_chaining")
+    initialization = _value(config, "initialization.kind")
+    if initialization:
+        capability = "initialization:" + str(initialization)
+        task_selected.add(capability)
+        backend_selected.add(capability)
+    start_mode = _value(config, "initialization.start_mode")
+    if start_mode:
+        capability = "start_mode:" + str(start_mode)
+        task_selected.add(capability)
+        backend_selected.add(capability)
+    actuator = _value(config, "robot.actuator_kind")
+    if actuator:
+        backend_selected.add("actuator:" + str(actuator))
+    return task_selected, backend_selected
+
+
+class CompositionRegistry:
+    """Small in-repository registry with one capability preflight seam."""
+
+    def __init__(self):
+        self.tasks = {}
+        self.learning_routes = {}
+        self.backends = {}
+        self.reward_extensions = {}
+
+    def clone(self):
+        result = CompositionRegistry()
+        result.tasks.update(self.tasks)
+        result.learning_routes.update(self.learning_routes)
+        result.backends.update(self.backends)
+        result.reward_extensions.update(self.reward_extensions)
+        return result
+
+    @staticmethod
+    def _add(registry, registration, kind):
+        if registration.name in registry:
+            raise ValueError(f"{kind} {registration.name!r} is already registered")
+        registry[registration.name] = registration
+        return registration
+
+    def register_task(self, registration):
+        return self._add(self.tasks, registration, "Task")
+
+    def register_learning_route(self, registration):
+        return self._add(self.learning_routes, registration, "Learning route")
+
+    def register_backend(self, registration):
+        return self._add(self.backends, registration, "Backend")
+
+    def register_reward_extension(self, registration):
+        return self._add(self.reward_extensions, registration, "Reward extension")
+
+    def plan(self, config, *, reward_extensions=()):
+        """Resolve registrations and reject unsupported selections without constructing anything."""
+        task_name = _value(config, "task.provider")
+        route_name = _value(config, "algorithm.name")
+        backend_name = _value(config, "sim.backend")
+        try:
+            task = self.tasks[task_name]
+        except KeyError:
+            raise ValueError(f"No task registered for {task_name!r}") from None
+        try:
+            route = self.learning_routes[route_name]
+        except KeyError:
+            detail = "; AMP-style reward extensions are a separate registration slot"
+            raise ValueError(f"No learning route registered for {route_name!r}{detail}") from None
+        try:
+            backend = self.backends[backend_name]
+        except KeyError:
+            raise ValueError(f"No backend registered for {backend_name!r}") from None
+        engine = _value(config, "sim.engine")
+        executor = _value(config, "sim.executor")
+        if backend.sim_routes and engine is not None and executor is not None:
+            sim_route = (engine, executor)
+            if sim_route not in backend.sim_routes:
+                raise ValueError(
+                    f"Backend {backend_name!r} does not register engine/executor route "
+                    f"{sim_route!r}; no backend fallback is available"
+                )
+
+        missing_task = route.requires_task - task.capabilities
+        if missing_task:
+            raise ValueError(
+                f"Task {task_name!r} lacks required capabilities for {route_name!r}: "
+                f"{sorted(missing_task)!r}"
+            )
+        missing_backend = route.requires_backend - backend.capabilities
+        if missing_backend:
+            raise ValueError(
+                f"Backend {backend_name!r} lacks required capabilities for {route_name!r}: "
+                f"{sorted(missing_backend)!r}"
+            )
+        selected_task, selected_backend = _selected_capabilities(config)
+        unsupported_task = selected_task - task.capabilities
+        if unsupported_task:
+            raise ValueError(
+                f"Task {task_name!r} does not support selected capabilities: "
+                f"{sorted(unsupported_task)!r}"
+            )
+        unsupported_backend = selected_backend - backend.capabilities
+        if unsupported_backend:
+            raise ValueError(
+                f"Backend {backend_name!r} does not support "
+                f"selected capabilities: {sorted(unsupported_backend)!r}"
+            )
+        observations = _selected_observations(config)
+        unsupported_observations = observations - task.observation_terms
+        if unsupported_observations:
+            raise ValueError(
+                f"Task {task_name!r} does not support selected observation terms: "
+                f"{sorted(unsupported_observations)!r}"
+            )
+        backend.validate_config(config)
+
+        rewards = []
+        for name in reward_extensions:
+            try:
+                extension = self.reward_extensions[name]
+            except KeyError:
+                raise ValueError(f"No reward extension registered for {name!r}") from None
+            available = task.capabilities | backend.capabilities
+            missing = extension.requires - available
+            if missing:
+                raise ValueError(
+                    f"Reward extension {name!r} lacks required capabilities: {sorted(missing)!r}"
+                )
+            rewards.append(extension)
+        return _TrainingPlan(task, route, backend, tuple(rewards))
+
+    def names(self):
+        return {
+            "tasks": tuple(sorted(self.tasks)),
+            "learning_routes": tuple(sorted(self.learning_routes)),
+            "backends": tuple(sorted(self.backends)),
+        }
+
+
+def _learner(config, backend, observations):
+    from rl_infra.learning.algorithm.go2_shared.learner import Learner
+
+    return Learner(
+        backend,
+        observations["policy"].shape[-1],
+        observations["critic"].shape[-1],
+        config,
+        config.machine.device,
+    )
+
+
+def _reference_task(config, backend):
+    del config
+    return backend.shared_task
+
+
+def _isaac_config(config):
+    if _value(config, "runtime") != "go2_shared":
+        raise ValueError("Isaac Lab Go2 composition requires the go2_shared runtime")
+
+
+def _warp_config(config):
+    if _value(config, "runtime") != "go2_shared":
+        raise ValueError("MuJoCo Warp Go2 composition requires the go2_shared runtime")
+
+
+def _isaac_inputs(config, *, env=None, observations=None, **_):
+    del config
+    if env is None or observations is None:
+        raise ValueError("Isaac Lab composition requires an initialized environment")
+
+
+def _warp_inputs(config, *, motion=None, output_dir=None, **_):
+    del config
+    if motion is None or output_dir is None:
+        raise ValueError("MuJoCo Warp composition requires motion and an output directory")
+
+
+def _build_isaac(config, *, env=None, asset_path=None, observations=None, **_):
+    from rl_infra.backends.isaaclab.control_task_adapter import (
+        IsaacLabGo2Adapter,
+        TransitionObserver,
+    )
+
+    backend = IsaacLabGo2Adapter(env, asset_path)
+    return backend, TransitionObserver(backend), observations
+
+
+def _build_warp(config, *, motion=None, asset_path=None, output_dir=None,
+                robot_asset=None, **_):
+    from rl_infra.backends.mujoco_warp.go2 import MujocoWarpGo2Adapter
+
+    backend = MujocoWarpGo2Adapter(
+        config, motion, asset_path, output_dir, robot_asset=robot_asset)
+    observations = backend.reset()
+    return backend, backend, observations
+
+
+def _go2_observation_terms():
+    from rl_infra.learning.observation.spec import (
+        COMMAND,
+        PROPRIOCEPTION,
+        REFERENCE,
+        TRACKING_OFFSET,
+        widths,
+    )
+
+    return frozenset(widths(12, 4, 1, 1, 0, 0, ())) | frozenset(
+        PROPRIOCEPTION + REFERENCE + COMMAND + TRACKING_OFFSET)
+
+
+def _make_default_registry():
+    registry = CompositionRegistry()
+    observations = _go2_observation_terms()
+    registry.register_task(TaskRegistration(
+        name="reference_tracking",
+        # The task owns reset/randomization semantics; a backend must separately
+        # declare that it can apply each selected feature.
+        capabilities=frozenset({
+            "real_task_computation",
+            "predicted_task_computation",
+            "initialization:reference_state",
+            "start_mode:adaptive",
+            "start_mode:random",
+            "start_mode:first",
+        }),
+        observation_terms=observations,
+        build=_reference_task,
+    ))
+    registry.register_learning_route(LearningRouteRegistration(
+        "mimic_ppo",
+        frozenset({"real_task_computation"}),
+        frozenset({"real_interaction"}),
+        _learner,
+    ))
+    registry.register_learning_route(LearningRouteRegistration(
+        "supermimic",
+        frozenset({"real_task_computation", "predicted_task_computation"}),
+        frozenset({"real_interaction"}),
+        _learner,
+    ))
+    reset_capabilities = frozenset({
+        "initialization:reference_state",
+        "start_mode:adaptive",
+        "start_mode:random",
+        "start_mode:first",
+        "actuator:ideal_pd",
+    })
+    registry.register_backend(BackendRegistration(
+        "isaaclab",
+        frozenset({"real_interaction"}) | reset_capabilities,
+        _build_isaac,
+        validate_config=_isaac_config,
+        validate_inputs=_isaac_inputs,
+        sim_routes=frozenset({("isaaclab", "physx")}),
+    ))
+    registry.register_backend(BackendRegistration(
+        "mujoco_warp",
+        frozenset({"real_interaction"}) | reset_capabilities,
+        _build_warp,
+        validate_config=_warp_config,
+        validate_inputs=_warp_inputs,
+        sim_routes=frozenset({("mujoco", "warp")}),
+    ))
+    return registry
+
+
+DEFAULT_COMPOSITION_REGISTRY = _make_default_registry()
+
+
+def registered_training_names():
+    return DEFAULT_COMPOSITION_REGISTRY.names()
+
+
+def registered_backend_sim_routes():
+    return {
+        name: registration.sim_routes
+        for name, registration in DEFAULT_COMPOSITION_REGISTRY.backends.items()
+    }
+
+
+def preflight_training(config, *, registry=DEFAULT_COMPOSITION_REGISTRY,
+                       reward_extensions=()):
+    """Validate a composition before resource, model, or simulator startup."""
+    return registry.plan(config, reward_extensions=reward_extensions)
+
+
+def compose_training(config, env=None, asset_path=None, observations=None, *,
+                     motion=None, output_dir=None, robot_asset=None,
+                     reward_extensions=(),
+                     registry=DEFAULT_COMPOSITION_REGISTRY) -> TrainingComposition:
+    """Build one preflighted composition; never choose a fallback implementation."""
+    plan = registry.plan(config, reward_extensions=reward_extensions)
+    inputs = dict(
+        env=env,
+        asset_path=asset_path,
+        observations=observations,
+        motion=motion,
+        output_dir=output_dir,
+        robot_asset=robot_asset,
+    )
+    plan.backend.validate_inputs(config, **inputs)
+    backend, observer, observations = plan.backend.build(config, **inputs)
+    task = plan.task.build(config, backend)
+    learner = plan.route.build(config, backend, observations)
+    rewards = tuple(extension.build(config, task, backend) for extension in plan.rewards)
+    return TrainingComposition(
+        backend=backend,
+        task=task,
+        observer=observer,
+        learner=learner,
+        algorithm=config.algorithm.name,
+        simulator=config.sim.backend,
+        observations=observations,
+        reward_extensions=rewards,
+    )

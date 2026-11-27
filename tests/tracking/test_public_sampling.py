@@ -1,11 +1,11 @@
 import numpy as np
 import pytest
 import torch
+from omegaconf import OmegaConf
 from rl_infra.environment.motion.sampling import sample_trajectory, wrap_phase
 from rl_infra.environment.motion.transform import apply_transform
 from rl_infra.environment.motion.contract import reorder_joints
 from rl_infra.config.runtime import compose_experiment
-from rl_infra.config.tracking.resolve import compare_shared
 
 
 def test_continuous_sampling_stays_inside_each_clip_and_matches_partitions():
@@ -39,7 +39,9 @@ def test_named_motion_adapter_changes_data_columns_not_robot_order():
     with pytest.raises(ValueError):reorder_joints(a,['a','a'])
 
 
-def test_go2_algorithms_share_the_entire_public_task_and_model_configuration():
-    sm=compose_experiment(overrides=['experiment=supermimic_go2_warp54_mimic']).config
-    ppo=compose_experiment(overrides=['experiment=ppo_go2_warp54_mimic']).config
-    assert compare_shared(sm,ppo)==[]
+def test_go2_algorithms_share_the_same_registered_task_backend_and_observation_contract():
+    sm=compose_experiment(overrides=['experiment=supermimic_go2_offsets']).config
+    ppo=compose_experiment(overrides=['experiment=ppo_go2_shared_offsets']).config
+    for section in ('task', 'robot', 'sim', 'motion', 'observation', 'action', 'reward'):
+        assert OmegaConf.to_container(sm[section], resolve=True) == \
+            OmegaConf.to_container(ppo[section], resolve=True)

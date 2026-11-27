@@ -20,11 +20,12 @@ from rl_infra.learning.observation.assembler import ObservationAssembler, refere
 from rl_infra.learning.observation.spec import widths, layout
 from rl_infra.environment.motion.sampling import reference_times, sample_motion_state, clip_batches, merge_clip_batches, motion_end_mask
 from rl_infra.environment.motion.transform import align_yaw_offset, apply_transform, identity_yaw_offset
-from rl_infra.learning.reward.tracking import TrackingState, evaluate as zest_reward
+from rl_infra.learning.reward.tracking import evaluate as zest_reward
 from rl_infra.environment.motion.loop import effective_loop, runtime_reference_arrays
 from rl_infra.learning.metrics.tracking import RolloutMetrics
 from rl_infra.environment.robot.quaternion import orientation_error_squared
 from rl_infra.environment.robot.auxiliary import episode_measurement
+from rl_infra.environment.robot.state import RobotState
 from rl_infra.config.reward import tracking_names
 from rl_infra.learning.initialization.sampling import episode_similarity
 
@@ -90,7 +91,8 @@ def environment_config(c, asset, asset_path, motion, cache):
         actuators={'joints': actuator})
     return JointEnvCfg(decimation=c.sim.decimation, episode_length_s=c.task.episode_length_s,
         action_space=len(names), observation_space=layout(c.observation,'actor',
-            widths(len(names),len(c.robot.keybody_names),0,0,len(c.observation.future_reference_offsets),len(tracking_names(c.reward))))['dimension'],
+            widths(len(names),len(c.robot.keybody_names),0,0,len(c.observation.future_reference_offsets),
+                   len(tracking_names(c.reward)),c.observation.future_reference_terms))['dimension'],
         # Critic width is resolved after PhysX loads the articulation.
         state_space=0,
         seed=c.train.seed, robot_cfg=robot,
@@ -104,7 +106,9 @@ class JointReferenceEnv(DirectRLEnv):
     def _configure_gym_env_spaces(self):
         c = self.project_config
         self.observation_sizes = widths(len(self.motion.arrays['joint_names']),len(c.robot.keybody_names),
-            len(self.robot.body_names),self.robot.root_physx_view.max_shapes,len(c.observation.future_reference_offsets),len(tracking_names(c.reward)))
+            len(self.robot.body_names),self.robot.root_physx_view.max_shapes,
+            len(c.observation.future_reference_offsets),len(tracking_names(c.reward)),
+            c.observation.future_reference_terms)
         self.cfg.observation_space = layout(c.observation,'actor',self.observation_sizes)['dimension']
         self.cfg.state_space = layout(c.observation,'critic',self.observation_sizes)['dimension']
         super()._configure_gym_env_spaces()
@@ -216,6 +220,12 @@ class JointReferenceEnv(DirectRLEnv):
         self.reference_keybody_ids = [motion.arrays['body_names'].tolist().index(n) for n in self.reward_keybody_names]
         self.reference_keybody_contact_ids = [motion.arrays['contact_names'].tolist().index(n) for n in self.reward_keybody_names]
         self.reward_contact_ids = [self.foot_contact.body_names.index(n) for n in self.reward_keybody_names]
+        from rl_infra.environment.task.reference_tracking.task import ReferenceTrackingTask
+        self.reference_tracking_task = ReferenceTrackingTask(
+            c.task, c.termination, termination_kind=c.termination.kind,
+            base_index=self.base_index, keybody_indices=self.reference_keybody_ids,
+            contact_indices=self.reference_keybody_contact_ids,
+        )
         # AMP：判别输入历史 + 本 rollout 的逐帧判别输入（MimicKit amp_env 的两级缓冲）。
         self.disc_history = None
         self.disc_rollout = None
@@ -330,6 +340,32 @@ class JointReferenceEnv(DirectRLEnv):
     def _apply_action(self):
         self.robot.set_joint_position_target(self.target, joint_ids=self.joint_ids)
 
+    def _evaluate_reference_task(self):
+        """Evaluate the physical state through the same task seam as prediction."""
+        data = self.robot.data
+        origin = self.scene.env_origins
+        base_force = self.base_contact.data.net_forces_w.sum(dim=1)
+        keybody_force = self.foot_contact.data.net_forces_w[:, self.reward_contact_ids]
+        state = RobotState(
+            root_position_w=data.root_link_pos_w-origin,
+            root_orientation_wxyz=data.root_link_quat_w,
+            root_linear_velocity_w=data.root_link_lin_vel_w,
+            root_angular_velocity_w=data.root_link_ang_vel_w,
+            joint_position=data.joint_pos[:, self.joint_ids],
+            joint_velocity=data.joint_vel[:, self.joint_ids],
+            joint_acceleration=data.joint_acc[:, self.joint_ids],
+            joint_torque=data.computed_torque[:, self.joint_ids],
+            base_contact_force_w=base_force,
+            foot_contact_force_w=keybody_force.flatten(1),
+        )
+        return self.reference_tracking_task.evaluate(
+            state,
+            self.step_reference,
+            data.body_link_pos_w[:, self.keybody_ids]-origin[:, None, :],
+            data.body_link_quat_w[:, self.keybody_ids],
+            base_force,
+        )
+
     def _get_dones(self):
         if self.is_yaw_turn:
             from rl_infra.environment.task.yaw_turn import evaluate_termination
@@ -348,30 +384,10 @@ class JointReferenceEnv(DirectRLEnv):
                     self.metrics.add(f'Termination/{name}_episode_fraction',mask[done])
                 self.metrics.add('Termination/failure_episode_fraction',failed[done])
             return failed,timeout
-        from rl_infra.environment.task.motion_tracking import evaluate_termination
         c = self.project_config.task
-        data, ref = self.robot.data, self.step_reference
-        if self.public_termination:
-            from rl_infra.environment.task.motion_tracking import tracking_geometry
-            errors,self.foot_error_vector = tracking_geometry(data.root_link_pos_w,
-                ref['body_pos_w'][:,self.base_index]+self.scene.env_origins,
-                data.root_link_quat_w,ref['body_quat_w'][:,self.base_index],
-                data.body_link_pos_w[:,self.foot_ids],
-                ref['body_pos_w'][:,self.reference_foot_ids]+self.scene.env_origins[:,None,:])
-            from types import SimpleNamespace
-            from rl_infra.environment.task.termination import failure_reasons
-            current = SimpleNamespace(base_pos_w=data.root_link_pos_w,base_quat_w=data.root_link_quat_w)
-            reference = SimpleNamespace(base_pos_w=ref['body_pos_w'][:,self.base_index]+self.scene.env_origins,
-                                        base_quat_w=ref['body_quat_w'][:,self.base_index])
-            shared_reasons = failure_reasons(current,reference,self.termination_settings)
-            reasons = shared_reasons
-        else:
-            reasons,errors,self.foot_error_vector = evaluate_termination(
-                data.root_link_pos_w,ref['body_pos_w'][:,self.base_index]+self.scene.env_origins,
-                data.root_link_quat_w,ref['body_quat_w'][:,self.base_index],
-                data.body_link_pos_w[:,self.foot_ids],
-                ref['body_pos_w'][:,self.reference_foot_ids]+self.scene.env_origins[:,None,:],
-                self.base_contact.data.net_forces_w,data.root_link_lin_vel_w,c)
+        evaluation = self._evaluate_reference_task()
+        reasons, errors = evaluation.failure_reasons, evaluation.errors
+        self.foot_error_vector = evaluation.foot_error
         failed = torch.stack(list(reasons.values())).any(dim=0)
         timeout = self.episode_length_buf >= self.max_episode_length
         # 逐 env：闭合轨迹环绕、一次性轨迹播到末帧结束；库里混着两种也不会互相带偏。
@@ -402,26 +418,9 @@ class JointReferenceEnv(DirectRLEnv):
                     self.robot.data.body_link_pos_w[:,self.foot_ids],
                     self.step_reference['body_pos_w'][:,self.reference_foot_ids]+self.scene.env_origins[:,None,:]).items():
                 self.metrics.add(name,value)
-        data, ref = self.robot.data, self.step_reference
-        current = TrackingState(
-            base_pos_w=data.root_link_pos_w,
-            base_quat_w=data.root_link_quat_w,
-            base_ang_vel_w=data.root_link_ang_vel_w,
-            base_lin_vel_w=data.root_link_lin_vel_w,
-            joint_pos=data.joint_pos[:,self.joint_ids],
-            keybody_pos_w=data.body_link_pos_w[:,self.keybody_ids],
-            keybody_quat_w=data.body_link_quat_w[:,self.keybody_ids],
-            joint_vel=data.joint_vel[:,self.joint_ids])
-        reference = TrackingState(
-            base_pos_w=ref['body_pos_w'][:,self.base_index]+self.scene.env_origins,
-            base_quat_w=ref['body_quat_w'][:,self.base_index],
-            base_ang_vel_w=ref['body_ang_vel_w'][:,self.base_index],
-            base_lin_vel_w=ref['body_lin_vel_w'][:,self.base_index],
-            joint_pos=ref['joint_pos'],
-            keybody_pos_w=ref['body_pos_w'][:,self.reference_keybody_ids]+self.scene.env_origins[:,None,:],
-            keybody_quat_w=ref['body_quat_w'][:,self.reference_keybody_ids],
-            joint_vel=ref['joint_vel'],
-            keybody_contact=ref['contact_state'][:,self.reference_keybody_contact_ids])
+        data = self.robot.data
+        evaluation = self._evaluate_reference_task()
+        current, reference = evaluation.current, evaluation.reference
         torque = data.computed_torque if config.zest.torque_source == 'computed' else data.applied_torque
         effort_limit = self.effort
         if self.use_actuator_reward_limit and not self.transition_reward:
@@ -572,18 +571,18 @@ class JointReferenceEnv(DirectRLEnv):
     def _get_observations(self):
         if self._observation_step == self.common_step_counter:
             return self._cached_obs
-        from rl_infra.environment.robot.quaternion import conjugate, rotate
         c, data = self.project_config, self.robot.data
-        inverse = conjugate(data.root_link_quat_w)
-        body_inverse = inverse[:,None,:].expand(-1,len(self.keybody_ids),-1)
-        state = {
-            'torso_ang_vel_b':data.root_link_ang_vel_b,
-            'torso_gravity_b':data.projected_gravity_b,
-            'joint_pos':data.joint_pos[:,self.joint_ids],
-            'joint_vel':data.joint_vel[:,self.joint_ids],
-            'last_action':history_value(self.raw,self.project_config.action),
-        }
         if self.is_yaw_turn:
+            from rl_infra.environment.robot.quaternion import conjugate, rotate
+            inverse = conjugate(data.root_link_quat_w)
+            body_inverse = inverse[:,None,:].expand(-1,len(self.keybody_ids),-1)
+            state = {
+                'torso_ang_vel_b':data.root_link_ang_vel_b,
+                'torso_gravity_b':data.projected_gravity_b,
+                'joint_pos':data.joint_pos[:,self.joint_ids],
+                'joint_vel':data.joint_vel[:,self.joint_ids],
+                'last_action':history_value(self.raw,self.project_config.action),
+            }
             from rl_infra.environment.task.yaw_turn import command_state
             error,_ = command_state(data.root_link_quat_w,self.command_target_yaw,
                 c.task.command.turn_rate_max_rad_s,c.task.command.yaw_rate_gain)
@@ -622,40 +621,40 @@ class JointReferenceEnv(DirectRLEnv):
                 c.observation,self.step_dt,c.task.episode_length_s,sample_dt,self.base_index,
                 periodic=bool(self.clip_periodic[index])))
         # 参考观测同样落在该 env 的段锚定坐标系里（与步进参考、奖励、终止判定一致）。
-        state.update(apply_transform(reference, self.anchor_yaw,
-                                     self.anchor_offset))
-        actor = self.dr.actor_state(state)
-        state = dict(state)
-        if 'reference_rotation_error_6d' in c.observation.critic_terms:
-            from rl_infra.learning.observation.assembler import relative_rotation_6d
-            state['reference_rotation_error_6d'] = relative_rotation_6d(
-                data.root_link_quat_w, reference['reference_base_quat_w'])
-        state.update({
-            'base_lin_vel':data.root_link_lin_vel_b,
-            'base_height':(data.root_link_pos_w[:,2]-self.scene.env_origins[:,2])[:,None],
-            'base_contact_force_b':rotate(inverse,episode_measurement(self.base_contact.data.net_forces_w.sum(dim=1),self.metric_steps)),
-            'keybody_contact_forces_b':rotate(body_inverse,
-                episode_measurement(self.foot_contact.data.net_forces_w[:,self.reward_contact_ids],self.metric_steps)).flatten(1),
-            'keybody_positions_b':rotate(body_inverse,
-                data.body_link_pos_w[:,self.keybody_ids]-data.root_link_pos_w[:,None,:]).flatten(1),
-            # Absolute velocity expressed in base, not velocity relative to base.
-            'keybody_linear_velocities_b':rotate(body_inverse,
-                data.body_link_lin_vel_w[:,self.keybody_ids]).flatten(1),
-            'tracking_rewards':self.tracking_rewards,
-            # 相位按每条 env 自己的轨迹周期归一化（各轨迹长度可以不同）。
-            'task_phase':(((self.rsi_start_frames*sample_dt+self.metric_steps*self.step_dt)
-                           % self.clip_period_s[self.clip_ids])
-                          / self.clip_period_s[self.clip_ids])[:,None],
-        })
-        state.update(self.dr.critic_state())
+        reference=apply_transform(reference,self.anchor_yaw,self.anchor_offset)
+        base_force=episode_measurement(
+            self.base_contact.data.net_forces_w.sum(dim=1),self.metric_steps)
+        keybody_force=episode_measurement(
+            self.foot_contact.data.net_forces_w[:,self.reward_contact_ids],self.metric_steps)
+        named_state=RobotState(
+            root_position_w=data.root_link_pos_w-self.scene.env_origins,
+            root_orientation_wxyz=data.root_link_quat_w,
+            root_linear_velocity_w=data.root_link_lin_vel_w,
+            root_angular_velocity_w=data.root_link_ang_vel_w,
+            joint_position=data.joint_pos[:,self.joint_ids],
+            joint_velocity=data.joint_vel[:,self.joint_ids],
+            joint_acceleration=episode_measurement(data.joint_acc[:,self.joint_ids],self.metric_steps),
+            joint_torque=episode_measurement(data.computed_torque[:,self.joint_ids],self.metric_steps),
+            base_contact_force_w=base_force,
+            foot_contact_force_w=keybody_force.flatten(1),
+        )
+        task_phase=(((self.rsi_start_frames*sample_dt+self.metric_steps*self.step_dt)
+                     % self.clip_period_s[self.clip_ids])/self.clip_period_s[self.clip_ids])[:,None]
+        context=self.dr.critic_state()
         if self.assistance is not None:
-            state.update(self.assistance.critic_state())
+            context.update(self.assistance.critic_state())
         elif self.zero_assistance is not None:
-            state.update(assistive_force=self.zero_assistance[:,:3],
-                         assistive_torque=self.zero_assistance[:,3:6],
-                         assistive_wrench_scale=self.zero_assistance[:,6:])
+            context.update(assistive_force=self.zero_assistance[:,:3],
+                           assistive_torque=self.zero_assistance[:,3:6],
+                           assistive_wrench_scale=self.zero_assistance[:,6:])
+        fields=self.reference_tracking_task.observations(
+            named_state,reference,history_value(self.raw,self.project_config.action),
+            data.body_link_pos_w[:,self.keybody_ids]-self.scene.env_origins[:,None,:],
+            data.body_link_lin_vel_w[:,self.keybody_ids],base_force,keybody_force,
+            self.tracking_rewards,task_phase,context)
+        actor=self.dr.actor_state(fields)
         observations = self.observation_assembler.assemble(
-            {'actor':actor,'critic':state},self.common_step_counter)
+            {'actor':actor,'critic':fields},self.common_step_counter)
         self._cached_obs = {'policy':observations['actor'],'critic':observations['critic']}
         self._observation_step = self.common_step_counter
         return self._cached_obs

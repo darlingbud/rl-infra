@@ -1,0 +1,23 @@
+# @package _global_
+# Same shared Go2 task, parameterized observation and PPO learner on MuJoCo Warp.
+defaults:
+  - ppo_go2_shared
+  - _self_
+
+name: ppo_go2_shared_warp
+sim:
+  engine: mujoco
+  executor: warp
+  backend: mujoco_warp
+  physics_dt: 0.002
+  control_substeps: 10
+  integrator: implicitfast
+  impratio: 1.0
+  cone: pyramidal
+  solver_iterations: 20
+  solver_ls_iterations: 10
+  multiccd: false
+  nativeccd: false
+  self_collisions: true
+  robot:
+    mjcf_manifest: assets/robots/go2/mujoco_grounded/asset_manifest.json

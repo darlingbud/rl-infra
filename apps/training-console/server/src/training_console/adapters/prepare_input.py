@@ -19,7 +19,7 @@ def main():
     from rl_infra.environment.motion.validation import inspect_motion, require
     from rl_infra.environment.robot.robot_asset import check_motion_asset
     from rl_infra.environment.motion.prepare_npz import prepare_npz
-    experiment = compose_experiment(args.root, ['experiment=mimic'])
+    experiment = compose_experiment(args.root, ['experiment=ppo_go2_shared'])
     asset = args.root / experiment.config.sim.robot.models.isaaclab.asset_manifest
     bundle = args.work / 'bundle'
     if args.format == 'keyframe_studio_npz_v1':
@@ -34,7 +34,7 @@ def main():
     require(abs(float(motion.arrays['fps']) - 50) < 1e-8, 'fps', 'Expected 50 Hz')
     check_motion_asset(motion, asset)
     duration = len(motion.arrays['timestamps']) / 50
-    config = compose_experiment(args.root, ['experiment=mimic', 'motion.bundle=' + str(bundle),
+    config = compose_experiment(args.root, ['experiment=ppo_go2_shared', 'motion.bundle=' + str(bundle),
                                           'motion.loop_mode=manifest', 'task.terminate_at_motion_end=true',
                                           'task.episode_length_s=' + str(duration)]).config
     if (config.action.kind != 'reference_residual' or config.action.clip is not None

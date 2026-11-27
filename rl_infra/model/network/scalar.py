@@ -1,4 +1,4 @@
-"""Single-frame policy/value and frame-local residual dynamics for Go2."""
+"""Flat configured policy/value inputs and frame-local residual dynamics for Go2."""
 import torch
 from torch import nn
 from rl_infra.learning.normalization.reference import RunningNorm
@@ -17,5 +17,4 @@ class ScalarNet(nn.Module):
         apply_init(self.net,c.network.init[kind+'_output'],c.network.init.hidden_bias)
     def forward(self,x):
         return self.net(self.norm(x))
-
 

@@ -218,3 +218,9 @@ def minimum_motion_frames(c):
     window = a.world_model.rollout_window if a.world_model is not None else 0
     return max(c.observation.history_length + 1, c.observation.future_frames + 2,
                horizon + c.observation.history_length + 2, window + 1)
+
+
+def short_clip_notice(frame_count, minimum_frames):
+    """Describe a temporal-window shortfall without rejecting a valid clip."""
+    return (f'Motion clip has {frame_count} frames; configured temporal windows need '
+            f'{minimum_frames}. Windows clamp to the final frame; training continues.')

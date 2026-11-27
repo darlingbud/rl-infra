@@ -350,6 +350,7 @@ class Algorithm:
 @dataclass
 class SimRobot:
     armature: Any = None
+    mjcf_manifest: Optional[str] = None
     models: RobotModels = field(default_factory=RobotModels)
 
 
@@ -368,6 +369,16 @@ class Sim:
     friction: float = MISSING
     solver_position_iterations: int = MISSING
     solver_velocity_iterations: int = MISSING
+    physics_dt: Optional[float] = None
+    control_substeps: Optional[int] = None
+    integrator: Optional[str] = None
+    impratio: Optional[float] = None
+    cone: Optional[str] = None
+    solver_iterations: Optional[int] = None
+    solver_ls_iterations: Optional[int] = None
+    multiccd: Optional[bool] = None
+    nativeccd: Optional[bool] = None
+    self_collisions: Optional[bool] = None
 
 
 @dataclass

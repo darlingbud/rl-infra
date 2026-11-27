@@ -1,0 +1,8 @@
+# @package _global_
+# Same registered Warp adapter and shared SuperMimic learner as the Isaac route.
+defaults:
+  - ppo_go2_shared_warp
+  - override /algorithm@algorithm: go2_supermimic
+  - _self_
+
+name: supermimic_go2_warp

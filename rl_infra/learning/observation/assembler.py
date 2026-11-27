@@ -7,7 +7,7 @@ import torch
 from rl_infra.environment.motion import sampling
 
 
-from rl_infra.learning.observation.spec import PROPRIOCEPTION, REFERENCE, widths, validate_observation, layout
+from rl_infra.learning.observation.spec import PROPRIOCEPTION, widths, validate_observation, layout
 
 
 class SparseHistory:
@@ -45,6 +45,7 @@ class ObservationAssembler:
     """
     def __init__(self, config, sizes, count, device, groups=('actor','critic')):
         validate_observation(config)
+        self.config = config
         self.layouts = {group:layout(config,group,sizes) for group in groups}
         self.history_terms = {group:list(getattr(config,group+'_history_terms')) for group in groups}
         self.current_terms = {group:[entry['name'] for entry in description['terms']
@@ -61,6 +62,19 @@ class ObservationAssembler:
         for history in self.histories.values():
             history.reset(ids)
         self.cached_step, self.cached = None, None
+
+    def snapshot(self):
+        """Return chronological full history buffers for replay/model rollouts."""
+        result = {}
+        for group, history in self.histories.items():
+            depth = history.data.shape[1]
+            if history.cursor < 0:
+                result[group] = history.data.clone()
+                continue
+            indices = (history.cursor + torch.arange(
+                -depth + 1, 1, device=history.data.device)) % depth
+            result[group] = history.data.index_select(1, indices).clone()
+        return result
 
     def _join(self, names, state):
         values = []
@@ -87,6 +101,45 @@ class ObservationAssembler:
         self.history_step = step
         return result
 
+    def assemble_with_history(self, states, history_state=None, *, advance_history=False):
+        """Assemble policy inputs from an explicit history snapshot.
+
+        Unlike :meth:`assemble`, this method is functional: model imagination can
+        advance its own history without mutating the physical environment's
+        buffers. Snapshots contain every intervening frame, not just the sparse
+        frames exposed to the policy, so arbitrary configured offsets remain
+        valid after each imagined step.
+        """
+        history_state = {} if history_state is None else history_state
+        result, updated = {}, dict(history_state)
+        for group in self.layouts:
+            pieces = []
+            if self.current_terms[group]:
+                pieces.append(self._join(self.current_terms[group], states[group]))
+            names = self.history_terms[group]
+            if names:
+                if group not in history_state:
+                    raise ValueError(f'Missing {group} observation history state')
+                ring = history_state[group]
+                depth = 1 - self.config.history_offsets[0]
+                width = sum(self.sizes[name] for name in names)
+                if ring.shape != (self.count, depth, width):
+                    raise ValueError(f'{group} observation history state shape mismatch')
+                if advance_history:
+                    frame = self._join(names, states[group])
+                    ring = torch.cat((ring[:, 1:], frame[:, None, :]), dim=1)
+                    updated[group] = ring
+                indices = torch.tensor(
+                    [depth + offset - 1 for offset in self.config.history_offsets],
+                    device=ring.device, dtype=torch.long)
+                selected = ring.index_select(1, indices)
+                pieces.extend(value.flatten(1) for value in selected.split(
+                    [self.sizes[name] for name in names], dim=-1))
+            if not pieces:
+                raise ValueError(f'{group} observation layout is empty')
+            result[group] = torch.cat(pieces, dim=-1) if len(pieces) > 1 else pieces[0]
+        return result, updated
+
 
 def reference_observations(arrays, times, sample_dt, base_index):
     """Batched reference fields [environment, sample, width], in reference base.
@@ -104,6 +157,7 @@ def reference_observations(arrays, times, sample_dt, base_index):
         # 辅助字段：不直接进入 Actor/future_reference；Isaac Lab 在施加轨迹锚定变换后，
         # 用它与仿真真实姿态计算 Critic-only 的相对旋转 6D。
         'reference_base_quat_w':quat,
+        'reference_base_pos_w':pos,
         'reference_base_height':pos[...,2:3],
         'reference_base_lin_vel_b':rotate(inverse,sampling.sample_uniform_reference(arrays['body_lin_vel_w'][:,base_index],times,sample_dt)),
         'reference_base_ang_vel_b':rotate(inverse,sampling.sample_uniform_reference(arrays['body_ang_vel_w'][:,base_index],times,sample_dt)),
@@ -137,5 +191,21 @@ def reference_state(arrays, start_phase_s, elapsed_steps, config, control_dt, ho
     fields = reference_observations(arrays,times,sample_dt,base_index)
     state = {name:value[:,0] for name,value in fields.items()}
     if config.future_reference_offsets:
-        state['future_reference'] = torch.cat([fields[name][:,1:] for name in REFERENCE],dim=-1).flatten(1)
+        state['future_reference'] = torch.cat(
+            [fields[name][:,1:] for name in config.future_reference_terms],dim=-1).flatten(1)
     return state
+
+
+def tracking_offsets(actual_pos, actual_quat, reference_pos, reference_quat):
+    """Runtime v1 semantics in an already aligned world frame; xy in metres."""
+    from rl_infra.environment.robot.quaternion import conjugate, multiply, rotate
+    actual = actual_quat / torch.linalg.vector_norm(actual_quat, dim=-1, keepdim=True).clamp_min(1e-12)
+    target = reference_quat / torch.linalg.vector_norm(reference_quat, dim=-1, keepdim=True).clamp_min(1e-12)
+    w, x, y, z = multiply(conjugate(actual), target).unbind(-1)
+    error = torch.atan2(2*(w*z+x*y), 1-2*(y*y+z*z))
+    forward = rotate(target, torch.tensor([1., 0., 0.], device=target.device, dtype=target.dtype).expand_as(actual_pos))
+    heading = forward[..., :2] / torch.sqrt((forward[..., :2]**2).sum(-1, keepdim=True)+1e-9)
+    c, s = heading.unbind(-1)
+    dx, dy = (actual_pos-reference_pos)[..., :2].unbind(-1)
+    return {'reference_yaw_error_sincos':torch.stack((error.sin(),error.cos()),-1),
+            'reference_base_position_error_xy':torch.stack((c*dx+s*dy,-s*dx+c*dy),-1)}

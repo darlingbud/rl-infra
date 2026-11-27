@@ -2,7 +2,8 @@
 
 SuperMimic keeps source mechanics (windowed model fitting, frozen differentiable
 model/value rollout, survival weights, imagined lambda-return value targets).
-The Go2 state, auxiliary sensors and single-frame MLP are explicit adaptations.
+The Go2 state and auxiliary sensors are explicit adaptations. Policy inputs
+are the configured flat observation tensors; no frame layout is assumed here.
 """
 from rl_infra.learning.action.residual import history_value
 import torch
@@ -40,6 +41,8 @@ class Learner(nn.Module):
             self.replay=Replay(c.algorithm.model.replay_steps)
         self.diagnostics_enabled=any(output.enabled for output in c.logging.values())
         self.world_updates=0; self.actor_updates=0; self.critic_updates=0
+        self._rollout=[]
+        self._iteration_metrics={}
 
     def distribution(self,obs):
         return Normal(self.actor(obs),self.c.network.init_noise_std)
@@ -141,6 +144,11 @@ class Learner(nn.Module):
         if b is None: return {}
         s=b['s0'][0]; clock=b['clock'][0]; prev=b['previous'][0]
         ctx=b['context'][0]; tracking=b['tracking0'][0]
+        obs=b['actor'][0]; cx=b['critic'][0]
+        history_state = {
+            group:b[group+'_history'][0]
+            for group in ('actor','critic') if group+'_history' in b
+        }
         for module in (self.world,self.critic):
             module.requires_grad_(False)
         try:
@@ -151,7 +159,6 @@ class Learner(nn.Module):
                 reward_return=torch.zeros_like(survival)
                 bootstrap_return=torch.zeros_like(survival)
             for t in range(m.imagination_horizon):
-                obs,cx=self.task.observations(s,clock,prev,ctx,tracking)
                 critic_inputs.append(cx.detach())
                 act=self.actor(obs)
                 previous_qd=self.task.unpack(s)[5]
@@ -161,7 +168,9 @@ class Learner(nn.Module):
                 # Time/clip limits bootstrap from their physical next state,
                 # then cut the imagined episode just as PPO cuts GAE.
                 timeout=self.task.truncated(clock)
-                _,cx1=self.task.observations(s,clock,act,ctx,tracking)
+                obs,cx1,history_state=self.task.observations(
+                    s,clock,act,ctx,tracking,history_state=history_state,
+                    advance_history=True,return_history=True)
                 reward_term=(a.gamma**t)*survival*reward
                 bootstrap_term=(a.gamma**(t+1))*survival*cont*timeout*self.critic(cx1).squeeze(-1)
                 objective=objective+reward_term
@@ -178,7 +187,8 @@ class Learner(nn.Module):
                 survival=survival*cont*(~timeout)
                 rewards.append(reward.detach()); continuations.append(cont.detach())
                 timeouts.append(timeout); prev=history_value(act,self.c.action)
-            _,lastcx=self.task.observations(s,clock,prev,ctx,tracking)
+                cx=cx1
+            lastcx=cx
             critic_inputs.append(lastcx.detach())
             final_bootstrap=a.gamma**m.imagination_horizon*survival*self.critic(lastcx).squeeze(-1)
             objective=objective+final_bootstrap
@@ -222,6 +232,24 @@ class Learner(nn.Module):
         if self.world_updates > self.c.algorithm.model.world_only_updates:
             metrics.update(self.imagine())
         return metrics
+
+    def observe_real_transition(self, transition, vector_steps):
+        """Feed one backend-neutral real transition into this learner's update route."""
+        if self.world is not None:
+            self._iteration_metrics=self.model_step(transition,vector_steps)
+            return self._iteration_metrics
+        self._rollout.append(transition)
+        return {}
+
+    def finish_iteration(self):
+        """Complete the learner-specific update boundary for one shared iteration."""
+        if self.world is not None:
+            self._iteration_metrics={}
+            return {}
+        if not self._rollout:
+            raise ValueError("Cannot update PPO from an empty real rollout")
+        rollout,self._rollout=self._rollout,[]
+        return self.ppo(rollout)
 
     def training_state(self):
         return dict(networks=self.state_dict(),actor_optimizer=self.opt_a.state_dict(),

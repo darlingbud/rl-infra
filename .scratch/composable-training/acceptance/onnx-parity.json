@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+  "comparisons": [
+    {
+      "key": "ppo_isaac",
+      "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+      "onnx_path": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/ppo_isaac/policy.onnx",
+      "onnx_sha256": "4d46f3d4cc686f51f6831f577694a9191aec0246b4597d9593f03b3def4a1630",
+      "torchscript_path": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/package-sources/ppo_isaac/policy.pt",
+      "sample_shapes": [
+        [
+          1,
+          64
+        ],
+        [
+          1,
+          64
+        ]
+      ],
+      "output_order": "runtime SDK FR,FL,RR,RL joint order",
+      "max_abs_error": 6.139278411865234e-06,
+      "tolerance": 0.0001
+    },
+    {
+      "key": "ppo_warp",
+      "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+      "onnx_path": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/ppo_warp/policy.onnx",
+      "onnx_sha256": "309b9b7253b3de628d6b5f54546e8d10d612db784f244393481d018c421fe68f",
+      "torchscript_path": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/package-sources/ppo_warp/policy.pt",
+      "sample_shapes": [
+        [
+          1,
+          64
+        ],
+        [
+          1,
+          64
+        ]
+      ],
+      "output_order": "runtime SDK FR,FL,RR,RL joint order",
+      "max_abs_error": 5.7220458984375e-06,
+      "tolerance": 0.0001
+    },
+    {
+      "key": "supermimic_isaac",
+      "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+      "onnx_path": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/supermimic_isaac/policy.onnx",
+      "onnx_sha256": "ca42d3c7942366148ad989d382fd00db95d05eaf19b6f9f23ea611c595c7262c",
+      "torchscript_path": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/package-sources/supermimic_isaac/policy.pt",
+      "sample_shapes": [
+        [
+          1,
+          64
+        ],
+        [
+          1,
+          64
+        ]
+      ],
+      "output_order": "runtime SDK FR,FL,RR,RL joint order",
+      "max_abs_error": 7.62939453125e-06,
+      "tolerance": 0.0001
+    },
+    {
+      "key": "supermimic_warp",
+      "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+      "onnx_path": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/supermimic_warp/policy.onnx",
+      "onnx_sha256": "6ecc13a0fdb0cb299833cafe67374af9a1f7cc85220c408c7b6faaac2c8b4ae5",
+      "torchscript_path": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/package-sources/supermimic_warp/policy.pt",
+      "sample_shapes": [
+        [
+          1,
+          64
+        ],
+        [
+          1,
+          64
+        ]
+      ],
+      "output_order": "runtime SDK FR,FL,RR,RL joint order",
+      "max_abs_error": 6.67572021484375e-06,
+      "tolerance": 0.0001
+    }
+  ]
+}

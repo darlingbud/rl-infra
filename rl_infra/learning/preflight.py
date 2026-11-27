@@ -17,6 +17,19 @@ def check_resume_files(config, checkpoint_path):
     path = Path(checkpoint_path)
     require(path.is_file(),'train.checkpoint',f'checkpoint file not found: {path}')
     require(path.stat().st_size > 0,'train.checkpoint','checkpoint file is empty')
+    if config.get('runtime') == 'go2_shared':
+        for config_path in (path.parent/'resolved_config.yaml',
+                            path.parent.parent/'resolved_config.yaml'):
+            if not config_path.is_file():
+                continue
+            saved = OmegaConf.load(config_path)
+            if (OmegaConf.select(saved, 'runtime') == 'tracking_shared'
+                    and OmegaConf.select(saved, 'robot.name') == 'go2_12dof_reference'):
+                raise ValueError(
+                    'Legacy Go2 tracking_shared checkpoints use the incompatible two-input '
+                    'history/goal policy and cannot be resumed by go2_shared. Start a new '
+                    'go2_shared run with the desired observation terms and temporal windows.'
+                )
     if config.train.resume_mode == 'finetune':
         from rl_infra.policy.contract import validate_interface
         saved_path = path.parent/'policy_interface.json'

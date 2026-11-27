@@ -1,0 +1,298 @@
+{
+  "schema_version": 1,
+  "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+  "contract_dir": "/home/donquiheto/work/lowlevel-runtime/contracts/action-package/v1",
+  "contract_sha256": "52e011f10b2c1deb2fd1efc5a3079f0ba297e2666c70110b97919b10c4c135f5",
+  "verifier": "/home/donquiheto/work/lowlevel-runtime/output/rlinfra-v1-verifier/motion_policy_check",
+  "verifier_sha256": "faad39ac98c54687ba5dcffbc403e2115a3c4405faa020688d7a37dc67286ec7",
+  "runs": [
+    {
+      "key": "ppo_isaac",
+      "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+      "run_dir": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/ppo_go2_shared/issue08-ppo-isaac",
+      "source_dir": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/package-sources/ppo_isaac",
+      "trained_actor_sha256": "cc46bbf139f8d149f4f59febed78db2ed1427c5be26c1940bd8757001b64620a",
+      "staged_policy_sha256": "cc46bbf139f8d149f4f59febed78db2ed1427c5be26c1940bd8757001b64620a",
+      "command": [
+        "/home/donquiheto/miniconda3/envs/env_isaaclab/bin/python",
+        "-m",
+        "deployment_export",
+        "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/package-sources/ppo_isaac",
+        "--project-root",
+        "/home/donquiheto/work/rl-infra",
+        "--output",
+        "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/ppo_isaac",
+        "--action-id",
+        "issue08-ppo-isaac",
+        "--action-version",
+        "1.0.0",
+        "--contract-dir",
+        "/home/donquiheto/work/lowlevel-runtime/contracts/action-package/v1",
+        "--verifier",
+        "/home/donquiheto/work/lowlevel-runtime/output/rlinfra-v1-verifier/motion_policy_check"
+      ],
+      "log": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/logs/ppo_isaac-package-export.log",
+      "log_sha256": "7eee2179efeb3cdcc95df77ea181cc3dbb84de820dac69d407bf3232c26c1605",
+      "stderr_log": null,
+      "contract_dir": "/home/donquiheto/work/lowlevel-runtime/contracts/action-package/v1",
+      "contract_sha256": "52e011f10b2c1deb2fd1efc5a3079f0ba297e2666c70110b97919b10c4c135f5",
+      "verifier": "/home/donquiheto/work/lowlevel-runtime/output/rlinfra-v1-verifier/motion_policy_check",
+      "verifier_sha256": "faad39ac98c54687ba5dcffbc403e2115a3c4405faa020688d7a37dc67286ec7",
+      "package_dir": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/ppo_isaac",
+      "result": {
+        "package": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/issue08-ppo-isaac-1.0.0.go2pkg.zip",
+        "directory": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/ppo_isaac",
+        "format": "go2.action-package/1.0.0",
+        "validation": {
+          "duration_s": 10.0,
+          "errors": [],
+          "inference": {
+            "input_shapes": [
+              [
+                1,
+                64
+              ]
+            ],
+            "output_finite": true,
+            "output_shape": [
+              1,
+              12
+            ],
+            "status": "passed"
+          },
+          "policy_dt_s": 0.02,
+          "policy_type": "finite_duration",
+          "safety_profile": "standard",
+          "status": "passed",
+          "time_limit_s": 0.0,
+          "warnings": [
+            "Unknown runtime field: from_frame",
+            "Unknown runtime field: to_frame"
+          ]
+        }
+      },
+      "package_files": {
+        "motion.json": "375cd7357e2052fe794808c79a1bca687d95734a99297b562f492b6409da807e",
+        "policy.onnx": "4d46f3d4cc686f51f6831f577694a9191aec0246b4597d9593f03b3def4a1630",
+        "reference.npz": "41b8f83ca7000c789c3c1d8d8a392a03a481f6b30da1cbf419ca8d7a612351e7",
+        "runtime.json": "1cbc54750677c4c8f6c1b8bb3fcbf7818a9bc6ec2c93d30683bda083bed8e1a7"
+      }
+    },
+    {
+      "key": "ppo_warp",
+      "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+      "run_dir": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/ppo_go2_shared_warp/issue08-ppo-warp",
+      "source_dir": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/package-sources/ppo_warp",
+      "trained_actor_sha256": "d83129dbd83c62e9dd5526aa9965d12b117fbd1ed6a8abaf25133602410dd65a",
+      "staged_policy_sha256": "d83129dbd83c62e9dd5526aa9965d12b117fbd1ed6a8abaf25133602410dd65a",
+      "command": [
+        "/home/donquiheto/miniconda3/envs/env_isaaclab/bin/python",
+        "-m",
+        "deployment_export",
+        "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/package-sources/ppo_warp",
+        "--project-root",
+        "/home/donquiheto/work/rl-infra",
+        "--output",
+        "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/ppo_warp",
+        "--action-id",
+        "issue08-ppo-warp",
+        "--action-version",
+        "1.0.0",
+        "--contract-dir",
+        "/home/donquiheto/work/lowlevel-runtime/contracts/action-package/v1",
+        "--verifier",
+        "/home/donquiheto/work/lowlevel-runtime/output/rlinfra-v1-verifier/motion_policy_check"
+      ],
+      "log": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/logs/ppo_warp-package-export.stdout.json",
+      "log_sha256": "d319991a6267fdc9cef6ecff3aa7813fd464e3338bf45e53947e01f2c3fec5b1",
+      "stderr_log": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/logs/ppo_warp-package-export.stderr.log",
+      "contract_dir": "/home/donquiheto/work/lowlevel-runtime/contracts/action-package/v1",
+      "contract_sha256": "52e011f10b2c1deb2fd1efc5a3079f0ba297e2666c70110b97919b10c4c135f5",
+      "verifier": "/home/donquiheto/work/lowlevel-runtime/output/rlinfra-v1-verifier/motion_policy_check",
+      "verifier_sha256": "faad39ac98c54687ba5dcffbc403e2115a3c4405faa020688d7a37dc67286ec7",
+      "package_dir": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/ppo_warp",
+      "result": {
+        "package": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/issue08-ppo-warp-1.0.0.go2pkg.zip",
+        "directory": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/ppo_warp",
+        "format": "go2.action-package/1.0.0",
+        "validation": {
+          "duration_s": 10.0,
+          "errors": [],
+          "inference": {
+            "input_shapes": [
+              [
+                1,
+                64
+              ]
+            ],
+            "output_finite": true,
+            "output_shape": [
+              1,
+              12
+            ],
+            "status": "passed"
+          },
+          "policy_dt_s": 0.02,
+          "policy_type": "finite_duration",
+          "safety_profile": "standard",
+          "status": "passed",
+          "time_limit_s": 0.0,
+          "warnings": [
+            "Unknown runtime field: from_frame",
+            "Unknown runtime field: to_frame"
+          ]
+        }
+      },
+      "package_files": {
+        "motion.json": "9bde4f7374316caaad730a992ded6f5d8ee0dafae80b9b0d6c3c70f1e4b90857",
+        "policy.onnx": "309b9b7253b3de628d6b5f54546e8d10d612db784f244393481d018c421fe68f",
+        "reference.npz": "41b8f83ca7000c789c3c1d8d8a392a03a481f6b30da1cbf419ca8d7a612351e7",
+        "runtime.json": "1cbc54750677c4c8f6c1b8bb3fcbf7818a9bc6ec2c93d30683bda083bed8e1a7"
+      }
+    },
+    {
+      "key": "supermimic_isaac",
+      "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+      "run_dir": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/supermimic_go2/issue08-supermimic-isaac",
+      "source_dir": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/package-sources/supermimic_isaac",
+      "trained_actor_sha256": "af261214e52da636595941106598b63bef73b3fb7bcf40baf2874350622dbb62",
+      "staged_policy_sha256": "af261214e52da636595941106598b63bef73b3fb7bcf40baf2874350622dbb62",
+      "command": [
+        "/home/donquiheto/miniconda3/envs/env_isaaclab/bin/python",
+        "-m",
+        "deployment_export",
+        "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/package-sources/supermimic_isaac",
+        "--project-root",
+        "/home/donquiheto/work/rl-infra",
+        "--output",
+        "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/supermimic_isaac",
+        "--action-id",
+        "issue08-supermimic-isaac",
+        "--action-version",
+        "1.0.0",
+        "--contract-dir",
+        "/home/donquiheto/work/lowlevel-runtime/contracts/action-package/v1",
+        "--verifier",
+        "/home/donquiheto/work/lowlevel-runtime/output/rlinfra-v1-verifier/motion_policy_check"
+      ],
+      "log": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/logs/supermimic_isaac-package-export.stdout.json",
+      "log_sha256": "48ddbd37464417d52fa510e8daf70589ccdbd7db7287cae0f009a411aac646ef",
+      "stderr_log": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/logs/supermimic_isaac-package-export.stderr.log",
+      "contract_dir": "/home/donquiheto/work/lowlevel-runtime/contracts/action-package/v1",
+      "contract_sha256": "52e011f10b2c1deb2fd1efc5a3079f0ba297e2666c70110b97919b10c4c135f5",
+      "verifier": "/home/donquiheto/work/lowlevel-runtime/output/rlinfra-v1-verifier/motion_policy_check",
+      "verifier_sha256": "faad39ac98c54687ba5dcffbc403e2115a3c4405faa020688d7a37dc67286ec7",
+      "package_dir": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/supermimic_isaac",
+      "result": {
+        "package": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/issue08-supermimic-isaac-1.0.0.go2pkg.zip",
+        "directory": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/supermimic_isaac",
+        "format": "go2.action-package/1.0.0",
+        "validation": {
+          "duration_s": 10.0,
+          "errors": [],
+          "inference": {
+            "input_shapes": [
+              [
+                1,
+                64
+              ]
+            ],
+            "output_finite": true,
+            "output_shape": [
+              1,
+              12
+            ],
+            "status": "passed"
+          },
+          "policy_dt_s": 0.02,
+          "policy_type": "finite_duration",
+          "safety_profile": "standard",
+          "status": "passed",
+          "time_limit_s": 0.0,
+          "warnings": [
+            "Unknown runtime field: from_frame",
+            "Unknown runtime field: to_frame"
+          ]
+        }
+      },
+      "package_files": {
+        "motion.json": "22ba282fda1459304def632f06a7bcbb613d38af8136f73bd5d6068e8c8a299c",
+        "policy.onnx": "ca42d3c7942366148ad989d382fd00db95d05eaf19b6f9f23ea611c595c7262c",
+        "reference.npz": "41b8f83ca7000c789c3c1d8d8a392a03a481f6b30da1cbf419ca8d7a612351e7",
+        "runtime.json": "1cbc54750677c4c8f6c1b8bb3fcbf7818a9bc6ec2c93d30683bda083bed8e1a7"
+      }
+    },
+    {
+      "key": "supermimic_warp",
+      "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+      "run_dir": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/supermimic_go2_warp/issue08-supermimic-warp",
+      "source_dir": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/package-sources/supermimic_warp",
+      "trained_actor_sha256": "24264779a4d7148021eaa7fd07d2b703d61f82ae9a19cbfb6df7b9e6189bdf5c",
+      "staged_policy_sha256": "24264779a4d7148021eaa7fd07d2b703d61f82ae9a19cbfb6df7b9e6189bdf5c",
+      "command": [
+        "/home/donquiheto/miniconda3/envs/env_isaaclab/bin/python",
+        "-m",
+        "deployment_export",
+        "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/package-sources/supermimic_warp",
+        "--project-root",
+        "/home/donquiheto/work/rl-infra",
+        "--output",
+        "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/supermimic_warp",
+        "--action-id",
+        "issue08-supermimic-warp",
+        "--action-version",
+        "1.0.0",
+        "--contract-dir",
+        "/home/donquiheto/work/lowlevel-runtime/contracts/action-package/v1",
+        "--verifier",
+        "/home/donquiheto/work/lowlevel-runtime/output/rlinfra-v1-verifier/motion_policy_check"
+      ],
+      "log": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/logs/supermimic_warp-package-export.stdout.json",
+      "log_sha256": "052219541f0690870466ba63895db1d336be7ee0af7d7aa81a6e60bc568c7f81",
+      "stderr_log": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/logs/supermimic_warp-package-export.stderr.log",
+      "contract_dir": "/home/donquiheto/work/lowlevel-runtime/contracts/action-package/v1",
+      "contract_sha256": "52e011f10b2c1deb2fd1efc5a3079f0ba297e2666c70110b97919b10c4c135f5",
+      "verifier": "/home/donquiheto/work/lowlevel-runtime/output/rlinfra-v1-verifier/motion_policy_check",
+      "verifier_sha256": "faad39ac98c54687ba5dcffbc403e2115a3c4405faa020688d7a37dc67286ec7",
+      "package_dir": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/supermimic_warp",
+      "result": {
+        "package": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/issue08-supermimic-warp-1.0.0.go2pkg.zip",
+        "directory": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/supermimic_warp",
+        "format": "go2.action-package/1.0.0",
+        "validation": {
+          "duration_s": 10.0,
+          "errors": [],
+          "inference": {
+            "input_shapes": [
+              [
+                1,
+                64
+              ]
+            ],
+            "output_finite": true,
+            "output_shape": [
+              1,
+              12
+            ],
+            "status": "passed"
+          },
+          "policy_dt_s": 0.02,
+          "policy_type": "finite_duration",
+          "safety_profile": "standard",
+          "status": "passed",
+          "time_limit_s": 0.0,
+          "warnings": [
+            "Unknown runtime field: from_frame",
+            "Unknown runtime field: to_frame"
+          ]
+        }
+      },
+      "package_files": {
+        "motion.json": "00089c0ac548a2b79bf4d095dab670d7785753e3fe87ddd6d660be18be6d178a",
+        "policy.onnx": "6ecc13a0fdb0cb299833cafe67374af9a1f7cc85220c408c7b6faaac2c8b4ae5",
+        "reference.npz": "41b8f83ca7000c789c3c1d8d8a392a03a481f6b30da1cbf419ca8d7a612351e7",
+        "runtime.json": "1cbc54750677c4c8f6c1b8bb3fcbf7818a9bc6ec2c93d30683bda083bed8e1a7"
+      }
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import torch
 from omegaconf import OmegaConf
 from rl_infra.config.runtime import compose_experiment,ConfigurationError
 from rl_infra.learning.preflight import preflight
-from rl_infra.backends.isaaclab.control_task_adapter import Go2Task
+from rl_infra.backends.isaaclab.control_task_adapter import IsaacLabGo2Adapter
 from rl_infra.backends.isaaclab.control_task_adapter import foot_boundary_disagreements
 from rl_infra.learning.algorithm.go2_shared.learner import Learner
 from rl_infra.learning.algorithm.go2_shared.replay import Replay
@@ -14,7 +14,7 @@ from rl_infra.model.network.world_model.go2 import Dynamics
 from rl_infra.config.reward import tracking_names
 
 
-from tests.support.go2 import config, task, physical
+from tests.support.go2 import config, task, task_for, physical
 
 
 def test_capture_excludes_reset_caches_and_preserves_first_physical_step(task):
@@ -61,11 +61,77 @@ def test_reset_auxiliaries_cannot_enter_model_or_critic(task):
     assert not torch.equal(model.inputs(s,action,ctx,measured_clock),model.inputs(clean,action,ctx,measured_clock))
 
 
-@pytest.mark.parametrize('override',['randomization.enabled=true','observation=mimic_history10',
+@pytest.mark.parametrize('override',['randomization.enabled=true',
     'assistive_wrench.enabled=true','robot.actuator_kind=unitree_go2',
     'algorithm.model.world_window=100','normalization.world_output_floor.contact_force=0'])
 def test_unsupported_combinations_fail_before_simulation(override):
     with pytest.raises(ConfigurationError): config(extra=[override])
+
+
+def test_shared_go2_accepts_an_explicit_history_observation_layout():
+    experiment=config(extra=['model/observation@observation=mimic_history10'])
+    assert experiment.config.observation.history_length > 1
+    assert experiment.config.observation.actor_history_terms
+
+
+def offset_history_experiment(method='ppo_go2_shared'):
+    terms='[torso_ang_vel_b,torso_gravity_b,joint_pos,joint_vel,last_action,' \
+          'reference_base_height,reference_base_lin_vel_b,reference_base_ang_vel_b,' \
+          'reference_gravity_b,reference_joint_pos,reference_yaw_error_sincos,' \
+          'reference_base_position_error_xy,future_reference]'
+    return config(method,extra=[
+        'model/observation@observation=mimic_history10_future10',
+        'observation.future_reference_terms=[reference_joint_pos,reference_base_height]',
+        f'observation.actor_terms={terms}',
+    ])
+
+
+def task_observation(task):
+    state,clock=physical(task)
+    action=torch.zeros(4,12)
+    reward,tracking,terminated,_=task.reward(state,clock,action,action)
+    history=task.observation_assembler.snapshot()
+    actor,critic,history=task.observations(
+        state,clock,action,task.context(),tracking,history_state=history,
+        advance_history=True,return_history=True)
+    return state,clock,action,reward,tracking,terminated,actor,critic,history
+
+
+def test_ppo_updates_on_parameterized_history_future_yaw_xy_layout():
+    experiment=offset_history_experiment()
+    task=task_for(experiment)
+    state,clock,action,reward,tracking,terminated,actor,critic,history=task_observation(task)
+    from rl_infra.learning.observation.spec import layout
+    expected_actor=layout(task.c.observation,'actor',task.observation_assembler.sizes)['dimension']
+    expected_critic=layout(task.c.observation,'critic',task.observation_assembler.sizes)['dimension']
+    assert actor.shape == (4,expected_actor)
+    assert critic.shape == (4,expected_critic)
+    assert actor.shape[-1] != 64
+    learner=Learner(task,actor.shape[-1],critic.shape[-1],task.c,'cpu')
+    with torch.no_grad():
+        sampled,logp=learner.act(actor)
+    rollout=[dict(actor=actor,critic=critic,action=sampled,logp=logp,reward=reward,
+                  next_critic=critic,terminated=terminated,ended=terminated)
+             for _ in range(4)]
+    learner.ppo(rollout)
+    assert learner.actor_updates > 0
+    assert learner.actor.norm.mean.numel() == expected_actor
+    assert history['actor'].shape[1] > task.c.observation.history_length
+
+
+def test_supermimic_imagination_advances_explicit_sparse_history():
+    task=task_for(offset_history_experiment('supermimic_go2'))
+    state,clock,action,reward,tracking,terminated,actor,critic,history=task_observation(task)
+    learner=Learner(task,actor.shape[-1],critic.shape[-1],task.c,'cpu')
+    learner.replay.add(
+        s0=state,s1=state,clock=clock,previous=action,tracking0=tracking,
+        context=task.context(),actor=actor,critic=critic,action=action,
+        logp=torch.zeros(4),reward=reward,next_critic=critic,
+        terminated=terminated,ended=terminated,
+        actor_history=history['actor'],critic_history=history['critic'])
+    metrics=learner.imagine()
+    assert learner.actor_updates == learner.critic_updates == 1
+    assert all(torch.isfinite(torch.tensor(value)) for value in metrics.values())
 
 
 def test_world_targets_roundtrip_and_zero_error(task):
@@ -86,8 +152,10 @@ def test_observation_dimensions_and_differentiable_physical_task(task):
     a=torch.ones(4,12,requires_grad=True)*.01
     reward,tracking,failed,_=task.reward(state,clock,a,torch.zeros_like(a))
     actor,critic=task.observations(state,clock,a,task.context(),tracking)
-    assert actor.shape == (4,64)
-    assert critic.shape[-1] > 64 and not failed.any()
+    from rl_infra.learning.observation.spec import layout
+    expected=layout(task.c.observation,'actor',task.observation_assembler.sizes)['dimension']
+    assert actor.shape == (4,expected)
+    assert critic.shape[-1] > actor.shape[-1] and not failed.any()
     loss=reward.mean()+task.survival(state,clock).mean()+critic.square().mean()
     grad=torch.autograd.grad(loss,state)[0]
     assert torch.isfinite(grad).all()
@@ -137,9 +205,39 @@ def test_model_and_actor_updates_preserve_model_freeze(task):
     assert metrics['actor_grad'] > 0
     for k,v in learner.world.state_dict().items(): torch.testing.assert_close(v,before[k])
     state=learner.training_state()
-    restored=Learner(task,64,critic.shape[-1],task.c,'cpu'); restored.restore(state)
+    restored=Learner(task,actor.shape[-1],critic.shape[-1],task.c,'cpu'); restored.restore(state)
     torch.testing.assert_close(restored.actor(actor),learner.actor(actor))
     assert restored.world_updates == 1
+
+
+def test_supermimic_model_step_fits_world_and_updates_from_real_transition():
+    experiment=config(extra=['algorithm.model.warmup_steps=1',
+                             'algorithm.model.world_window=1'])
+    task=task_for(experiment)
+    state,clock=physical(task)
+    action=torch.zeros(4,12)
+    context=task.context()
+    reward,tracking,terminated,_=task.reward(state,clock,action,action)
+    actor,critic=task.observations(state,clock,action,context,tracking)
+    learner=Learner(task,actor.shape[-1],critic.shape[-1],task.c,'cpu')
+    before_actor={key:value.clone() for key,value in learner.actor.state_dict().items()}
+    before_world={key:value.clone() for key,value in learner.world.state_dict().items()}
+    transition=dict(
+        s0=state,s1=state.clone(),clock=clock,previous=action,tracking0=tracking,
+        context=context,actor=actor,critic=critic,action=action,logp=torch.zeros(4),
+        reward=reward,next_critic=critic,terminated=terminated,ended=terminated,
+    )
+
+    metrics=learner.model_step(transition,vector_steps=1)
+
+    assert learner.world_updates > 0
+    assert learner.actor_updates > 0 and learner.critic_updates > 0
+    assert metrics['world_loss'] >= 0
+    assert metrics['actor_grad'] > 0 and metrics['critic_grad'] > 0
+    assert any(not torch.equal(value,before_actor[key])
+               for key,value in learner.actor.state_dict().items())
+    assert any(not torch.equal(value,before_world[key])
+               for key,value in learner.world.state_dict().items())
 
 
 def test_world_update_ignores_targets_after_episode_end(task,monkeypatch):
@@ -173,7 +271,7 @@ def test_ppo_has_no_world_model(task):
     s,clock=physical(task); a=torch.zeros(4,12); ctx=task.context()
     reward,tracking,term,_=task.reward(s,clock,a,a)
     x,cx=task.observations(s,clock,a,ctx,tracking)
-    learner=Learner(task,64,cx.shape[-1],c,'cpu')
+    learner=Learner(task,x.shape[-1],cx.shape[-1],c,'cpu')
     assert learner.world is learner.replay is None
     with torch.no_grad(): action,logp=learner.act(x)
     rollout=[dict(actor=x,critic=cx,action=action,logp=logp,reward=reward,
@@ -220,13 +318,13 @@ def test_imagined_time_limit_bootstraps_then_cuts_episode(task,monkeypatch):
     s,clock=physical(task); zero=torch.zeros(4,12); ctx=task.context()
     _,tracking,term,_=task.reward(s,clock,zero,zero)
     x,cx=task.observations(s,clock,zero,ctx,tracking)
-    learner=Learner(task,64,cx.shape[-1],task.c,'cpu')
+    learner=Learner(task,x.shape[-1],cx.shape[-1],task.c,'cpu')
     with torch.no_grad():
         for module in (learner.actor.net,learner.critic.net):
             for p in module.parameters(): p.zero_()
         learner.critic.net[-1].bias.fill_(2.)
     learner.replay.add(s0=s,clock=clock,previous=zero,context=ctx,tracking0=tracking,
-                      ended=term)
+                      actor=x,critic=cx,ended=term)
     monkeypatch.setattr(task,'truncated',lambda clock:torch.ones(len(clock),dtype=torch.bool))
     with torch.no_grad():
         s1=learner.world.step(s,zero,ctx,clock); c1=task.advance(clock)
@@ -261,9 +359,9 @@ def test_model_conditions_on_exact_reference_residual_target(task):
 def test_algorithms_initialize_identical_policy_and_value(task):
     s,clock=physical(task); a=torch.zeros(4,12)
     _,tracking,_,_=task.reward(s,clock,a,a)
-    _,cx=task.observations(s,clock,a,task.context(),tracking)
-    torch.manual_seed(42); sm=Learner(task,64,cx.shape[-1],task.c,'cpu')
-    torch.manual_seed(42); ppo=Learner(task,64,cx.shape[-1],config('ppo_go2_shared').config,'cpu')
+    x,cx=task.observations(s,clock,a,task.context(),tracking)
+    torch.manual_seed(42); sm=Learner(task,x.shape[-1],cx.shape[-1],task.c,'cpu')
+    torch.manual_seed(42); ppo=Learner(task,x.shape[-1],cx.shape[-1],config('ppo_go2_shared').config,'cpu')
     for kind in ('actor','critic'):
         for k,v in getattr(sm,kind).state_dict().items():
             torch.testing.assert_close(v,getattr(ppo,kind).state_dict()[k])

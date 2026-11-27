@@ -34,6 +34,13 @@ def main(argv=None):
     try:
         experiment = compose_experiment(args.project_root, args.overrides)
         c, paths = experiment.config, experiment.paths()
+        from rl_infra.config.capabilities import is_retired_go2_training_route
+        if is_retired_go2_training_route(c):
+            raise ValueError(
+                'Go2 reference-tracking training must use the registered go2_shared composition; '
+                'the parallel RSL/tracking_shared Go2 route has been retired. Select an explicit '
+                'go2_shared experiment and configure its observation terms/history/future windows.'
+            )
         if c.get('runtime') == 'go2_shared':
             from rl_infra.learning.runtime.go2.runner import train
             return train(experiment, args)

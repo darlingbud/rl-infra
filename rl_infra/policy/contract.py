@@ -11,24 +11,32 @@ def interface(config, joint_names, topology=None):
         shapes = topology['shape_count']
         if not links or len(set(links)) != len(links) or type(shapes) is not int or shapes <= 0:
             raise ValueError('Invalid physical topology for Critic dimensions')
-        if topology['shape_order'] != 'PhysX articulation material-property index':
+        if topology['shape_order'] not in (
+                'PhysX articulation material-property index',
+                'MuJoCo collision geom id'):
             raise ValueError('Unknown shape material ordering')
     sizes = widths(len(joint_names),len(config.robot.keybody_names),
                    len(topology['link_names']) if topology else 0,
                    topology['shape_count'] if topology else 0,len(config.observation.future_reference_offsets),
-                   len(tracking_names(config.reward)))
+                   len(tracking_names(config.reward)),config.observation.future_reference_terms)
     obs = config.observation
+    actor_layout = layout(obs,'actor',sizes)
     action_baseline = ('endpoint_reference' if config.action.kind == 'reference_residual'
                        else 'default_joint_pose')
     return {
         'schema_version':'2.0', 'joint_names':list(joint_names),
         'keybody_names':list(config.robot.keybody_names), 'physical_topology':topology,
-        'observations':{'actor':layout(obs,'actor',sizes),
+        'policy_input':{'structure':'single_flat_tensor_v1',
+                        'shape':['batch',actor_layout['dimension']],
+                        'ordering':'configured_actor_terms_then_term_major_history',
+                        'layout':actor_layout},
+        'observations':{'actor':actor_layout,
                         'critic':layout(obs,'critic',sizes) if topology else None},
         'history':{'offsets':list(obs.history_offsets),'order':obs.history_order,
                    'layout':obs.history_layout,'reset_fill':obs.reset_fill},
         'reference':{'current_offset_steps':obs.reference_time_offset_steps,
                      'future_offsets':list(obs.future_reference_offsets),'fields':list(REFERENCE),
+                     'future_fields':list(obs.future_reference_terms),
                      'future_layout':'step_major','horizon_s':config.task.episode_length_s,
                      'boundary':'clamp_episode_time_then_apply_clip_loop',
                      'action_target_offset_steps':1,'reward_target_offset_steps':1,
@@ -57,7 +65,11 @@ def interface(config, joint_names, topology=None):
                      'tracking_rewards':{'names':list(tracking_names(config.reward)),
                                          'values':'unweighted exponential kernels, no dt'},
                      'task_phase':'current clip phase normalized by clip period',
-                     'materials':'each PhysX shape: static friction, dynamic friction, restitution',
+                     'materials':(
+                         'each MuJoCo collision geom: sliding friction duplicated as static/dynamic; '
+                         'MuJoCo has no independent restitution parameter'
+                         if topology and topology['shape_order'] == 'MuJoCo collision geom id'
+                         else 'each PhysX shape: static friction, dynamic friction, restitution'),
                      'actor_noise':'DR Gaussian noise before history insertion; Critic clean',
                      'reference_rotation_error_6d':
                          'Critic-only privileged [R(q_actual^-1*q_reference)x, R(q_actual^-1*q_reference)z]'},

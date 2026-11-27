@@ -242,7 +242,7 @@ def run(args, *, frame_callback=None):
                     status='viewer_closed'; break
                 start=time.monotonic()
                 omega_body=base_angular_velocity(model,data,base_id)
-                obs=builder.build(step=step,base_quat=data.xquat[base_id],omega_body=omega_body,
+                obs=builder.build(step=step,base_pos=data.xpos[base_id],base_quat=data.xquat[base_id],omega_body=omega_body,
                     q=data.qpos[qi],dq=data.qvel[vi],raw=raw)
                 if obs.shape != (1,metadata['observations']['actor']['dimension']):
                     raise ValueError('Actor observation width mismatch')

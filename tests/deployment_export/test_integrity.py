@@ -85,3 +85,52 @@ def test_reject_archive_inside_package(package):
     freeze_motion(package)
     with pytest.raises(ValueError, match='outside package'):
         archive_package(package, package / 'recursive.zip')
+
+
+def test_reject_archive_from_another_frozen_package(package, tmp_path):
+    from deployment_export.package_helpers import verify_archive
+    freeze_motion(package)
+    archive = tmp_path / 'old.zip'
+    archive_package(package, archive)
+    (package / 'policy.onnx').write_bytes(b'new model')
+    motion = read_json(package / 'motion.json')
+    del motion['files']
+    write_json(package / 'motion.json', motion)
+    freeze_motion(package)
+    with pytest.raises(ValueError, match='differs|digest mismatch'):
+        verify_archive(package, archive)
+
+
+def test_reject_extra_archive_entries(package, tmp_path):
+    from deployment_export.package_helpers import verify_archive
+    freeze_motion(package)
+    archive = tmp_path / 'extra.zip'
+    archive_package(package, archive)
+    with zipfile.ZipFile(archive, 'a') as stream:
+        stream.writestr('test/v1/unlisted', b'extra')
+    with pytest.raises(ValueError, match='inventory differs'):
+        verify_archive(package, archive)
+
+
+def test_failed_qualification_never_archives(package, monkeypatch):
+    from deployment_export import publication
+    def reject(*args):
+        raise ValueError('qualification failed')
+    monkeypatch.setattr(publication, 'validate_package', reject)
+    with pytest.raises(ValueError, match='qualification failed'):
+        publication.publish_package(package, contract_dir='unused', verifier='unused')
+    assert 'files' in read_json(package / 'motion.json')
+    assert not publication.package_archive(package, 'test', 'v1').exists()
+
+
+def test_publication_and_reuse_both_qualify(package, monkeypatch):
+    from deployment_export import publication
+    calls = []
+    def qualify(*args):
+        calls.append(args)
+        return {'status': 'passed'}
+    monkeypatch.setattr(publication, 'validate_package', qualify)
+    first = publication.publish_package(package, contract_dir='contract', verifier='verifier')
+    second = publication.publish_package(package, contract_dir='contract', verifier='verifier', reuse=True)
+    assert second == first
+    assert len(calls) == 2

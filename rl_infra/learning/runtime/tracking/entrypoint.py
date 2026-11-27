@@ -8,6 +8,12 @@ from rl_infra.config.runtime import ConfigurationError
 
 def train(experiment, args):
     c = experiment.config
+    if c.robot.name == 'go2_12dof_reference':
+        raise ConfigurationError(
+            'The Go2 tracking_shared training route has been retired. Use the go2_shared '
+            'composition and explicitly configure observation terms/history/future windows; '
+            'legacy two-input checkpoints cannot be resumed.'
+        )
     if c.sim.backend != 'mujoco_warp':
         raise ConfigurationError('G1 tracking supports MuJoCo Warp only; '
                                  'Isaac PhysX tracking is not implemented. No backend fallback is permitted')

@@ -1,4 +1,4 @@
-"""Differentiable Go2 task; same named observation/reward/termination kernels as PhysX.
+"""Isaac Lab Go2 state adapter into shared reference-tracking task calculations.
 
 State contains link-root p/quat/v/w, policy-order q/dq, actual PhysX joint
 acceleration, computed torque, base contact force and four foot contact forces.
@@ -10,15 +10,15 @@ and captured as zero; subsequent imagined steps keep their predicted sensors.
 from pathlib import Path
 from rl_infra.learning.action.residual import history_value
 import torch
-from rl_infra.environment.robot.quaternion import conjugate, rotate, orientation_error_squared
+from rl_infra.environment.robot.quaternion import orientation_error_squared
 from rl_infra.environment.task.reference_tracking.rotations import quat_to_mat, mat_to_quat
 from rl_infra.environment.robot.foot_kinematics import FootKinematics
 from rl_infra.environment.robot.robot_asset import contained
 from rl_infra.environment.robot.auxiliary import episode_measurement
-from rl_infra.learning.observation.assembler import reference_state, relative_rotation_6d
+from rl_infra.environment.robot.state import RobotState
+from rl_infra.learning.observation.assembler import ObservationAssembler, reference_state
 from rl_infra.environment.motion.sampling import sample_motion_state, reference_times, motion_end_mask
-from rl_infra.learning.reward.tracking import TrackingState, evaluate
-from rl_infra.environment.task.motion_tracking import evaluate_termination
+from rl_infra.learning.reward.tracking import evaluate
 
 
 def foot_boundary_disagreements(shared, physical, shared_error, physical_error, threshold, tolerance):
@@ -33,12 +33,13 @@ def foot_boundary_disagreements(shared, physical, shared_error, physical_error, 
             & ((physical_error-threshold).abs() <= tolerance))
 
 
-class Go2Task:
+class IsaacLabGo2Adapter:
     def __init__(self, env, asset_path):
         self.env, self.c = env, env.project_config
         self.n = len(env.joint_ids)
-        self.widths = (3,4,3,3,self.n,self.n,self.n,self.n,3,12)
+        self.widths = tuple(RobotState.field_widths(self.n).values())
         self.state_dim = sum(self.widths)
+        self.shared_task = env.reference_tracking_task
         self.fk = FootKinematics(contained(Path(asset_path).parent,env.asset['entrypoint']),
                                  env.motion.arrays['joint_names'].tolist())
         from rl_infra.learning.action.scale import resolve_scale
@@ -50,18 +51,46 @@ class Go2Task:
         self.context_names = list(env.dr.critic_state())
         self.context_widths = [env.dr.critic_state()[k].shape[-1] for k in self.context_names]
         self.context_dim = sum(self.context_widths)
+        self.observation_assembler = ObservationAssembler(
+            self.c.observation, env.observation_sizes, env.num_envs, env.device)
+
+    @property
+    def adaptive_sampler(self):
+        return self.env.adaptive_sampler
+
+    def observation_history_snapshot(self):
+        """Capture the physical layout's full frame buffers for replay."""
+        if not self.observation_assembler.histories:
+            return None
+        return self.env.observation_assembler.snapshot()
 
     def unpack(self, s):
-        return s.split(self.widths, -1)
+        return tuple(s.split(self.widths, -1))
 
-    def capture(self):
+    def named_state(self, s):
+        """Decode the learner/world-model vector into the shared named contract."""
+        return RobotState.from_tensor(s, self.n)
+
+    def capture_named_state(self):
         e=self.env; d=e.robot.data
         measured=lambda value: episode_measurement(value,e.metric_steps)
-        return torch.cat((d.root_link_pos_w-e.scene.env_origins,d.root_link_quat_w,
-            d.root_link_lin_vel_w,d.root_link_ang_vel_w,d.joint_pos[:,e.joint_ids],
-            d.joint_vel[:,e.joint_ids],measured(d.joint_acc[:,e.joint_ids]),
-            measured(d.computed_torque[:,e.joint_ids]),measured(e.base_contact.data.net_forces_w.sum(1)),
-            measured(e.foot_contact.data.net_forces_w[:,e.reward_contact_ids].flatten(1))), -1).clone()
+        return RobotState(
+            root_position_w=(d.root_link_pos_w-e.scene.env_origins).clone(),
+            root_orientation_wxyz=d.root_link_quat_w.clone(),
+            root_linear_velocity_w=d.root_link_lin_vel_w.clone(),
+            root_angular_velocity_w=d.root_link_ang_vel_w.clone(),
+            joint_position=d.joint_pos[:,e.joint_ids].clone(),
+            joint_velocity=d.joint_vel[:,e.joint_ids].clone(),
+            joint_acceleration=measured(d.joint_acc[:,e.joint_ids]).clone(),
+            joint_torque=measured(d.computed_torque[:,e.joint_ids]).clone(),
+            base_contact_force_w=measured(e.base_contact.data.net_forces_w.sum(1)).clone(),
+            foot_contact_force_w=measured(
+                e.foot_contact.data.net_forces_w[:,e.reward_contact_ids].flatten(1)
+            ).clone(),
+        )
+
+    def capture(self):
+        return self.capture_named_state().to_tensor()
 
     def context(self):
         return torch.cat([self.env.dr.critic_state()[k] for k in self.context_names],-1).clone()
@@ -127,35 +156,21 @@ class Go2Task:
         return fp,mat_to_quat(fr),fv
 
     def terms(self,s,clock):
-        e=self.env
-        p,q,v,w,j,dj,acc,tau,base_force,feet_force=self.unpack(s)
+        state=self.named_state(s)
         fp,fq,fv=self.bodies(s)
         ref=self.references(clock)
-        bi,ki=e.base_index,e.reference_keybody_ids
-        current=TrackingState(p,q,w,v,j,fp,fq,dj)
-        reference=TrackingState(ref['body_pos_w'][:,bi],ref['body_quat_w'][:,bi],
-            ref['body_ang_vel_w'][:,bi],ref['body_lin_vel_w'][:,bi],ref['joint_pos'],
-            ref['body_pos_w'][:,ki],ref['body_quat_w'][:,ki],ref['joint_vel'],
-            ref['contact_state'][:,e.reference_keybody_contact_ids])
-        reasons,errors,_=self.termination(current,reference,base_force)
-        failed=torch.stack(list(reasons.values())).any(0)
-        return current,reference,fv,failed,errors
+        evaluation=self.shared_task.evaluate(
+            state,ref,fp,fq,state.base_contact_force_w)
+        return (evaluation.current,evaluation.reference,fv,evaluation.failed,
+                evaluation.errors)
 
     def termination(self,current,reference,base_force):
-        if self.c.termination.kind == 'height_tilt_v1':
-            from rl_infra.environment.task.termination import failure_reasons
-            from rl_infra.environment.task.motion_tracking import tracking_geometry
-            errors,foot_error=tracking_geometry(current.base_pos_w,reference.base_pos_w,
-                current.base_quat_w,reference.base_quat_w,current.keybody_pos_w,reference.keybody_pos_w)
-            return failure_reasons(current,reference,self.c.termination),errors,foot_error
-        return evaluate_termination(current.base_pos_w,reference.base_pos_w,
-            current.base_quat_w,reference.base_quat_w,current.keybody_pos_w,
-            reference.keybody_pos_w,base_force[:,None],current.base_lin_vel_w,self.c.task)
+        return self.shared_task.termination(current,reference,base_force)
 
     def reward(self,s,clock,action,previous,*,previous_joint_velocity=None):
         e=self.env
         current,reference,fv,failed,errors=self.terms(s,clock)
-        acc,tau,feet_force=self.unpack(s)[6],self.unpack(s)[7],self.unpack(s)[9]
+        state=self.named_state(s)
         if self.c.reward.zest.input_semantics == 'control_transition_v1':
             if previous_joint_velocity is None:
                 raise ValueError('control_transition_v1 requires pre-transition joint velocity')
@@ -165,9 +180,10 @@ class Go2Task:
                 e.transition_kp,e.transition_kd,e.effort,e.action_lower,e.action_upper,
                 e.reward_config,e.step_dt,termination=self.c.termination)
         else:
-            reward,components,tracking=evaluate(current,reference,history_value(action,self.c.action),previous,acc,tau,
+            reward,components,tracking=evaluate(current,reference,history_value(action,self.c.action),previous,
+                state.joint_acceleration,state.joint_torque,
                 e.action_lower,e.action_upper,-e.effort,e.effort,failed,e.reward_config,e.step_dt,
-                foot_velocity_w=fv,contact_force_w=feet_force.reshape(-1,4,3),
+                foot_velocity_w=fv,contact_force_w=state.foot_contact_force_w.reshape(-1,4,3),
                 selected_tracking=e.tracking_names)
         return reward,tracking,failed,errors
 
@@ -177,7 +193,9 @@ class Go2Task:
         Dimensionless margins share all native thresholds. Product survival
         softens contact, z/xy/foot/orientation/speed rather than ignoring a guard.
         """
-        p,q,v,w,j,dj,acc,tau,bf,ff=self.unpack(s)
+        state=self.named_state(s)
+        p,q,v=state.root_position_w,state.root_orientation_wxyz,state.root_linear_velocity_w
+        bf=state.base_contact_force_w
         current,reference,_,failed,err=self.terms(s,clock)
         if self.c.termination.kind == 'height_tilt_v1':
             from rl_infra.environment.task.termination import soft_failure
@@ -198,29 +216,26 @@ class Go2Task:
             1-v.norm(dim=-1)/c.base_speed_m_s),-1)
         return torch.sigmoid(margins/self.c.algorithm.model.termination_temperature).prod(-1)
 
-    def observations(self,s,clock,last,context,tracking):
+    def observations(self,s,clock,last,context,tracking,*,history_state=None,
+                     advance_history=False,return_history=False):
         e=self.env
-        p,q,v,w,j,dj,acc,tau,bf,ff=self.unpack(s)
+        state=self.named_state(s)
+        bf,ff=state.base_contact_force_w,state.foot_contact_force_w
         # Also applies when restoring replay recorded before reset validity was fixed.
         bf=episode_measurement(bf,clock[:,2]); ff=episode_measurement(ff,clock[:,2])
-        inverse=conjugate(q); qi=inverse[:,None].expand(-1,4,-1)
         fp,fq,fv=self.bodies(s)
-        gravity=torch.zeros_like(p); gravity[:,2]=-1
-        fields=dict(torso_ang_vel_b=rotate(inverse,w),torso_gravity_b=rotate(inverse,gravity),
-                    joint_pos=j,joint_vel=dj,last_action=last)
-        ref=self.references(clock,observation=True); fields.update(ref)
-        fields.update(reference_rotation_error_6d=relative_rotation_6d(q,ref['reference_base_quat_w']),
-            base_lin_vel=rotate(inverse,v),base_height=p[:,2:3],
-            base_contact_force_b=rotate(inverse,bf),
-            keybody_contact_forces_b=rotate(qi,ff.reshape(-1,4,3)).flatten(1),
-            keybody_positions_b=rotate(qi,fp-p[:,None]).flatten(1),
-            keybody_linear_velocities_b=rotate(qi,fv).flatten(1),tracking_rewards=tracking,
-            task_phase=(((clock[:,1]+clock[:,2]*e.step_dt)%e.clip_period_s[clock[:,0].long()])/
-                        e.clip_period_s[clock[:,0].long()])[:,None])
-        fields.update(zip(self.context_names,context.split(self.context_widths,-1)))
-        actor=torch.cat([fields[k] for k in self.c.observation.actor_terms],-1)
-        critic=torch.cat([fields[k] for k in self.c.observation.critic_terms],-1)
-        return actor,critic
+        ref=self.references(clock,observation=True)
+        phase=(((clock[:,1]+clock[:,2]*e.step_dt)%e.clip_period_s[clock[:,0].long()])/
+               e.clip_period_s[clock[:,0].long()])[:,None]
+        context_fields=dict(zip(self.context_names,context.split(self.context_widths,-1)))
+        fields=self.shared_task.observations(
+            state,ref,history_value(last,self.c.action),fp,fv,bf,
+            ff.reshape(-1,4,3),tracking,phase,context_fields)
+        organized,updated_history=self.observation_assembler.assemble_with_history(
+            {'actor':fields,'critic':fields},history_state,advance_history=advance_history)
+        if return_history:
+            return organized['actor'],organized['critic'],updated_history
+        return organized['actor'],organized['critic']
 
 
 class TransitionObserver:
@@ -238,7 +253,8 @@ class TransitionObserver:
     def check_observations(self,observations):
         e=self.task.env
         actor,critic=self.task.observations(self.task.capture(),self.task.clock(),
-            history_value(e.raw,self.task.c.action),self.task.context(),e.tracking_rewards)
+            e.raw,self.task.context(),e.tracking_rewards,
+            history_state=e.observation_assembler.snapshot())
         ae=(actor-observations['policy']).abs().max().item()
         ce=(critic-observations['critic']).abs().max().item()
         self.max_actor_error=max(self.max_actor_error,ae)
@@ -268,7 +284,8 @@ class TransitionObserver:
             survival=self.task.env.reward_config.terms.get('survival')
             if survival is not None:
                 predicted=predicted+(failed.float()-env._metric_failed.float())*survival.weight*env.step_dt
-        _,critic=self.task.observations(s,clock,history_value(env.raw,self.task.c.action),context,env.tracking_rewards)
+        _,critic,_=self.task.observations(s,clock,env.raw,context,env.tracking_rewards,
+            history_state=env.observation_assembler.snapshot(),advance_history=True,return_history=True)
         fp,_,_=self.task.bodies(s)
         foot_error=(fp-(env.robot.data.body_link_pos_w[:,env.keybody_ids]-env.scene.env_origins[:,None])).abs().max().item()
         reward_error=(predicted-reward).abs().max().item()

@@ -66,6 +66,17 @@ def validate(c: DictConfig) -> None:
     from rl_infra.config.capabilities import validate_sim_route, validate_tracking_protocol
     validate_sim_route(c)
     validate_tracking_protocol(c)
+    registered = None
+    if c.get('runtime') == 'go2_shared':
+        from rl_infra.learning.runtime.composition import registered_training_names
+        registered = registered_training_names()
+        check(c.task.provider in registered['tasks'], 'task.provider',
+              f'no registered task for {c.task.provider!r}')
+        check(c.algorithm.name in registered['learning_routes'], 'algorithm.name',
+              f'no registered learning route for {c.algorithm.name!r}; AMP-style rewards are '
+              'a separate extension and AMP training is not implemented')
+        check(c.sim.backend in registered['backends'], 'sim.backend',
+              f'no registered backend for {c.sim.backend!r}; no backend fallback is available')
     check(c.termination.kind in ('backend_native','height_tilt_v1'),'termination.kind','unsupported failure protocol')
     check(c.schema_version in ('1.0','2.0'), 'schema_version', 'unsupported version')
     if c.reward.zest is not None and c.reward.zest.input_semantics == 'control_transition_v1':
@@ -117,6 +128,16 @@ def validate(c: DictConfig) -> None:
             check(OmegaConf.select(c,path) is None,path,'native termination guards must be null for height_tilt_v1; use termination parameters')
         else:
             positive(path)
+    if c.sim.backend == 'mujoco_warp':
+        positive('sim.physics_dt')
+        positive('sim.control_substeps', True)
+        check(type(c.sim.solver_iterations) is int and c.sim.solver_iterations > 0,
+              'sim.solver_iterations', 'positive integer required')
+        check(type(c.sim.solver_ls_iterations) is int and c.sim.solver_ls_iterations > 0,
+              'sim.solver_ls_iterations', 'positive integer required')
+        check(math.isclose(c.sim.physics_dt*c.sim.control_substeps,
+                           c.sim.dt*c.sim.decimation, rel_tol=0, abs_tol=1e-9),
+              'sim.control_substeps', 'physics_dt × control_substeps must equal the configured control period')
     from rl_infra.learning.action.scale import resolve_scale
     from rl_infra.model.network.noise import resolve_noise_std_mode
     from rl_infra.environment.robot.gains import resolve_gain
@@ -132,15 +153,24 @@ def validate(c: DictConfig) -> None:
         resolve_scale(c.action.scale, c.robot.joint_names)
     except ValueError as exc:
         check(False, 'action.scale', str(exc))
+    if c.get('runtime') == 'go2_shared':
+        task_providers = registered['tasks']
+        learning_routes = registered['learning_routes']
+        backends = registered['backends']
+    else:
+        task_providers = ('reference_tracking','commanded_yaw_turn')
+        learning_routes = ('mimic_ppo','amp_ppo')
+        backends = ('isaaclab',)
     for path,allowed in {
-        'task.name':('motion_tracking','yaw_turn'), 'task.provider':('reference_tracking','commanded_yaw_turn'),
+        'task.name':('motion_tracking','yaw_turn'), 'task.provider':task_providers,
         'robot.name':('go2',), 'motion.required_profile':('training',),
         'motion.loop_mode':('repeat','manifest'), 'task.foot_error_frame':('base',), 'task.foot_metric_frame':('base',),
         'action.previous_action':('raw','executed'),
         'action.kind':('reference_residual','default_pose_residual'), 'action.squash':('tanh','none'),
         'network.kind':('actor_critic_mlp',), 'network.activation':('elu','relu','tanh'),
-        'algorithm.name':(('mimic_ppo','supermimic') if c.get('runtime') == 'go2_shared' else ('mimic_ppo','amp_ppo')), 'algorithm.runner':('on_policy','amp_on_policy'),
-        'algorithm.schedule':('adaptive','fixed'), 'sim.backend':('isaaclab',),
+        'algorithm.name':learning_routes, 'algorithm.runner':('on_policy','amp_on_policy'),
+        'algorithm.schedule':('adaptive','fixed'),
+        'sim.backend':backends,
         'train.iteration_mode':('total','additional'), 'train.resume_mode':('none','full','weights_only','finetune'),
         'evaluation.backend':('isaaclab','mujoco'), 'deployment.backend':('unitree',),
         'deployment.mode':('readonly','shadow','execute'), 'robot.actuator_kind':('unitree_go2','ideal_pd'),
@@ -320,7 +350,8 @@ class ComposedExperiment:
 
     def paths(self):
         paths = {}
-        for key in ('sim.robot.models.isaaclab.asset_manifest', 'sim.robot.models.mujoco.asset_manifest', 'motion.bundle', 'train.checkpoint',
+        for key in ('sim.robot.models.isaaclab.asset_manifest', 'sim.robot.models.mujoco.asset_manifest',
+                    'sim.robot.mjcf_manifest', 'motion.bundle', 'train.checkpoint',
                     'machine.runs_dir', 'machine.imports_dir', 'machine.releases_dir', 'machine.rsl_rl_dir'):
             value = OmegaConf.select(self.config, key)
             check(value is None or bool(value.strip()), key, 'empty path is not allowed')
@@ -452,6 +483,9 @@ def compose_experiment(root=None, overrides=None) -> ComposedExperiment:
         OmegaConf.to_container(config, resolve=True, throw_on_missing=True)
         OmegaConf.resolve(config)
         validator(config)
+        if config.get('runtime') == 'go2_shared':
+            from rl_infra.learning.runtime.composition import preflight_training
+            preflight_training(config)
         OmegaConf.set_readonly(config, True)
         hashes = {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
                   for path in sorted((root / 'configs').rglob('*.yaml'))}

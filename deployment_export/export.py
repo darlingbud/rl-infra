@@ -3,7 +3,7 @@
 Two interface formats are supported:
 
 * ``tracking_two_input_v1`` (SuperMimic): ``obs_hist`` + ``goal`` inputs.
-* schema 2.0 (Mimic): one 64-D ``observation_history`` input.
+* schema 2.0 (Mimic): one configured flat ``observation_history`` input.
 
 The package uses SDK joint order. Model-order inputs use explicit joint_reorder
 operations; model outputs are reordered by a fixed ONNX permutation.
@@ -11,14 +11,13 @@ operations; model outputs are reordered by a fixed ONNX permutation.
 import argparse
 import json
 import shutil
-import zipfile
 from pathlib import Path
 
 import numpy as np
 from omegaconf import OmegaConf
 
-from deployment_export.package_helpers import archive_package, freeze_motion, motion_parameters, identity_part
-from deployment_export.validation import validate_package
+from deployment_export.package_helpers import motion_parameters, identity_part
+from deployment_export.publication import publish_package
 
 SDK = [f'{leg}_{part}_joint' for leg in ('FR', 'FL', 'RR', 'RL') for part in ('hip', 'thigh', 'calf')]
 
@@ -30,6 +29,29 @@ def reorder(order, column_names):
 
 def load_interface(source):
     return json.loads((source/'policy_interface.json').read_text())
+
+
+def validate_runtime_layout(fmt, observation):
+    """Reject flat-policy layouts the v1 action runtime cannot construct."""
+    if fmt == 'tracking_two_input_v1':
+        return
+    actor_history = list(observation.get('actor_history_terms') or [])
+    if actor_history:
+        raise ValueError(
+            'Go2 action-package runtime does not support actor observation history; '
+            'export a single-frame actor layout or use the offline TorchScript artifact')
+    supported_terms = {
+        'torso_ang_vel_b', 'torso_gravity_b', 'joint_pos', 'joint_vel',
+        'last_action', 'reference_base_height', 'reference_base_lin_vel_b',
+        'reference_base_ang_vel_b', 'reference_gravity_b', 'reference_joint_pos',
+        'reference_yaw_error_sincos', 'reference_base_position_error_xy',
+    }
+    unsupported = set(observation.get('actor_terms') or []) - supported_terms
+    if unsupported:
+        raise ValueError(
+            'Go2 action-package runtime does not support actor observation terms: '
+            + ', '.join(sorted(unsupported))
+            + '; use the offline TorchScript artifact')
 
 
 def joint_ops(model_names):
@@ -68,7 +90,7 @@ def heading_rot6d():
 
 
 def yaw_error_sincos(target='reference.body_quat_w', component_order='wxyz'):
-    """Measured robot yaw minus target yaw, as ``[sin, cos]``.
+    """Target orientation relative to measured robot orientation, as ``[sin, cos]``.
 
     The term source must be the measured base quaternion (``robot.base_quat_w``).
     ``target`` is either a quaternion source (e.g. ``reference.body_quat_w`` or
@@ -122,11 +144,11 @@ def to_onnx(source, destination, interface):
                           input_names=['obs_hist', 'goal'],
                           dynamic_axes={'obs_hist': {0: 'batch'}, 'goal': {0: 'batch'}}, **kwargs)
         return [(1, h[1], h[2]), (1, g[1])]
-    width = len(interface['observations']['actor']['terms']) and 64
-    torch.onnx.export(policy, (torch.zeros(1, 64),), str(destination),
+    width = interface['observations']['actor']['dimension']
+    torch.onnx.export(policy, (torch.zeros(1, width),), str(destination),
                       input_names=['observation_history'],
                       dynamic_axes={'observation_history': {0: 'batch'}}, **kwargs)
-    return [(1, 64)]
+    return [(1, width)]
 
 
 def load_reference(source, project_root, interface, config):
@@ -192,11 +214,12 @@ def export(source, output, project_root, action_id, version, display_name, *, co
     source, output, project_root = Path(source).resolve(), Path(output).resolve(), Path(project_root).resolve()
     if output.exists():
         raise FileExistsError(output)
-    output.mkdir(parents=True)
     interface = load_interface(source)
     config = OmegaConf.load(source/'resolved_config.yaml')
     fmt = interface.get('format')
     model_names = [str(x) for x in interface['joint_names']]
+    validate_runtime_layout(fmt, config.observation)
+    output.mkdir(parents=True)
 
     shutil.copy2(source/'policy.onnx', output/'policy.onnx') if (source/'policy.onnx').is_file() else None
     if not (output/'policy.onnx').is_file():
@@ -269,12 +292,24 @@ def export(source, output, project_root, action_id, version, display_name, *, co
             'reference_gravity_b': ('reference.body_quat_w', [quat_decode(), rotate('ref_base', vector=[0, 0, -1])]),
             'reference_joint_pos': ('reference.joint_pos', joint_ops(model_names)),
         }
+        definitions['reference_yaw_error_sincos'] = ('robot.base_quat_w', [yaw_error_sincos()])
+        definitions['reference_base_position_error_xy'] = ('odometry.base_pos_w', [
+            {'op_id': 'base_position_error', 'version': 1, 'params': {
+                'odometry_position_source': 'odometry.base_pos_w',
+                'odometry_origin_source': 'odometry.origin_pos_w',
+                'odometry_origin_yaw_source': 'odometry.origin_yaw',
+                'reference_position_source': 'reference.body_pos_w',
+                'reference_quaternion_source': 'reference.body_quat_w',
+                'reference_origin_position_source': 'reference.origin_pos_w',
+                'reference_origin_yaw_source': 'reference.origin_yaw',
+                'heading_method': 'projected_x_axis_eps', 'epsilon': 1e-9}},
+            {'op_id': 'select', 'version': 1, 'params': {'indices': [0, 1]}}])
         terms = [term(t['name'], definitions[t['name']][0], t['length'], definitions[t['name']][1])
                  for t in interface['observations']['actor']['terms']]
         inputs = [{'id': 'proprio', 'sampling': {'kind': 'history', 'offsets': [0], 'reset_fill': 'repeat_first'},
                    'layout': 'term_major', 'terms': terms}]
         model = {'path': 'policy.onnx', 'inputs': [
-            {'name': 'observation_history', 'shape': [1, 64], 'dtype': 'float32', 'observation': 'proprio'}],
+            {'name': 'observation_history', 'shape': [1, interface['observations']['actor']['dimension']], 'dtype': 'float32', 'observation': 'proprio'}],
             'output': {'name': 'raw_action_mean', 'shape': [1, 12], 'dtype': 'float32'}, 'recurrent': False}
         observation = {'source_conventions': {'robot_joint_order': SDK, 'robot_quaternion': {
             'component_order': 'wxyz', 'from_frame': 'base', 'to_frame': 'world'},
@@ -321,11 +356,7 @@ def export(source, output, project_root, action_id, version, display_name, *, co
     motion_json = motion_document(action_id, version, display_name, frame_count)
     (output/'runtime.json').write_text(json.dumps(runtime, ensure_ascii=False, indent=1)+'\n')
     (output/'motion.json').write_text(json.dumps(motion_json, ensure_ascii=False, indent=1)+'\n')
-    freeze_motion(output)
-    report = validate_package(output, contract_dir, verifier)
-    archive = output.parent/f'{action_id}-{version}.go2pkg.zip'
-    archive_package(output, archive)
-    return {'package': str(archive), 'directory': str(output), 'format': 'go2.action-package/1.0.0', 'validation': report}
+    return publish_package(output, contract_dir=contract_dir, verifier=verifier)
 
 
 def main(argv=None):

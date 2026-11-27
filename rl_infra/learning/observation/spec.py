@@ -3,20 +3,22 @@
 PROPRIOCEPTION = ('torso_ang_vel_b', 'torso_gravity_b', 'joint_pos', 'joint_vel', 'last_action')
 REFERENCE = ('reference_base_height', 'reference_base_lin_vel_b', 'reference_base_ang_vel_b',
              'reference_gravity_b', 'reference_joint_pos')
+TRACKING_OFFSET = ('reference_yaw_error_sincos', 'reference_base_position_error_xy')
 COMMAND = ('command_yaw_error_sin', 'command_yaw_error_cos', 'command_turn_rate_limit')
 
 
-def widths(joints, keybodies, links, shapes, preview_count, tracking_count):
+def widths(joints, keybodies, links, shapes, preview_count, tracking_count, future_terms):
     if any(type(v) is not int or v < 0 for v in (joints,keybodies,links,shapes,preview_count,tracking_count)):
         raise ValueError('Observation dimensions require nonnegative integer sizes')
     if joints == 0 or keybodies == 0:
         raise ValueError('Observation requires joints and keybodies')
-    return {
+    result = {
         'torso_ang_vel_b':3, 'torso_gravity_b':3, 'joint_pos':joints, 'joint_vel':joints,
         'last_action':joints, 'reference_base_height':1, 'reference_base_lin_vel_b':3,
         'reference_base_ang_vel_b':3, 'reference_gravity_b':3, 'reference_joint_pos':joints,
-        'future_reference':preview_count*(10+joints), 'base_lin_vel':3, 'base_height':1,
+        'future_reference':0, 'base_lin_vel':3, 'base_height':1,
         'reference_rotation_error_6d':6,
+        'reference_yaw_error_sincos':2, 'reference_base_position_error_xy':2,
         'command_yaw_error_sin':1, 'command_yaw_error_cos':1, 'command_turn_rate_limit':1,
         'command_yaw_error_sin_gt':1, 'command_yaw_error_cos_gt':1,
         'command_anchor_displacement_b':2,
@@ -29,11 +31,19 @@ def widths(joints, keybodies, links, shapes, preview_count, tracking_count):
         'dr_strength':1,
         'assistive_force':3, 'assistive_torque':3, 'assistive_wrench_scale':1,
     }
+    future_terms = list(future_terms)
+    if len(set(future_terms)) != len(future_terms) or set(future_terms)-set(REFERENCE):
+        raise ValueError('Future reference terms must be unique fields from the reference contract')
+    if preview_count and not future_terms:
+        raise ValueError('Future reference windows require explicit future reference terms')
+    result['future_reference'] = preview_count*sum(result[name] for name in future_terms)
+    return result
 
 
 def validate_observation(config):
-    allowed = set(widths(12,4,1,1,len(config.future_reference_offsets),0))
-    actor_allowed = set(PROPRIOCEPTION+REFERENCE+COMMAND) | {'future_reference'}
+    allowed = set(widths(12,4,1,1,len(config.future_reference_offsets),0,
+                         config.future_reference_terms))
+    actor_allowed = set(PROPRIOCEPTION+REFERENCE+COMMAND+TRACKING_OFFSET) | {'future_reference'}
     for group in ('actor','critic'):
         terms = list(getattr(config,group+'_terms'))
         history = list(getattr(config,group+'_history_terms'))
@@ -55,10 +65,9 @@ def validate_observation(config):
     if config.future_reference_steps != len(future):
         raise ValueError('Future step count and explicit offsets differ')
     uses_future = any('future_reference' in getattr(config,g+'_terms') for g in ('actor','critic'))
-    if uses_future != bool(future):
+    future_terms = list(config.future_reference_terms)
+    if uses_future != bool(future) or bool(future) != bool(future_terms):
         raise ValueError('Future reference offsets and observation term must be enabled together')
-    if future and list(config.future_reference_terms) != list(REFERENCE):
-        raise ValueError('Future reference fields must match the reference contract order')
     if config.future_reference_boundary not in ('clamp','episode_clamp'):
         raise ValueError('Reference boundary must clamp to episode horizon')
     if type(config.reference_time_offset_steps) is not int or config.reference_time_offset_steps < 0:

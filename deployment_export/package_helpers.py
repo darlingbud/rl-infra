@@ -55,7 +55,7 @@ def package_inventory(root):
 
 
 def verify_integrity(root):
-    """Verify v4 metadata integrity, not model validity or numerical parity."""
+    """Verify v1 metadata integrity, not model validity or numerical parity."""
     root=Path(root)
     motion=read_json(root/'motion.json')
     if (root/'manifest.json').exists():
@@ -184,7 +184,7 @@ def archive_package(root, archive):
     root, archive = Path(root), Path(archive)
     if root.resolve() in archive.resolve().parents:
         raise ValueError('Archive must be outside package directory')
-    manifest = verify_integrity(root)
+    verify_integrity(root)
     sidecar = Path(str(archive) + '.sha256')
     if archive.exists() or sidecar.exists():
         raise FileExistsError(archive)
@@ -196,9 +196,25 @@ def archive_package(root, archive):
                 raise ValueError('Cannot archive package symlink')
             if path.is_file():
                 stream.write(path, prefix + '/' + path.relative_to(root).as_posix())
+    verify_archive(root, archive)
+    with sidecar.open('x') as stream:
+        stream.write(sha(archive) + '  ' + archive.name + '\n')
+    return sha(archive)
+
+
+def verify_archive(root, archive):
+    """Match every archived byte and path to the frozen package, not just its CRC."""
+    root, archive = Path(root), Path(archive)
+    manifest = verify_integrity(root)
+    identity = manifest['identity']
+    prefix = identity_part(identity['action_id']) + '/' + identity_part(identity['action_version'])
     with zipfile.ZipFile(archive) as stream:
         if stream.testzip() is not None:
             raise ValueError('Archive CRC validation failed')
+        expected = {prefix + '/motion.json', *(prefix + '/' + item['path'] for item in manifest['files'])}
+        names = stream.namelist()
+        if len(names) != len(expected) or set(names) != expected:
+            raise ValueError('Archive inventory differs from package')
         metadata = 'motion.json'
         if hashlib.sha256(stream.read(prefix + '/' + metadata)).hexdigest() != sha(root / metadata):
             raise ValueError('Archived metadata differs from source')
@@ -206,9 +222,6 @@ def archive_package(root, archive):
             data = stream.read(prefix + '/' + item['path'])
             if len(data) != item['size_bytes'] or hashlib.sha256(data).hexdigest() != item['sha256']:
                 raise ValueError('Archived package digest mismatch')
-    with sidecar.open('x') as stream:
-        stream.write(sha(archive) + '  ' + archive.name + '\n')
-    return sha(archive)
 
 
 def motion_parameters(frame_count):

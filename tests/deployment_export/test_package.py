@@ -7,13 +7,22 @@ import numpy as np
 from omegaconf import OmegaConf
 import pytest
 
-from deployment_export.export import export
+from deployment_export.export import export,validate_runtime_layout
 from deployment_export.package_helpers import identity_part, read_json, sha, verify_integrity, write_json
 from rl_infra.config.runtime import compose_experiment
 from rl_infra.environment.motion.validation import inspect_motion
 from rl_infra.policy.contract import interface
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize('observation,match',[
+    ({'actor_terms':['joint_pos','future_reference'],'actor_history_terms':[]},'future_reference'),
+    ({'actor_terms':['joint_pos'],'actor_history_terms':['joint_pos']},'history'),
+])
+def test_runtime_export_explicitly_rejects_unrepresented_actor_layouts(observation,match):
+    with pytest.raises(ValueError,match=match):
+        validate_runtime_layout('schema 2.0',observation)
 
 
 @pytest.fixture
@@ -38,17 +47,18 @@ def source_factory(tmp_path):
         source.mkdir()
         OmegaConf.save(config, source / 'resolved_config.yaml')
         write_json(source / 'policy_interface.json', metadata)
-        weight = onnx.numpy_helper.from_array(np.zeros((64, 12), np.float32), name='weight')
+        width = metadata['observations']['actor']['dimension']
+        weight = onnx.numpy_helper.from_array(np.zeros((width, 12), np.float32), name='weight')
         graph = onnx.helper.make_graph([
             onnx.helper.make_node('MatMul', ['observation_history', 'weight'], ['raw_action_mean'])],
             'synthetic_zero_policy',
-            [onnx.helper.make_tensor_value_info('observation_history', onnx.TensorProto.FLOAT, [1, 64])],
+            [onnx.helper.make_tensor_value_info('observation_history', onnx.TensorProto.FLOAT, [1, width])],
             [onnx.helper.make_tensor_value_info('raw_action_mean', onnx.TensorProto.FLOAT, [1, 12])],
             [weight])
         model = onnx.helper.make_model(graph, opset_imports=[onnx.helper.make_opsetid('', 17)])
         model.ir_version = 9
         onnx.save(model, source / 'policy.onnx')
-        np.savez(source / 'parity_samples.npz', observations=np.ones((2, 64), np.float32),
+        np.savez(source / 'parity_samples.npz', observations=np.ones((2, width), np.float32),
                  actions=np.zeros((2, 12), np.float32))
         write_json(source / 'export_manifest.json', dict(format='onnx',
                    files={p.name: sha(p) for p in source.iterdir()}))
@@ -58,8 +68,9 @@ def source_factory(tmp_path):
     return create
 
 
-def test_export_v1_passes_runtime_verifier(source_factory):
-    args = source_factory()
+@pytest.mark.parametrize('offsets', [False, True])
+def test_export_v1_passes_runtime_verifier(source_factory, offsets):
+    args = source_factory(overrides=['model/observation@observation=mimic_offsets'] if offsets else [])
     runtime_root = ROOT.parent/'lowlevel-runtime'
     result = export(args.source, args.output, ROOT, args.action_id, args.action_version, args.display_name,
                     contract_dir=runtime_root/'contracts/action-package/v1',

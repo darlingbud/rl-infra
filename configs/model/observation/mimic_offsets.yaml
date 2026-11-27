@@ -1,0 +1,49 @@
+# @package observation
+defaults:
+  - mimic
+  - _self_
+actor_terms:
+  - torso_ang_vel_b
+  - torso_gravity_b
+  - joint_pos
+  - joint_vel
+  - last_action
+  - reference_base_height
+  - reference_base_lin_vel_b
+  - reference_base_ang_vel_b
+  - reference_gravity_b
+  - reference_joint_pos
+  - reference_yaw_error_sincos
+  - reference_base_position_error_xy
+
+critic_terms:
+  - torso_ang_vel_b
+  - torso_gravity_b
+  - joint_pos
+  - joint_vel
+  - last_action
+  - reference_base_height
+  - reference_base_lin_vel_b
+  - reference_base_ang_vel_b
+  - reference_gravity_b
+  - reference_joint_pos
+  - reference_rotation_error_6d
+  - base_lin_vel
+  - base_height
+  - base_contact_force_b
+  - keybody_contact_forces_b
+  - keybody_positions_b
+  - keybody_linear_velocities_b
+  - tracking_rewards
+  - task_phase
+  - dr_link_masses
+  - dr_shape_materials
+  - dr_base_com_offset_b
+  - dr_joint_stiffness
+  - dr_joint_damping
+  - dr_applied_base_delta_v_xy_w
+  - dr_applied_foot_forces_w
+  - dr_observation_noise_std
+  - dr_strength
+  - reference_yaw_error_sincos
+  - reference_base_position_error_xy

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import mujoco
 import numpy as np
+from numpy import testing as npt
 import pytest
 
 from rl_infra.backends.mujoco.model import load_model, apply_reference_ghost
@@ -28,15 +29,15 @@ def test_reference_matches_joint_names_and_policy_robot_fk(indices):
     data.qpos[:7] = [.1,.2,.35,1,0,0,0]
     before = data.qpos[:19].copy()
     apply_reference_ghost(model,data,mapping['ghost'],q,[.1,.2,.35],[1,0,0,0],joint_names=names)
-    np.testing.assert_array_equal(data.qpos[:19],before)
+    npt.assert_array_equal(data.qpos[:19],before)
     for name,expected in zip(names,q):
         joint = mujoco.mj_name2id(model,mujoco.mjtObj.mjOBJ_JOINT,'ghost_'+name)
         assert data.qpos[model.jnt_qposadr[joint]] == expected
     for name in ['base']+[f'{leg}_{part}' for leg in ('FR','FL','RR','RL') for part in ('hip','thigh','calf')]:
         real = mujoco.mj_name2id(model,mujoco.mjtObj.mjOBJ_BODY,name)
         ghost = mujoco.mj_name2id(model,mujoco.mjtObj.mjOBJ_BODY,'ghost_'+name)
-        np.testing.assert_allclose(data.xpos[real],data.xpos[ghost],atol=1e-12)
-        np.testing.assert_allclose(data.xmat[real],data.xmat[ghost],atol=1e-12)
+        npt.assert_allclose(data.xpos[real],data.xpos[ghost],atol=1e-12)
+        npt.assert_allclose(data.xmat[real],data.xmat[ghost],atol=1e-12)
 
 
 def test_duplicate_or_missing_names_cannot_silently_pose_another_leg():
@@ -73,7 +74,7 @@ def test_capture_receives_completed_tick_and_same_time_reference(tmp_path,monkey
             assert data.qpos[model.jnt_qposadr[joint]] == pytest.approx(value,abs=1e-7)
         expected_base=motion.arrays['body_pos_w'][round(frame),motion.arrays['body_names'].tolist().index('base')]
         ghost=mujoco.mj_name2id(model,mujoco.mjtObj.mjOBJ_BODY,'ghost_base')
-        np.testing.assert_allclose(data.xpos[ghost],expected_base,atol=1e-7)
+        npt.assert_allclose(data.xpos[ghost],expected_base,atol=1e-7)
         captured.append(seconds)
     options=SimpleNamespace(project_root=ROOT,model=model_path,output=tmp_path/'validation',duration=.1,
         dynamics_model='native',show_reference=True,loop_mode=None,loop_stationary_s=None,start_frame=0,
@@ -81,7 +82,7 @@ def test_capture_receives_completed_tick_and_same_time_reference(tmp_path,monkey
     original_step=mujoco.mj_step
     validation.run(options,frame_callback=capture)
     assert mujoco.mj_step is original_step
-    np.testing.assert_allclose(captured,[.02,.04,.06,.08,.1])
+    npt.assert_allclose(captured,[.02,.04,.06,.08,.1])
 
 
 def test_console_recorder_uses_post_tick_callback_without_mj_step_patch(tmp_path,monkeypatch):
@@ -105,7 +106,10 @@ def test_console_recorder_uses_post_tick_callback_without_mj_step_patch(tmp_path
         def write(self,raw):assert len(raw)==720*1280*3
         def close(self):pass
         def wait(self,**kwargs):return 0
-    monkeypatch.setattr(mujoco,'Renderer',Renderer)
+    # MuJoCo 3.11 does not expose Renderer on the package module until its
+    # optional rendering dependencies are importable. This test supplies a
+    # fake renderer, so it should not require that optional attribute first.
+    monkeypatch.setattr(mujoco,'Renderer',Renderer,raising=False)
     monkeypatch.setattr(validate_entry.subprocess,'Popen',Encoder)
     monkeypatch.setattr(validate_entry.subprocess,'run',lambda *args,**kwargs:None)
     monkeypatch.setitem(sys.modules,'imageio_ffmpeg',SimpleNamespace(get_ffmpeg_exe=lambda:'fixture-ffmpeg'))
@@ -115,7 +119,7 @@ def test_console_recorder_uses_post_tick_callback_without_mj_step_patch(tmp_path
     original=mujoco.mj_step
     validate_entry.main()
     assert mujoco.mj_step is original
-    np.testing.assert_allclose(frames,[.02,.04,.08,.1])
+    npt.assert_allclose(frames,[.02,.04,.08,.1])
     result=json.loads((output/'result.json').read_text())
     assert result['tracking_semantics']=='physical_tracking_v1'
     assert result['keypoint_semantics']=='standard_foot_link_origin_v1'

@@ -1,0 +1,459 @@
+{
+  "schema_version": 1,
+  "acceptance_status": "completed",
+  "acceptance_date": "2026-11-27",
+  "scope": "Issue 08 only; shared-tree edits retained; no commits or pushes.",
+  "source": {
+    "git_head": "96fe2740423b9d0924853b392c6ad0ded09f89b9",
+    "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+    "source_manifest": "source-manifest.json",
+    "source_manifest_sha256": "8b3893985c48fde9b41a1d5be785f7ed80f466ecbf7837324f2467f7ea03417e",
+    "scoped_source_file_count": 512,
+    "scoped_git_diff_sha256": "0a9d4c6721b7506c56beabc6fbcbc345b2be3c28f700ff03941375f58da49e63",
+    "environment": "environment.json"
+  },
+  "run_plan": {
+    "motion": "assets/motions/go2_stand_10s",
+    "environments": 2,
+    "control_steps_per_env": 2,
+    "initial_iterations": 1,
+    "resume_mode": "full",
+    "resume_total_iterations": 2,
+    "policy_network_hidden_dims": [
+      32,
+      32
+    ],
+    "ppo_epochs": 1,
+    "ppo_minibatches": 1,
+    "supermimic": {
+      "warmup_steps": 1,
+      "world_window": 1,
+      "world_batch": 2,
+      "world_batches": 1,
+      "world_only_updates": 0,
+      "imagination_horizon": 2,
+      "imagination_batch": 2
+    },
+    "run_root": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final"
+  },
+  "combinations": [
+    {
+      "key": "ppo_isaac",
+      "algorithm": "ppo",
+      "backend": "isaaclab",
+      "experiment": "ppo_go2_shared",
+      "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+      "rollout": {
+        "environments": 2,
+        "control_steps_per_env": 2,
+        "initial_vector_steps": 2,
+        "initial_real_transitions": 4,
+        "initial_actor_updates": 1,
+        "initial_critic_updates": 1,
+        "initial_world_updates": 0,
+        "nonzero_initial_gradient_norms": {
+          "actor_grad": 8.263260841369629,
+          "critic_grad": 4.6311936378479
+        }
+      },
+      "independent_process_resume": {
+        "mode": "full",
+        "checkpoint_iterations": [
+          1,
+          2
+        ],
+        "checkpoint_source": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/ppo_go2_shared/issue08-ppo-isaac/checkpoint_1.pt",
+        "cumulative_real_transitions": 8,
+        "cumulative_vector_steps": 4,
+        "cumulative_world_updates": 0,
+        "cumulative_actor_updates": 2,
+        "cumulative_critic_updates": 2,
+        "checkpoint_parameter_deltas": {
+          "actor": {
+            "changed_trainable_tensors": 6,
+            "total_trainable_tensors": 6,
+            "max_abs_delta": 0.0010013580322265625,
+            "changed_names": [
+              "actor.net.0.weight",
+              "actor.net.0.bias",
+              "actor.net.2.weight",
+              "actor.net.2.bias",
+              "actor.net.4.weight",
+              "actor.net.4.bias"
+            ]
+          },
+          "critic": {
+            "changed_trainable_tensors": 6,
+            "total_trainable_tensors": 6,
+            "max_abs_delta": 0.0010013580322265625,
+            "changed_names": [
+              "critic.net.0.weight",
+              "critic.net.0.bias",
+              "critic.net.2.weight",
+              "critic.net.2.bias",
+              "critic.net.4.weight",
+              "critic.net.4.bias"
+            ]
+          }
+        }
+      },
+      "export": {
+        "actor_dimension": 64,
+        "critic_dimension": 276,
+        "torchscript_reload_error_initial": 0.0,
+        "torchscript_reload_error_after_resume": 0.0,
+        "torchscript_vs_restored_checkpoint_error": 0.0,
+        "onnx_vs_torchscript_sdk_order_max_abs_error": 6.139278411865234e-06,
+        "action_package_verifier_status": "passed",
+        "action_package_verifier_warnings": [
+          "Unknown runtime field: from_frame",
+          "Unknown runtime field: to_frame"
+        ],
+        "action_package_zip": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/issue08-ppo-isaac-1.0.0.go2pkg.zip",
+        "policy_onnx_sha256": "4d46f3d4cc686f51f6831f577694a9191aec0246b4597d9593f03b3def4a1630"
+      },
+      "run_directories": {
+        "initial": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/ppo_go2_shared/issue08-ppo-isaac",
+        "resume": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/ppo_go2_shared/issue08-ppo-isaac-resume"
+      }
+    },
+    {
+      "key": "ppo_warp",
+      "algorithm": "ppo",
+      "backend": "mujoco_warp",
+      "experiment": "ppo_go2_shared_warp",
+      "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+      "rollout": {
+        "environments": 2,
+        "control_steps_per_env": 2,
+        "initial_vector_steps": 2,
+        "initial_real_transitions": 4,
+        "initial_actor_updates": 1,
+        "initial_critic_updates": 1,
+        "initial_world_updates": 0,
+        "nonzero_initial_gradient_norms": {
+          "actor_grad": 7.47208833694458,
+          "critic_grad": 4.170141696929932
+        }
+      },
+      "independent_process_resume": {
+        "mode": "full",
+        "checkpoint_iterations": [
+          1,
+          2
+        ],
+        "checkpoint_source": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/ppo_go2_shared_warp/issue08-ppo-warp/checkpoint_1.pt",
+        "cumulative_real_transitions": 8,
+        "cumulative_vector_steps": 4,
+        "cumulative_world_updates": 0,
+        "cumulative_actor_updates": 2,
+        "cumulative_critic_updates": 2,
+        "checkpoint_parameter_deltas": {
+          "actor": {
+            "changed_trainable_tensors": 6,
+            "total_trainable_tensors": 6,
+            "max_abs_delta": 0.0010013580322265625,
+            "changed_names": [
+              "actor.net.0.weight",
+              "actor.net.0.bias",
+              "actor.net.2.weight",
+              "actor.net.2.bias",
+              "actor.net.4.weight",
+              "actor.net.4.bias"
+            ]
+          },
+          "critic": {
+            "changed_trainable_tensors": 6,
+            "total_trainable_tensors": 6,
+            "max_abs_delta": 0.001001354306936264,
+            "changed_names": [
+              "critic.net.0.weight",
+              "critic.net.0.bias",
+              "critic.net.2.weight",
+              "critic.net.2.bias",
+              "critic.net.4.weight",
+              "critic.net.4.bias"
+            ]
+          }
+        }
+      },
+      "export": {
+        "actor_dimension": 64,
+        "critic_dimension": 253,
+        "torchscript_reload_error_initial": 0.0,
+        "torchscript_reload_error_after_resume": 0.0,
+        "torchscript_vs_restored_checkpoint_error": 0.0,
+        "onnx_vs_torchscript_sdk_order_max_abs_error": 5.7220458984375e-06,
+        "action_package_verifier_status": "passed",
+        "action_package_verifier_warnings": [
+          "Unknown runtime field: from_frame",
+          "Unknown runtime field: to_frame"
+        ],
+        "action_package_zip": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/issue08-ppo-warp-1.0.0.go2pkg.zip",
+        "policy_onnx_sha256": "309b9b7253b3de628d6b5f54546e8d10d612db784f244393481d018c421fe68f"
+      },
+      "run_directories": {
+        "initial": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/ppo_go2_shared_warp/issue08-ppo-warp",
+        "resume": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/ppo_go2_shared_warp/issue08-ppo-warp-resume"
+      }
+    },
+    {
+      "key": "supermimic_isaac",
+      "algorithm": "supermimic",
+      "backend": "isaaclab",
+      "experiment": "supermimic_go2",
+      "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+      "rollout": {
+        "environments": 2,
+        "control_steps_per_env": 2,
+        "initial_vector_steps": 2,
+        "initial_real_transitions": 4,
+        "initial_actor_updates": 2,
+        "initial_critic_updates": 2,
+        "initial_world_updates": 2,
+        "nonzero_initial_gradient_norms": {
+          "world_grad": 19.36509895324707,
+          "actor_grad": 0.2158254086971283,
+          "critic_grad": 0.5580170154571533
+        }
+      },
+      "independent_process_resume": {
+        "mode": "full",
+        "checkpoint_iterations": [
+          1,
+          2
+        ],
+        "checkpoint_source": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/supermimic_go2/issue08-supermimic-isaac/checkpoint_1.pt",
+        "cumulative_real_transitions": 8,
+        "cumulative_vector_steps": 4,
+        "cumulative_world_updates": 4,
+        "cumulative_actor_updates": 4,
+        "cumulative_critic_updates": 4,
+        "checkpoint_parameter_deltas": {
+          "actor": {
+            "changed_trainable_tensors": 6,
+            "total_trainable_tensors": 6,
+            "max_abs_delta": 0.0019610747694969177,
+            "changed_names": [
+              "actor.net.0.weight",
+              "actor.net.0.bias",
+              "actor.net.2.weight",
+              "actor.net.2.bias",
+              "actor.net.4.weight",
+              "actor.net.4.bias"
+            ]
+          },
+          "critic": {
+            "changed_trainable_tensors": 6,
+            "total_trainable_tensors": 6,
+            "max_abs_delta": 0.002009723801165819,
+            "changed_names": [
+              "critic.net.0.weight",
+              "critic.net.0.bias",
+              "critic.net.2.weight",
+              "critic.net.2.bias",
+              "critic.net.4.weight",
+              "critic.net.4.bias"
+            ]
+          },
+          "world": {
+            "changed_trainable_tensors": 10,
+            "total_trainable_tensors": 10,
+            "max_abs_delta": 0.001954963430762291,
+            "changed_names": [
+              "world.net.0.weight",
+              "world.net.0.bias",
+              "world.net.1.weight",
+              "world.net.1.bias",
+              "world.net.3.weight",
+              "world.net.3.bias",
+              "world.net.4.weight",
+              "world.net.4.bias",
+              "world.net.6.weight",
+              "world.net.6.bias"
+            ]
+          }
+        }
+      },
+      "export": {
+        "actor_dimension": 64,
+        "critic_dimension": 276,
+        "torchscript_reload_error_initial": 0.0,
+        "torchscript_reload_error_after_resume": 0.0,
+        "torchscript_vs_restored_checkpoint_error": 0.0,
+        "onnx_vs_torchscript_sdk_order_max_abs_error": 7.62939453125e-06,
+        "action_package_verifier_status": "passed",
+        "action_package_verifier_warnings": [
+          "Unknown runtime field: from_frame",
+          "Unknown runtime field: to_frame"
+        ],
+        "action_package_zip": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/issue08-supermimic-isaac-1.0.0.go2pkg.zip",
+        "policy_onnx_sha256": "ca42d3c7942366148ad989d382fd00db95d05eaf19b6f9f23ea611c595c7262c"
+      },
+      "run_directories": {
+        "initial": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/supermimic_go2/issue08-supermimic-isaac",
+        "resume": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/supermimic_go2/issue08-supermimic-isaac-resume"
+      }
+    },
+    {
+      "key": "supermimic_warp",
+      "algorithm": "supermimic",
+      "backend": "mujoco_warp",
+      "experiment": "supermimic_go2_warp",
+      "source_fingerprint_sha256": "d34f7320ca06f8d2caecc1dc43982121bcbcb6822d883806edf77531bbe410aa",
+      "rollout": {
+        "environments": 2,
+        "control_steps_per_env": 2,
+        "initial_vector_steps": 2,
+        "initial_real_transitions": 4,
+        "initial_actor_updates": 2,
+        "initial_critic_updates": 2,
+        "initial_world_updates": 2,
+        "nonzero_initial_gradient_norms": {
+          "world_grad": 0.3989553451538086,
+          "actor_grad": 0.16481034457683563,
+          "critic_grad": 0.9759427309036255
+        }
+      },
+      "independent_process_resume": {
+        "mode": "full",
+        "checkpoint_iterations": [
+          1,
+          2
+        ],
+        "checkpoint_source": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/supermimic_go2_warp/issue08-supermimic-warp/checkpoint_1.pt",
+        "cumulative_real_transitions": 8,
+        "cumulative_vector_steps": 4,
+        "cumulative_world_updates": 4,
+        "cumulative_actor_updates": 4,
+        "cumulative_critic_updates": 4,
+        "checkpoint_parameter_deltas": {
+          "actor": {
+            "changed_trainable_tensors": 6,
+            "total_trainable_tensors": 6,
+            "max_abs_delta": 0.0020033642649650574,
+            "changed_names": [
+              "actor.net.0.weight",
+              "actor.net.0.bias",
+              "actor.net.2.weight",
+              "actor.net.2.bias",
+              "actor.net.4.weight",
+              "actor.net.4.bias"
+            ]
+          },
+          "critic": {
+            "changed_trainable_tensors": 6,
+            "total_trainable_tensors": 6,
+            "max_abs_delta": 0.001845019869506359,
+            "changed_names": [
+              "critic.net.0.weight",
+              "critic.net.0.bias",
+              "critic.net.2.weight",
+              "critic.net.2.bias",
+              "critic.net.4.weight",
+              "critic.net.4.bias"
+            ]
+          },
+          "world": {
+            "changed_trainable_tensors": 10,
+            "total_trainable_tensors": 10,
+            "max_abs_delta": 0.0020073188934475183,
+            "changed_names": [
+              "world.net.0.weight",
+              "world.net.0.bias",
+              "world.net.1.weight",
+              "world.net.1.bias",
+              "world.net.3.weight",
+              "world.net.3.bias",
+              "world.net.4.weight",
+              "world.net.4.bias",
+              "world.net.6.weight",
+              "world.net.6.bias"
+            ]
+          }
+        }
+      },
+      "export": {
+        "actor_dimension": 64,
+        "critic_dimension": 253,
+        "torchscript_reload_error_initial": 0.0,
+        "torchscript_reload_error_after_resume": 0.0,
+        "torchscript_vs_restored_checkpoint_error": 0.0,
+        "onnx_vs_torchscript_sdk_order_max_abs_error": 6.67572021484375e-06,
+        "action_package_verifier_status": "passed",
+        "action_package_verifier_warnings": [
+          "Unknown runtime field: from_frame",
+          "Unknown runtime field: to_frame"
+        ],
+        "action_package_zip": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/packages/issue08-supermimic-warp-1.0.0.go2pkg.zip",
+        "policy_onnx_sha256": "6ecc13a0fdb0cb299833cafe67374af9a1f7cc85220c408c7b6faaac2c8b4ae5"
+      },
+      "run_directories": {
+        "initial": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/supermimic_go2_warp/issue08-supermimic-warp",
+        "resume": "/tmp/opencode/issue08-acceptance-20261127-d34f7320-final/supermimic_go2_warp/issue08-supermimic-warp-resume"
+      }
+    }
+  ],
+  "runtime_verification": {
+    "contract_dir": "/home/donquiheto/work/lowlevel-runtime/contracts/action-package/v1",
+    "contract_sha256": "52e011f10b2c1deb2fd1efc5a3079f0ba297e2666c70110b97919b10c4c135f5",
+    "verifier": "/home/donquiheto/work/lowlevel-runtime/output/rlinfra-v1-verifier/motion_policy_check",
+    "verifier_sha256": "faad39ac98c54687ba5dcffbc403e2115a3c4405faa020688d7a37dc67286ec7",
+    "all_four_passed": true
+  },
+  "regression_tests": {
+    "evidence": "test-evidence.json",
+    "full_suite": {
+      "command": "CONDA_PREFIX=/home/donquiheto/miniconda3/envs/env_isaaclab /home/donquiheto/miniconda3/envs/env_isaaclab/bin/python -m pytest -q",
+      "result": "passed",
+      "passed": 441,
+      "skipped": 9,
+      "subtests_passed": 11,
+      "note": "Skipped tests are reported separately and are not counted as passing acceptance checks."
+    },
+    "focused_acceptance": {
+      "command": "TRACKING_GPU_TESTS=1 CONDA_PREFIX=/home/donquiheto/miniconda3/envs/env_isaaclab /home/donquiheto/miniconda3/envs/env_isaaclab/bin/python -m pytest -q tests/tracking/test_composable_entry.py tests/tracking/test_go2_shared.py tests/tracking/test_mujoco_warp_go2.py tests/learning/test_numpy_observation_parity.py tests/learning/test_observation_presets_parity.py",
+      "result": "passed",
+      "passed": 59,
+      "skipped": 0,
+      "coverage": [
+        "named physical/predicted ReferenceTrackingTask parity",
+        "Go2 reference coordinates and standard named joint order",
+        "Warp reset state and zeroed raw/executed action history",
+        "termination boundary and timeout semantics",
+        "reference yaw sin/cos and xy sign/frame numeric parity",
+        "explicit history/future/yaw/xy layout, replay and imagined history advancement",
+        "NumPy/Torch and inference observation layout parity",
+        "two real CUDA MuJoCo Warp compositions (ordinary and parameterized history/future layout)"
+      ]
+    },
+    "git_diff_check": "passed"
+  },
+  "known_limits": [
+    "MuJoCo 3.11.0 does not expose mujoco.Renderer and the classic Renderer import is unavailable because glfw is not installed. The test-only fake-renderer compatibility check passes; this does not establish native video rendering.",
+    "The official runtime verifier reports two non-fatal warnings for unknown runtime fields from_frame/to_frame on each package; status is passed and errors are empty.",
+    "Isaac Lab emitted unresolved visual prim reference warnings while creating scenes, but both Isaac Lab training and independent resume processes started and completed physics rollouts. No visual-rendering claim is made.",
+    "The full repository suite reports 9 skips; these are not counted as passes. GPU-gated composition checks were explicitly enabled and passed in the focused run."
+  ],
+  "evidence_files": {
+    "source_manifest": "source-manifest.json",
+    "cli_runs": "cli-runs.json",
+    "checkpoint_comparison": "checkpoint-comparison.json",
+    "package_verification": "package-verification.json",
+    "onnx_parity": "onnx-parity.json",
+    "test_evidence": "test-evidence.json",
+    "environment": "environment.json"
+  },
+  "implementation_adjustments": [
+    {
+      "issue": "MuJoCo Warp package export lacked trained motion hashes in policy metadata.",
+      "change": "Preserve the metadata returned by preflight and merge the backend-resolved interface into it in rl_infra/learning/runtime/go2/mujoco_warp_runner.py.",
+      "validation": "Reran all four training and independent-resume CLI processes, checkpoint comparisons, TorchScript/ONNX exports, and official verifier runs under the final source fingerprint."
+    },
+    {
+      "issue": "MuJoCo 3.11 test monkeypatch assumed top-level mujoco.Renderer existed and lazy NumPy testing import observed the test subprocess mock.",
+      "change": "Install the fake Renderer with raising=False and eagerly import NumPy testing in tests/backends/test_reference_ghost.py.",
+      "validation": "Full suite passed 441 tests; native renderer remains unavailable because glfw is absent."
+    }
+  ]
+}

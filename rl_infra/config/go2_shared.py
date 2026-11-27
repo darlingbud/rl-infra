@@ -69,17 +69,10 @@ def validate(c):
     check(math.isfinite(e.poll_interval_s) and e.poll_interval_s > 0,
           'evaluation.parallel.poll_interval_s','positive finite value required')
     check(type(e.seed) is int and 0 <= e.seed < 2**32,'evaluation.parallel.seed','uint32 required')
-    check(c.task.provider=='reference_tracking','task.provider','Go2 shared runtime supports reference tracking only')
+    from rl_infra.learning.runtime.composition import registered_training_names
+    check(c.task.provider in registered_training_names()['tasks'],
+          'task.provider','Go2 shared runtime requires a registered task')
     check(c.runtime == 'go2_shared', 'runtime', 'expected go2_shared')
-    # Explicit first integration contract. Other presets remain available in the
-    # native PPO runtime; there is no hidden history truncation here.
-    check(c.observation.history_length == 1 and not c.observation.actor_history_terms
-          and not c.observation.critic_history_terms and not c.observation.future_reference_offsets,
-          'observation', 'go2_shared currently requires single-frame Mimic')
-    check(not c.assistive_wrench.enabled and c.motion.chain == 'none',
-          'task', 'go2_shared does not yet support assistance or clip chaining')
-    check(not c.randomization.enabled, 'randomization.enabled',
-          'first Go2 world-model integration requires nominal physics; DR acceptance is pending')
     check(c.train.resume_mode in ('none', 'full'), 'train.resume_mode', 'go2_shared supports none/full')
     check(c.algorithm.schedule == 'fixed', 'algorithm.schedule', 'go2_shared requires fixed learning rate')
     check(c.network.noise_std_mode == 'fixed', 'network.noise_std_mode', 'shared comparison uses fixed exploration')

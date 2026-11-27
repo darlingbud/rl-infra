@@ -1,0 +1,681 @@
+"""MuJoCo Warp adapter for the shared Go2 reference-tracking composition.
+
+This module owns physical model construction, reset and stepping. Task formulas,
+observation assembly, reward kernels and the PPO learner remain backend-neutral.
+"""
+from pathlib import Path
+from types import SimpleNamespace
+
+import torch
+
+from rl_infra.environment.robot.state import RobotState
+from rl_infra.environment.task.reference_tracking.task import ReferenceTrackingTask
+from rl_infra.learning.action.residual import history_value
+from rl_infra.learning.observation.assembler import (
+    ObservationAssembler,
+    reference_state,
+)
+from rl_infra.learning.observation.spec import widths
+from rl_infra.learning.reward.tracking import evaluate
+
+
+class MujocoWarpGo2Adapter:
+    """Batched physical adapter implementing the shared Go2 task seam."""
+
+    def __init__(self, config, motion, model_manifest, output_dir, *, robot_asset=None):
+        self.c = config
+        self.motion = motion
+        self.device = torch.device(config.machine.device)
+        self.warp_device = str(self.device)
+        self.N = int(config.train.num_envs)
+        self.n = len(config.robot.joint_names)
+        self.step_dt = float(config.sim.dt * config.sim.decimation)
+        self.sample_dt = 1.0 / float(motion.arrays["fps"])
+        self.output_dir = Path(output_dir)
+        self.model_manifest = Path(model_manifest)
+        self.robot_asset = robot_asset
+        self._validate_capabilities()
+
+        if self.device.type != "cuda" or not torch.cuda.is_available():
+            raise RuntimeError("MuJoCo Warp Go2 requires a usable CUDA device")
+
+        import mujoco
+        import mujoco_warp as mjw
+        import warp as wp
+
+        self.mujoco, self.mjw, self.wp = mujoco, mjw, wp
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        model = self._build_model()
+        from rl_infra.backends.mujoco.joint_mapping import JointMapping
+        self.mapping = JointMapping.from_model(model, self.c.robot.joint_names)
+        if self.mapping.base_qpos != 0 or self.mapping.base_qvel != 0:
+            raise ValueError("MuJoCo Warp Go2 requires a free base at generalized coordinates zero")
+        self.cpu_model = model
+        self.qi, self.vi, self.ai = (
+            self.mapping.torch_indices(self.device)[key]
+            for key in ("qpos_indices", "qvel_indices", "actuator_ids")
+        )
+
+        self.wp.init()
+        self.stream = wp.stream_from_torch(torch.cuda.current_stream(self.device))
+        with wp.ScopedDevice(self.warp_device), wp.ScopedStream(self.stream):
+            self.model = mjw.put_model(model)
+            self.model.opt.warn_overflow = 0
+            initial = mujoco.MjData(model)
+            initial.qpos[:3] = [0.0, 0.0, 1.0]
+            initial.qpos[list(self.mapping.qpos_indices)] = self.c.robot.standing_joint_pos
+            mujoco.mj_forward(model, initial)
+            self.data = mjw.put_data(model, initial, nworld=self.N, nconmax=128, njmax=768)
+        self.qpos, self.qvel, self.qacc, self.ctrl, self.actuator_force = (
+            wp.to_torch(value) for value in (
+                self.data.qpos, self.data.qvel, self.data.qacc,
+                self.data.ctrl, self.data.actuator_force,
+            )
+        )
+        self.xpos, self.xquat, self.cfrc_ext = (
+            wp.to_torch(value) for value in (self.data.xpos, self.data.xquat, self.data.cfrc_ext)
+        )
+        self._overflow_seen = torch.zeros(self.N, device=self.device, dtype=torch.int32)
+        overflow_types = getattr(mjw, "OverflowType", None)
+        if overflow_types is None:
+            from mujoco_warp._src.types import OverflowType as overflow_types
+        all_overflow_bits = 0
+        for flag in overflow_types:
+            all_overflow_bits |= int(flag)
+        solver_limits = 0
+        for name in ("ITERATIONS", "LS_ITERATIONS"):
+            flag = getattr(overflow_types, name, None)
+            if flag is not None:
+                solver_limits |= int(flag)
+        self._capacity_overflow_mask = all_overflow_bits & ~solver_limits
+
+        self.base_body_id = mujoco.mj_name2id(
+            model, mujoco.mjtObj.mjOBJ_BODY, self.asset["base_body_name"])
+        self.keybody_ids = tuple(
+            mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, name)
+            for name in self.c.robot.keybody_names
+        )
+        contact_by_name = {item["name"]: item for item in self.asset["contacts"]}
+        self.contact_body_ids = tuple(
+            mujoco.mj_name2id(
+                model, mujoco.mjtObj.mjOBJ_BODY, contact_by_name[name]["body_name"])
+            for name in self.c.robot.keybody_names
+        )
+        if self.base_body_id < 0 or any(i < 0 for i in self.keybody_ids + self.contact_body_ids):
+            raise ValueError("Configured base or foot bodies are absent from the MuJoCo model")
+
+        self.reference = motion.torch_arrays(self.device)
+        self.clip_starts = torch.as_tensor(motion.clip_starts, device=self.device, dtype=torch.long)
+        self.clip_frame_counts = torch.as_tensor(motion.frame_counts, device=self.device, dtype=torch.long)
+        self.clip_period_s = torch.as_tensor(
+            [clip.period_s for clip in motion.clips], device=self.device, dtype=torch.float32)
+        self.clip_periodic = torch.as_tensor(
+            [clip.periodic for clip in motion.clips], device=self.device, dtype=torch.bool)
+        self.base_index = motion.arrays["body_names"].tolist().index(self.asset["base_body_name"])
+        self.foot_reference_indices = tuple(
+            motion.arrays["body_names"].tolist().index(name)
+            for name in self.c.robot.keybody_names
+        )
+        self.contact_reference_indices = tuple(
+            motion.arrays["contact_names"].tolist().index(name)
+            for name in self.c.robot.keybody_names
+        )
+        self.shared_task = ReferenceTrackingTask(
+            self.c.task, self.c.termination, termination_kind=self.c.termination.kind,
+            base_index=self.base_index, keybody_indices=self.foot_reference_indices,
+            contact_indices=self.contact_reference_indices,
+        )
+
+        self.clip_ids = torch.zeros(self.N, device=self.device, dtype=torch.long)
+        self.start_frames = torch.zeros_like(self.clip_ids)
+        self.elapsed_steps = torch.zeros_like(self.clip_ids)
+        self.raw = torch.zeros(self.N, self.n, device=self.device)
+        self.previous = torch.zeros_like(self.raw)
+        self.tracking_rewards = torch.ones(
+            self.N, len(self.tracking_names), device=self.device)
+        self.rsi_similarity_sum = torch.zeros(self.N, device=self.device)
+        self.episode_steps = torch.zeros_like(self.clip_ids)
+        self.common_step_counter = 0
+        self.adaptive_sampler = None
+        from rl_infra.learning.initialization.sampling import TrackingSimilarity
+        self.tracking_similarity = TrackingSimilarity(self.reward_config, self.step_dt)
+        if self.c.initialization.start_mode == "adaptive":
+            from rl_infra.learning.initialization.sampling import AdaptiveFrameSampler
+            self.adaptive_sampler = AdaptiveFrameSampler(
+                motion.layout(), float(motion.arrays["fps"]), self.c.initialization, self.device)
+
+        self.lower, self.upper, self.effort = self._action_limits()
+        from rl_infra.learning.action.scale import resolve_scale
+        self.action_scale = torch.as_tensor(
+            resolve_scale(self.c.action.scale, self.c.robot.joint_names),
+            device=self.device, dtype=torch.float32,
+        )
+        self.context_names, self.context = self._make_context()
+        self.observation_sizes = widths(
+            self.n, len(self.c.robot.keybody_names), len(self.link_names),
+            len(self.collision_geom_ids), len(self.c.observation.future_reference_offsets),
+            len(self.tracking_names), self.c.observation.future_reference_terms,
+        )
+        self.observation_assembler = ObservationAssembler(
+            self.c.observation, self.observation_sizes, self.N, self.device)
+        self.max_episode_steps = int(
+            torch.ceil(torch.tensor(self.c.task.episode_length_s / self.step_dt)).item())
+        self.G_max = self.max_step_reward / max(1e-8, 1.0 - self.c.algorithm.gamma)
+        self.bin_G = torch.zeros(
+            self.motion.frame_count, device=self.device)
+        self.bin_w_avg = torch.full_like(
+            self.bin_G, 1.0 / max(1, self.motion.frame_count))
+        self._foot_position = self._keybody_positions().clone()
+        self._foot_velocity = torch.zeros(self.N, len(self.keybody_ids), 3, device=self.device)
+        self._cached_obs = None
+        self._last_components = None
+        self.transition_reward = (
+            self.reward_config.zest is not None
+            and self.reward_config.zest.input_semantics == "control_transition_v1"
+        )
+        if self.transition_reward:
+            from rl_infra.environment.robot.gains import resolve_gain
+            self.transition_kp = torch.as_tensor(
+                resolve_gain(self.c.robot.stiffness, self.c.robot.joint_names),
+                device=self.device)
+            self.transition_kd = torch.as_tensor(
+                resolve_gain(self.c.robot.damping, self.c.robot.joint_names),
+                device=self.device)
+
+    @property
+    def reward_config(self):
+        from omegaconf import OmegaConf
+        return OmegaConf.to_object(self.c.reward)
+
+    @property
+    def tracking_names(self):
+        from rl_infra.config.reward import tracking_names
+        return tracking_names(self.reward_config)
+
+    @property
+    def max_step_reward(self):
+        return sum(
+            term.weight for term in self.reward_config.terms.values()
+            if term.tracking and term.weight > 0
+        )
+
+    @property
+    def link_names(self):
+        return [
+            self.mujoco.mj_id2name(self.cpu_model, self.mujoco.mjtObj.mjOBJ_BODY, index)
+            or f"body_{index}"
+            for index in range(1, self.cpu_model.nbody)
+        ]
+
+    @property
+    def collision_geom_ids(self):
+        return tuple(
+            index for index in range(self.cpu_model.ngeom)
+            if self.cpu_model.geom_contype[index] or self.cpu_model.geom_conaffinity[index]
+        )
+
+    def _validate_capabilities(self):
+        from rl_infra.config.runtime import ConfigurationError
+        from rl_infra.learning.runtime.composition import preflight_training
+        try:
+            preflight_training(self.c)
+        except ValueError as exc:
+            raise ConfigurationError(str(exc)) from exc
+        if self.c.sim.physics_dt <= 0 or self.c.sim.control_substeps <= 0:
+            raise ConfigurationError("MuJoCo Warp requires positive physics_dt and control_substeps")
+        expected = self.c.sim.physics_dt * self.c.sim.control_substeps
+        if abs(expected - self.step_dt) > 1e-9:
+            raise ConfigurationError(
+                f"MuJoCo Warp control period {expected:g}s does not match task period {self.step_dt:g}s")
+        if not self.model_manifest or not self.model_manifest.is_file():
+            raise ConfigurationError(f"MuJoCo model manifest is missing: {self.model_manifest}")
+
+    def _build_model(self):
+        from rl_infra.backends.mujoco.model import inspect_model
+        from rl_infra.environment.robot.gains import resolve_gain
+        from rl_infra.environment.task.reference_tracking.native_model import build_native_model
+
+        self.asset = inspect_model(self.model_manifest)
+        if self.asset["robot_interface_id"] != self.c.robot.interface_id:
+            raise ValueError("MuJoCo model and configured robot interfaces differ")
+        armature = resolve_gain(self.c.sim.robot.armature, self.c.robot.joint_names, allow_zero=True)
+        frictionloss = resolve_gain(
+            self.c.sim.robot.models.mujoco.joint_friction,
+            self.c.robot.joint_names, allow_zero=True)
+        sim = SimpleNamespace(
+            physics_dt=float(self.c.sim.physics_dt),
+            integrator=str(self.c.sim.integrator),
+            impratio=float(self.c.sim.impratio),
+            cone=str(self.c.sim.cone),
+            solver_iterations=int(self.c.sim.solver_iterations),
+            solver_ls_iterations=int(self.c.sim.solver_ls_iterations),
+            multiccd=bool(self.c.sim.multiccd),
+            nativeccd=bool(self.c.sim.nativeccd),
+            self_collisions=bool(self.c.sim.self_collisions),
+            robot=SimpleNamespace(armature=armature, frictionloss=frictionloss),
+        )
+        return build_native_model(
+            self.model_manifest, self.output_dir / "go2_warp_native.xml",
+            robot=self.c.robot, sim=sim)
+
+    def _action_limits(self):
+        from rl_infra.environment.robot.gains import effort_limits
+        if self.robot_asset is None:
+            raise ValueError("Warp adapter requires the validated shared robot asset metadata")
+        asset = self.robot_asset
+        joints = [asset["joints"][name] for name in self.c.robot.joint_names]
+        lower = torch.tensor([joint["lower"] for joint in joints], device=self.device)
+        upper = torch.tensor([joint["upper"] for joint in joints], device=self.device)
+        center = (lower + upper) / 2
+        half = (upper - lower) * self.c.robot.soft_joint_limit_factor / 2
+        return (
+            center - half, center + half,
+            torch.tensor(effort_limits(self.c.robot, asset, self.c.robot.joint_names),
+                         device=self.device),
+        )
+
+    def _make_context(self):
+        nbody = self.cpu_model.nbody - 1
+        geom_ids = self.collision_geom_ids
+        masses = torch.as_tensor(
+            self.cpu_model.body_mass[1:].copy(), device=self.device, dtype=torch.float32)
+        geom_friction = self.cpu_model.geom_friction[list(geom_ids), 0]
+        # MuJoCo exposes one sliding-friction coefficient and no restitution
+        # coefficient. Keep that mapping explicit in policy metadata.
+        materials = torch.stack((
+            torch.as_tensor(geom_friction, device=self.device, dtype=torch.float32),
+            torch.as_tensor(geom_friction, device=self.device, dtype=torch.float32),
+            torch.zeros(len(geom_ids), device=self.device),
+        ), dim=-1).flatten()
+        from rl_infra.environment.robot.gains import resolve_gain
+        stiffness = torch.as_tensor(
+            resolve_gain(self.c.robot.stiffness, self.c.robot.joint_names),
+            device=self.device, dtype=torch.float32)
+        damping = torch.as_tensor(
+            resolve_gain(self.c.robot.damping, self.c.robot.joint_names),
+            device=self.device, dtype=torch.float32)
+        zeros = {
+            "dr_base_com_offset_b": torch.zeros(self.N, 3, device=self.device),
+            "dr_applied_base_delta_v_xy_w": torch.zeros(self.N, 2, device=self.device),
+            "dr_applied_foot_forces_w": torch.zeros(
+                self.N, 3 * len(self.c.robot.keybody_names), device=self.device),
+            "dr_observation_noise_std": torch.zeros(self.N, 4, device=self.device),
+            "dr_strength": torch.zeros(self.N, 1, device=self.device),
+        }
+        values = {
+            "dr_link_masses": masses.expand(self.N, nbody).clone(),
+            "dr_shape_materials": materials.expand(self.N, len(materials)).clone(),
+            "dr_joint_stiffness": stiffness.expand(self.N, self.n).clone(),
+            "dr_joint_damping": damping.expand(self.N, self.n).clone(),
+            **zeros,
+        }
+        return tuple(values), values
+
+    @property
+    def state_dim(self):
+        return sum(RobotState.field_widths(self.n).values())
+
+    @property
+    def context_dim(self):
+        return sum(value.shape[-1] for value in self.context.values())
+
+    def unpack(self, state):
+        widths_ = tuple(RobotState.field_widths(self.n).values())
+        return tuple(state.split(widths_, dim=-1))
+
+    def named_state(self, state):
+        return RobotState.from_tensor(state, self.n)
+
+    def _named_physical_state(self):
+        from rl_infra.environment.task.reference_tracking.rotations import quat_to_mat
+        quat = self.qpos[:, 3:7].clone()
+        rotation = quat_to_mat(quat)
+        angular = (
+            rotation @ self.qvel[:, 3:6].unsqueeze(-1)
+        ).squeeze(-1)
+        foot_force = self.cfrc_ext[:, self.contact_body_ids, 3:6].reshape(self.N, -1).clone()
+        return RobotState(
+            root_position_w=self.qpos[:, :3].clone(),
+            root_orientation_wxyz=quat,
+            root_linear_velocity_w=self.qvel[:, :3].clone(),
+            root_angular_velocity_w=angular,
+            joint_position=self.qpos[:, self.qi].clone(),
+            joint_velocity=self.qvel[:, self.vi].clone(),
+            joint_acceleration=self.qacc[:, self.vi].clone(),
+            joint_torque=self.actuator_force[:, self.ai].clone(),
+            base_contact_force_w=self.cfrc_ext[:, self.base_body_id, 3:6].clone(),
+            foot_contact_force_w=foot_force,
+        )
+
+    def capture(self):
+        return self._named_physical_state().to_tensor()
+
+    def context_tensor(self):
+        return torch.cat([self.context[name] for name in self.context_names], dim=-1)
+
+    def clock(self):
+        return torch.stack((
+            self.clip_ids.to(torch.float32),
+            self.start_frames.to(torch.float32) * self.sample_dt,
+            self.elapsed_steps.to(torch.float32),
+        ), dim=-1)
+
+    @staticmethod
+    def advance(clock, steps=1):
+        return clock + clock.new_tensor([0, 0, steps])
+
+    def _references(self, clock, *, observation=False):
+        from rl_infra.environment.motion.sampling import (
+            reference_times, sample_motion_state,
+        )
+        result = {}
+        clip_ids = clock[:, 0].long()
+        for clip_id in clip_ids.unique(sorted=True).tolist():
+            mask = clip_ids == clip_id
+            clip = self.motion.clips[clip_id]
+            start = int(self.motion.clip_starts[clip_id])
+            end = start + int(self.motion.frame_counts[clip_id])
+            arrays = {name: value[start:end] for name, value in self.reference.items()}
+            if observation:
+                values = reference_state(
+                    arrays, clock[mask, 1], clock[mask, 2], self.c.observation,
+                    self.step_dt, self.c.task.episode_length_s, self.sample_dt,
+                    self.base_index, periodic=clip.periodic,
+                )
+            else:
+                times = reference_times(
+                    clock[mask, 1], clock[mask, 2], [0], self.step_dt,
+                    self.c.task.episode_length_s, clip.period_s,
+                    periodic=clip.periodic, sample_dt=self.sample_dt,
+                )[:, 0]
+                values = sample_motion_state(arrays, times, self.sample_dt)
+            for name, value in values.items():
+                if name not in result:
+                    result[name] = value.new_zeros((len(clock),) + value.shape[1:])
+                result[name][mask] = value
+        return result
+
+    def _keybody_positions(self):
+        return self.xpos[:, self.keybody_ids].clone()
+
+    def bodies(self, state=None):
+        return (
+            self._keybody_positions(),
+            self.xquat[:, self.keybody_ids].clone(),
+            self._foot_velocity.clone(),
+        )
+
+    def terms(self, state, clock):
+        named = self.named_state(state)
+        position, orientation, _ = self.bodies(state)
+        reference = self._references(clock)
+        evaluation = self.shared_task.evaluate(
+            named, reference, position, orientation, named.base_contact_force_w)
+        return (
+            evaluation.current, evaluation.reference, self._foot_velocity.clone(),
+            evaluation.failed, evaluation.errors,
+        )
+
+    def action_target(self, action, clock):
+        from rl_infra.learning.action.tensor import action_target
+        from rl_infra.learning.action.residual import standing_pose
+        baseline = (
+            standing_pose(self.c.robot, self.c.robot.standing_joint_pos)
+            if self.c.action.kind == "default_pose_residual"
+            else self._references(self.advance(clock))["joint_pos"]
+        )
+        return action_target(
+            action, baseline, self.c.action, self.lower, self.upper,
+            scale=self.action_scale,
+        )
+
+    def _reset_action_target(self, reference_joint_position):
+        from rl_infra.learning.action.tensor import action_target
+        from rl_infra.learning.action.residual import standing_pose
+        baseline = (
+            standing_pose(self.c.robot, self.c.robot.standing_joint_pos)
+            if self.c.action.kind == "default_pose_residual"
+            else reference_joint_position
+        )
+        return action_target(
+            torch.zeros_like(reference_joint_position), baseline, self.c.action,
+            self.lower, self.upper, scale=self.action_scale,
+        )
+
+    def _reward(self, state, clock, action, previous, *, previous_joint_velocity=None):
+        current, reference, foot_velocity, failed, _ = self.terms(state, clock)
+        named = self.named_state(state)
+        foot_force = named.foot_contact_force_w.reshape(
+            self.N, len(self.c.robot.keybody_names), 3)
+        if self.reward_config.zest.input_semantics == "control_transition_v1":
+            if previous_joint_velocity is None:
+                raise ValueError("control_transition_v1 requires pre-transition joint velocity")
+            from rl_infra.learning.reward.control_transition import evaluate_transition
+            reward, components, tracking = evaluate_transition(
+                current, reference, history_value(action, self.c.action), previous,
+                previous_joint_velocity, self.action_target(action, self.advance(clock, -1)),
+                self.transition_kp, self.transition_kd, self.effort,
+                self.lower, self.upper, self.reward_config, self.step_dt,
+                termination=self.c.termination,
+            )
+        else:
+            reward, components, tracking = evaluate(
+                current, reference, history_value(action, self.c.action), previous,
+                named.joint_acceleration, named.joint_torque,
+                self.lower, self.upper, -self.effort, self.effort, failed,
+                self.reward_config, self.step_dt, foot_velocity_w=foot_velocity,
+                contact_force_w=foot_force, selected_tracking=self.tracking_names,
+            )
+        return reward, tracking, failed, components
+
+    def reward(self, state, clock, action, previous, *, previous_joint_velocity=None):
+        reward, tracking, failed, components = self._reward(
+            state, clock, action, previous,
+            previous_joint_velocity=previous_joint_velocity,
+        )
+        self._last_components = components
+        return reward, tracking, failed, {}
+
+    def survival(self, state, clock):
+        return (~self.terms(state, clock)[3]).to(state.dtype)
+
+    def truncated(self, clock):
+        from rl_infra.environment.motion.sampling import (
+            motion_end_mask, reference_times,
+        )
+        clip = clock[:, 0].long()
+        periods = self.clip_period_s[clip]
+        times = reference_times(
+            clock[:, 1], clock[:, 2], [0], self.step_dt,
+            self.c.task.episode_length_s, periods,
+            periodic=self.clip_periodic[clip], sample_dt=self.sample_dt,
+        )[:, 0]
+        frames = (times / self.sample_dt).floor().long().clamp(
+            max=self.clip_frame_counts[clip] - 1)
+        end = motion_end_mask(
+            frames, clip, self.clip_frame_counts, self.clip_periodic,
+            terminate_at_motion_end=self.c.task.terminate_at_motion_end,
+        )
+        return (clock[:, 2] >= self.max_episode_steps) | end
+
+    def _task_observations(self, state, clock, last_action, tracking, *, advance_history=False):
+        named = self.named_state(state)
+        reference = self._references(clock, observation=True)
+        positions, _, velocities = self.bodies(state)
+        phase = (
+            (clock[:, 1] + clock[:, 2] * self.step_dt)
+            .remainder(self.clip_period_s[clock[:, 0].long()])
+            / self.clip_period_s[clock[:, 0].long()]
+        )[:, None]
+        fields = self.shared_task.observations(
+            named, reference, history_value(last_action, self.c.action),
+            positions, velocities, named.base_contact_force_w,
+            named.foot_contact_force_w.reshape(
+                self.N, len(self.c.robot.keybody_names), 3),
+            tracking, phase, self.context,
+        )
+        organized = self.observation_assembler.assemble(
+            {"actor": fields, "critic": fields}, self.common_step_counter)
+        return {"policy": organized["actor"], "critic": organized["critic"]}
+
+    def observations(self, state, clock, last, context, tracking, *, history_state=None,
+                     advance_history=False, return_history=False):
+        if history_state is not None:
+            fields = self._observation_fields(state, clock, last, context, tracking)
+            organized, updated_history = self.observation_assembler.assemble_with_history(
+                {"actor": fields, "critic": fields},
+                history_state, advance_history=advance_history,
+            )
+            if return_history:
+                return organized["actor"], organized["critic"], updated_history
+            return organized["actor"], organized["critic"]
+        obs = self._task_observations(
+            state, clock, last, tracking, advance_history=advance_history)
+        if return_history:
+            return obs["policy"], obs["critic"], self.observation_assembler.snapshot()
+        return obs["policy"], obs["critic"]
+
+    def _observation_fields(self, state, clock, last, context, tracking):
+        named = self.named_state(state)
+        reference = self._references(clock, observation=True)
+        positions, _, velocities = self.bodies(state)
+        phase = (
+            (clock[:, 1] + clock[:, 2] * self.step_dt)
+            .remainder(self.clip_period_s[clock[:, 0].long()])
+            / self.clip_period_s[clock[:, 0].long()]
+        )[:, None]
+        context_fields = dict(zip(
+            self.context_names,
+            context.split([self.context[name].shape[-1] for name in self.context_names], dim=-1),
+        ))
+        return self.shared_task.observations(
+            named, reference, history_value(last, self.c.action),
+            positions, velocities, named.base_contact_force_w,
+            named.foot_contact_force_w.reshape(
+                self.N, len(self.c.robot.keybody_names), 3),
+            tracking, phase, context_fields,
+        )
+
+    def _sample_start_frames(self, count):
+        if self.adaptive_sampler is not None:
+            sampled = self.adaptive_sampler.sample(count)
+        elif self.c.initialization.start_mode == "random":
+            sampled = torch.randint(self.motion.frame_count, (count,), device=self.device)
+        else:
+            sampled = torch.zeros(count, device=self.device, dtype=torch.long)
+        return self.motion.locate(sampled)
+
+    def _reset_ids(self, ids):
+        if len(ids) == 0:
+            return
+        clip_ids, frames = self._sample_start_frames(len(ids))
+        self.clip_ids[ids] = clip_ids
+        self.start_frames[ids] = frames
+        self.elapsed_steps[ids] = 0
+        self.episode_steps[ids] = 0
+        self.rsi_similarity_sum[ids] = 0
+        rows = self.clip_starts[clip_ids] + frames
+        reference = self.reference
+        p = reference["body_pos_w"][rows, self.base_index]
+        quat = reference["body_quat_w"][rows, self.base_index]
+        velocity = reference["body_lin_vel_w"][rows, self.base_index]
+        angular_world = reference["body_ang_vel_w"][rows, self.base_index]
+        from rl_infra.environment.task.reference_tracking.rotations import quat_to_mat
+        rotation = quat_to_mat(quat)
+        angular_local = (rotation.transpose(-1, -2) @ angular_world.unsqueeze(-1)).squeeze(-1)
+        q, qd = reference["joint_pos"][rows], reference["joint_vel"][rows]
+
+        mask = torch.zeros(self.N, device=self.device, dtype=torch.bool)
+        mask[ids] = True
+        with self.wp.ScopedDevice(self.warp_device), self.wp.ScopedStream(self.stream):
+            self.mjw.reset_data(self.model, self.data, self.wp.from_torch(mask))
+        self._overflow_seen[ids] = 0
+        self.qpos[ids, :3] = p
+        self.qpos[ids, 3:7] = quat
+        self.qpos[ids[:, None], self.qi] = q
+        self.qvel[ids, :3] = velocity
+        self.qvel[ids, 3:6] = angular_local
+        self.qvel[ids[:, None], self.vi] = qd
+        self.raw[ids] = 0
+        self.previous[ids] = 0
+        target = self._reset_action_target(q)
+        self.ctrl[ids[:, None], self.ai] = target[ids]
+        self.observation_assembler.reset(ids)
+        self.tracking_rewards[ids] = 1.
+        self._foot_velocity[ids] = 0
+        with self.wp.ScopedDevice(self.warp_device), self.wp.ScopedStream(self.stream):
+            self.mjw.forward(self.model, self.data)
+        self._foot_position[ids] = self._keybody_positions()[ids]
+
+    def reset(self):
+        self._reset_ids(torch.arange(self.N, device=self.device))
+        self._cached_obs = self._task_observations(
+            self.capture(), self.clock(), self.raw, self.tracking_rewards)
+        return self._cached_obs
+
+    def _record_adaptive_returns(self, ids, components):
+        if self.adaptive_sampler is None or len(ids) == 0:
+            return
+        score = (self.rsi_similarity_sum[ids] / self.max_episode_steps).clamp(0, 1)
+        self.adaptive_sampler.record(
+            self.clip_starts[self.clip_ids[ids]] + self.start_frames[ids], score)
+
+    @torch.no_grad()
+    def step(self, action):
+        previous_state = self._named_physical_state()
+        previous_position = self._keybody_positions()
+        action = action.to(device=self.device, dtype=torch.float32)
+        target = self.action_target(action, self.clock())
+        self.raw.copy_(action)
+        self.ctrl[:, self.ai] = target
+        with self.wp.ScopedDevice(self.warp_device), self.wp.ScopedStream(self.stream):
+            for _ in range(int(self.c.sim.control_substeps)):
+                self.mjw.step(self.model, self.data)
+                self._overflow_seen.bitwise_or_(self.wp.to_torch(self.data.overflow))
+        if bool(((self._overflow_seen & self._capacity_overflow_mask) != 0).any()):
+            raise RuntimeError(
+                "MuJoCo Warp contact/constraint capacity overflow: "
+                f"{self._overflow_seen.tolist()}")
+        self._foot_position = self._keybody_positions()
+        self._foot_velocity = (self._foot_position - previous_position) / self.step_dt
+
+        self.elapsed_steps += 1
+        self.episode_steps += 1
+        state = self.capture()
+        clock = self.clock()
+        previous_qd = previous_state.joint_velocity
+        reward, tracking, terminated, components = self._reward(
+            state, clock, action, self.previous,
+            previous_joint_velocity=previous_qd,
+        )
+        truncated = self.truncated(clock)
+        ended = terminated | truncated
+        self.tracking_rewards = tracking
+        self.rsi_similarity_sum += self.tracking_similarity(components)
+
+        self.common_step_counter += 1
+        terminal_obs = self._task_observations(state, clock, action, tracking)
+        next_critic = terminal_obs["critic"].clone()
+        ids = ended.nonzero().flatten()
+        self._record_adaptive_returns(ids, components)
+        self.previous = history_value(action, self.c.action)
+        self.observation_assembler.reset(ids)
+        self._reset_ids(ids)
+        self._cached_obs = self._task_observations(
+            self.capture(), self.clock(), self.raw, self.tracking_rewards)
+        extras = {
+            "next_critic": next_critic,
+            "ended": ended.clone(),
+            "components": components,
+            "state": state,
+            "clock": clock,
+        }
+        return self._cached_obs, reward, terminated, truncated, extras
+
+    def observation_history_snapshot(self):
+        return self.observation_assembler.snapshot()
+
+    def close(self):
+        # MuJoCo Warp owns CUDA arrays through Warp; releasing references is the
+        # simulator shutdown operation and does not affect the learner checkpoint.
+        self.data = self.model = None
