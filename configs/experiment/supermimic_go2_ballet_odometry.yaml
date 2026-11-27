@@ -1,0 +1,25 @@
+# @package _global_
+defaults:
+  - supermimic_go2_warp
+  - override /model/observation@observation: mimic_offsets
+  - _self_
+name: supermimic_go2_ballet_odometry
+motion:
+  bundle: assets/motions/go2_ballet_1125
+train:
+  num_envs: 256
+  steps_per_env: 16
+  iterations: 10000
+  save_interval: 100
+  checkpoint_interval_s: 900.0
+  iteration_mode: total
+  randomize_initial_episode_length: false
+algorithm:
+  odometry:
+    enabled: true
+    policy_gradient: false
+    truth_steps: 1000
+    ramp_steps: 10000
+evaluation:
+  parallel:
+    enabled: false
