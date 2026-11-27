@@ -81,7 +81,12 @@ def train(experiment, args, preflight_result):
             tracking0 = backend.tracking_rewards.clone()
             context = backend.context_tensor().clone()
             history = backend.observation_history_snapshot()
-            actor, critic = obs["policy"].clone(), obs["critic"].clone()
+            policy_observations = active_learner.policy_observation(
+                obs, state0, clock, backend)
+            actor, critic = (
+                policy_observations["policy"].clone(),
+                policy_observations["critic"].clone(),
+            )
             action, logp = active_learner.act(actor)
             next_obs, reward, terminated, _, extras = backend.step(action)
             transition = {

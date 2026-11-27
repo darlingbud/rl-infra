@@ -95,7 +95,12 @@ def train(experiment, args):
                 previous = history_value(env.raw, c.action).clone()
                 tracking0 = env.tracking_rewards.clone()
                 observation_history = task.observation_history_snapshot()
-                actor, critic = obs["policy"].clone(), obs["critic"].clone()
+                policy_observations = active_learner.policy_observation(
+                    obs, state0, clock, env)
+                actor, critic = (
+                    policy_observations["policy"].clone(),
+                    policy_observations["critic"].clone(),
+                )
                 action, logp = active_learner.act(actor)
                 next_obs, reward, terminated, _, _ = env.step(action)
                 terminal = observer.last

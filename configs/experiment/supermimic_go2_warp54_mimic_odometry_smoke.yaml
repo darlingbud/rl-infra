@@ -2,6 +2,7 @@
 # One-iteration Go2 Warp mechanism check through the registered public route.
 defaults:
   - supermimic_go2_warp
+  - override /model/observation@observation: mimic_offsets
   - _self_
 
 name: supermimic_go2_warp54_mimic_odometry_smoke

@@ -15,6 +15,7 @@ from rl_infra.learning.algorithm.go2_shared.replay import Replay
 from rl_infra.learning.algorithm.reference_ppo.learner import generalized_advantage
 from rl_infra.learning.metrics.tracking import RolloutMetrics
 from rl_infra.learning.runtime.go2.logging import record,value_diagnostics
+from rl_infra.learning.algorithm.supermimic.odometry import EpisodeInputSchedule
 
 
 def optimize(loss,optimizer,parameters,limit):
@@ -40,6 +41,7 @@ class Learner(nn.Module):
             self.opt_w=torch.optim.Adam(self.world.parameters(),lr=c.algorithm.learning_rate)
             self.replay=Replay(c.algorithm.model.replay_steps)
         self.odometry=None; self.odometry_layout=odometry_layout
+        self.input_schedule=None
         if c.algorithm.odometry.enabled:
             if odometry_layout is None:
                 raise ValueError('Enabled supervised odometry requires the resolved actor observation layout')
@@ -53,6 +55,15 @@ class Learner(nn.Module):
                 displacement_loss_weight=settings.displacement_loss_weight,
                 sequence_length=settings.sequence_length,
                 dt=c.sim.physics_dt*c.sim.control_substeps,device=device)
+            self.input_schedule=EpisodeInputSchedule(
+                num_envs=c.train.num_envs,
+                warmup_steps=c.algorithm.model.warmup_steps,
+                truth_steps=settings.truth_steps,
+                ramp_steps=settings.ramp_steps,
+                seed=c.train.seed,
+                device=device)
+        self.real_vector_steps=0
+        self._schedule_selection=None
         self.diagnostics_enabled=any(output.enabled for output in c.logging.values())
         self.world_updates=0; self.actor_updates=0; self.critic_updates=0
         self._rollout=[]
@@ -73,6 +84,47 @@ class Learner(nn.Module):
             transition['clock'][:,2] == 0,transition['ended'],
             actor_layout=self.odometry_layout)
         return {'Odometry/'+name:value for name,value in metrics.items()}
+
+    @torch.no_grad()
+    def policy_observation(self, observations, state, clock, backend):
+        """Select and hold each episode's tracking-error source before acting."""
+        if self.input_schedule is None:
+            return observations
+        from rl_infra.environment.robot.state import RobotState
+
+        physical = RobotState.from_tensor(state, self.task.n)
+        fresh = clock[:, 2] == 0
+        selection = self.input_schedule.select(
+            fresh, vector_steps=self.real_vector_steps)
+        self._schedule_selection = selection
+        ids = fresh.nonzero(as_tuple=False).flatten()
+        if ids.numel():
+            self.odometry.integrator.reset(
+                ids, physical.root_position_w[ids, :2])
+        predicted_position = (
+            self.odometry.integrator.origin_xy
+            + self.odometry.integrator.displacement
+        )
+        selected_position = torch.where(
+            selection.predicted[:, None],
+            predicted_position,
+            physical.root_position_w[:, :2],
+        )
+        if not selection.predicted.any():
+            return observations
+        return backend.with_tracking_position(observations, selected_position)
+
+    def _input_schedule_metrics(self):
+        selection=self._schedule_selection
+        if selection is None:
+            return {}
+        predicted=float(selection.predicted.float().mean())
+        return {
+            'Odometry/schedule_progress_steps':selection.progress_steps,
+            'Odometry/schedule_target_predicted_fraction':selection.target_fraction,
+            'Odometry/branch_predicted_fraction':predicted,
+            'Odometry/branch_truth_fraction':1.0-predicted,
+        }
 
     def distribution(self,obs):
         return Normal(self.actor(obs),self.c.network.init_noise_std)
@@ -266,12 +318,16 @@ class Learner(nn.Module):
     def observe_real_transition(self, transition, vector_steps):
         """Feed one backend-neutral real transition into this learner's update route."""
         odometry_metrics=self._observe_odometry(transition)
+        schedule_metrics=self._input_schedule_metrics()
         if self.world is not None:
             self._iteration_metrics=self.model_step(transition,vector_steps)
             self._iteration_metrics.update(odometry_metrics)
+            self._iteration_metrics.update(schedule_metrics)
+            self.real_vector_steps += 1
             return self._iteration_metrics
         self._rollout.append(transition)
-        return odometry_metrics
+        self.real_vector_steps += 1
+        return {**odometry_metrics,**schedule_metrics}
 
     def finish_iteration(self):
         """Complete the learner-specific update boundary for one shared iteration."""
@@ -287,10 +343,12 @@ class Learner(nn.Module):
         state=dict(networks=self.state_dict(),actor_optimizer=self.opt_a.state_dict(),
             critic_optimizer=self.opt_v.state_dict(),world_optimizer=None if self.opt_w is None else self.opt_w.state_dict(),
             replay=None if self.replay is None else self.replay.state_dict(),
-            counters=dict(world_updates=self.world_updates,actor_updates=self.actor_updates,critic_updates=self.critic_updates))
+            counters=dict(world_updates=self.world_updates,actor_updates=self.actor_updates,
+                critic_updates=self.critic_updates,real_vector_steps=self.real_vector_steps))
         if self.odometry is not None:
             state['odometry_estimator']=self.odometry.estimator.state_dict()
             state['odometry_optimizer']=self.odometry.optimizer.state_dict()
+            state['input_schedule']=self.input_schedule.state_dict()
         return state
 
     def restore(self,state):
@@ -303,6 +361,9 @@ class Learner(nn.Module):
                 raise ValueError('Checkpoint lacks supervised-odometry estimator or optimizer state')
             self.odometry.estimator.load_state_dict(state['odometry_estimator'])
             self.odometry.optimizer.load_state_dict(state['odometry_optimizer'])
+            if 'input_schedule' not in state:
+                raise ValueError('Checkpoint lacks predicted-input schedule state')
+            self.input_schedule.load_state_dict(state['input_schedule'])
         elif 'odometry_estimator' in state or 'odometry_optimizer' in state:
             raise ValueError('Checkpoint has supervised-odometry state but configuration disables odometry')
         for k,v in state['counters'].items(): setattr(self,k,v)

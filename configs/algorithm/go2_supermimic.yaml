@@ -11,6 +11,8 @@ odometry:
   velocity_loss_weight: 1.0
   displacement_loss_weight: 1.0
   sequence_length: 16
+  truth_steps: 1000
+  ramp_steps: 10000
 # Physical vector steps are the scheduling clock. One model update and one
 # imagined policy/value update per step after the respective warmups.
 model:

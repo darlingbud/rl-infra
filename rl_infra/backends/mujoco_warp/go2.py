@@ -518,6 +518,38 @@ class MujocoWarpGo2Adapter:
             {"actor": fields, "critic": fields}, self.common_step_counter)
         return {"policy": organized["actor"], "critic": organized["critic"]}
 
+    def with_tracking_position(self, observations, position_xy):
+        """Return policy observations using this state's requested XY estimate."""
+        from rl_infra.learning.observation.assembler import tracking_offsets
+
+        state = self._named_physical_state()
+        reference = self._references(self.clock(), observation=True)
+        position = state.root_position_w.clone()
+        position[:, :2] = torch.as_tensor(
+            position_xy, dtype=position.dtype, device=position.device
+        )
+        offsets = tracking_offsets(
+            position,
+            state.root_orientation_wxyz,
+            reference["reference_base_pos_w"],
+            reference["reference_base_quat_w"],
+        )["reference_base_position_error_xy"]
+        entry = next(
+            (
+                item
+                for item in self.observation_assembler.layouts["actor"]["terms"]
+                if item["name"] == "reference_base_position_error_xy"
+            ),
+            None,
+        )
+        if entry is None or entry["length"] != 2:
+            raise ValueError(
+                "Predicted odometry requires the actor reference position error field"
+            )
+        actor = observations["policy"].clone()
+        actor[:, entry["offset"] : entry["offset"] + 2] = offsets
+        return {**observations, "policy": actor}
+
     def observations(self, state, clock, last, context, tracking, *, history_state=None,
                      advance_history=False, return_history=False):
         if history_state is not None:

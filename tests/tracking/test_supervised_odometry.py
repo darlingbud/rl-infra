@@ -212,6 +212,8 @@ def test_go2_supermimic_public_composition_updates_odometry_from_a_real_transiti
     )
     saved = learner.training_state()
     assert "odometry_estimator" in saved and "odometry_optimizer" in saved
+    assert "input_schedule" in saved
+    assert saved["counters"]["real_vector_steps"] == 1
     restored = _learner(
         config,
         SimpleNamespace(**vars(task), observation_sizes=sizes),
@@ -221,6 +223,11 @@ def test_go2_supermimic_public_composition_updates_odometry_from_a_real_transiti
         },
     )
     restored.restore(saved)
+    assert restored.real_vector_steps == 1
+    assert torch.equal(
+        restored.input_schedule.generator.get_state(),
+        learner.input_schedule.generator.get_state(),
+    )
     for name, value in learner.odometry.estimator.state_dict().items():
         torch.testing.assert_close(
             value, restored.odometry.estimator.state_dict()[name])

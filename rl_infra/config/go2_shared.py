@@ -28,6 +28,8 @@ class SupervisedOdometry:
     velocity_loss_weight: float = 1.0
     displacement_loss_weight: float = 1.0
     sequence_length: int = 16
+    truth_steps: int = 1000
+    ramp_steps: int = 10000
 
 
 @dataclass
@@ -108,6 +110,9 @@ def validate(c):
               'algorithm.odometry.history_length', 'positive integer required')
         check(type(odometry.sequence_length) is int and odometry.sequence_length > 0,
               'algorithm.odometry.sequence_length', 'positive integer required')
+        for key in ('truth_steps', 'ramp_steps'):
+            check(type(odometry[key]) is int and odometry[key] >= 0,
+                  'algorithm.odometry.' + key, 'nonnegative integer required')
         check(bool(odometry.hidden_dims) and
               all(type(width) is int and width > 0 for width in odometry.hidden_dims),
               'algorithm.odometry.hidden_dims', 'positive layer widths required')
@@ -118,6 +123,12 @@ def validate(c):
                   'algorithm.odometry.' + key, 'nonnegative finite weight required')
         check(odometry.velocity_loss_weight + odometry.displacement_loss_weight > 0,
               'algorithm.odometry', 'at least one supervision loss weight must be positive')
+        check(
+            {'reference_yaw_error_sincos', 'reference_base_position_error_xy'}
+            <= set(c.observation.actor_terms),
+            'observation.actor_terms',
+            'predicted odometry requires reference yaw and position tracking errors',
+        )
     m=c.algorithm.model
     if m is None:
         check(c.algorithm.name == 'mimic_ppo','algorithm.model','SuperMimic requires a model/replay/sampling recipe')

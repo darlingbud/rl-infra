@@ -1,7 +1,81 @@
 """Supervised horizontal odometry primitives for physical SuperMimic samples."""
 
+from dataclasses import dataclass
+
 import torch
 from torch import nn
+
+
+@dataclass(frozen=True)
+class ScheduleSelection:
+    predicted: torch.Tensor
+    progress_steps: int
+    target_fraction: float
+
+
+class EpisodeInputSchedule:
+    """Reproducible, per-episode truth/prediction branch selection."""
+
+    def __init__(
+        self, *, num_envs, warmup_steps, truth_steps, ramp_steps, seed, device
+    ):
+        for name, value in (
+            ("num_envs", num_envs),
+            ("warmup_steps", warmup_steps),
+            ("truth_steps", truth_steps),
+            ("ramp_steps", ramp_steps),
+            ("seed", seed),
+        ):
+            if type(value) is not int or value < (1 if name == "num_envs" else 0):
+                raise ValueError(f"{name} must be a nonnegative integer")
+        self.num_envs = num_envs
+        self.warmup_steps = warmup_steps
+        self.truth_steps = truth_steps
+        self.ramp_steps = ramp_steps
+        self.device = torch.device(device)
+        self.predicted = torch.zeros(num_envs, dtype=torch.bool, device=self.device)
+        self.generator = torch.Generator(device="cpu").manual_seed(seed)
+
+    def target_fraction(self, vector_steps):
+        if type(vector_steps) is not int or vector_steps < 0:
+            raise ValueError("vector_steps must be a nonnegative integer")
+        progress = max(0, vector_steps - self.warmup_steps)
+        if vector_steps < self.warmup_steps or progress < self.truth_steps:
+            fraction = 0.0
+        elif self.ramp_steps == 0:
+            fraction = 1.0
+        elif progress == self.truth_steps:
+            fraction = 0.0
+        else:
+            fraction = min(1.0, (progress - self.truth_steps) / self.ramp_steps)
+        return progress, fraction
+
+    @torch.no_grad()
+    def select(self, fresh, *, vector_steps):
+        fresh = torch.as_tensor(fresh, dtype=torch.bool, device=self.device)
+        if fresh.shape != (self.num_envs,):
+            raise ValueError("fresh must contain one episode-start flag per environment")
+        progress, fraction = self.target_fraction(vector_steps)
+        ids = fresh.nonzero(as_tuple=False).flatten()
+        if ids.numel():
+            draws = torch.rand(ids.numel(), generator=self.generator)
+            self.predicted[ids] = draws.to(self.device) < fraction
+        return ScheduleSelection(self.predicted.clone(), progress, fraction)
+
+    def state_dict(self):
+        return {
+            "predicted": self.predicted.clone(),
+            "generator_state": self.generator.get_state(),
+        }
+
+    def load_state_dict(self, state):
+        predicted = torch.as_tensor(
+            state["predicted"], dtype=torch.bool, device=self.device
+        )
+        if predicted.shape != (self.num_envs,):
+            raise ValueError("saved input schedule branch count does not match num_envs")
+        self.predicted.copy_(predicted)
+        self.generator.set_state(state["generator_state"].cpu())
 
 
 class VelocityEstimator(nn.Module):
