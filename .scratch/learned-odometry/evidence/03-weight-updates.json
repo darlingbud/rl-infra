@@ -1,0 +1,22 @@
+{
+  "off": {
+    "policy_max_weight_delta": 0.0029917359352111816,
+    "estimator_max_weight_delta": 0.002849385142326355,
+    "counters": {
+      "world_updates": 6,
+      "actor_updates": 6,
+      "critic_updates": 6,
+      "real_vector_steps": 6
+    }
+  },
+  "on": {
+    "policy_max_weight_delta": 0.002991706132888794,
+    "estimator_max_weight_delta": 0.004095353186130524,
+    "counters": {
+      "world_updates": 6,
+      "actor_updates": 6,
+      "critic_updates": 6,
+      "real_vector_steps": 6
+    }
+  }
+}

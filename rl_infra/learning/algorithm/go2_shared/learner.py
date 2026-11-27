@@ -42,11 +42,14 @@ class Learner(nn.Module):
             self.replay=Replay(c.algorithm.model.replay_steps)
         self.odometry=None; self.odometry_layout=odometry_layout
         self.input_schedule=None
+        self.policy_gradient=False
+        self._pending_odometry_context=None
         if c.algorithm.odometry.enabled:
             if odometry_layout is None:
                 raise ValueError('Enabled supervised odometry requires the resolved actor observation layout')
             from rl_infra.learning.algorithm.supermimic.odometry import SupervisedOdometry
             settings=c.algorithm.odometry
+            self.policy_gradient=settings.policy_gradient
             self.odometry=SupervisedOdometry(
                 num_envs=c.train.num_envs,num_joints=task.n,
                 history_length=settings.history_length,hidden_dims=list(settings.hidden_dims),
@@ -86,11 +89,13 @@ class Learner(nn.Module):
         return {'Odometry/'+name:value for name,value in metrics.items()}
 
     @torch.no_grad()
-    def policy_observation(self, observations, state, clock, backend):
+    def policy_observation(self, observations, state, clock, backend, *,
+                           previous_action=None):
         """Select and hold each episode's tracking-error source before acting."""
         if self.input_schedule is None:
             return observations
         from rl_infra.environment.robot.state import RobotState
+        from rl_infra.learning.algorithm.supermimic.odometry import odometry_features
 
         physical = RobotState.from_tensor(state, self.task.n)
         fresh = clock[:, 2] == 0
@@ -101,6 +106,14 @@ class Learner(nn.Module):
         if ids.numel():
             self.odometry.integrator.reset(
                 ids, physical.root_position_w[ids, :2])
+            if previous_action is None:
+                previous_action = torch.zeros(
+                    self.c.train.num_envs, self.task.n, device=state.device)
+            features = odometry_features(
+                observations["policy"], previous_action, self.task.n,
+                actor_layout=self.odometry_layout)
+            self.odometry.history[ids] = features[ids, None].expand(
+                -1, self.odometry.history_length, -1)
         predicted_position = (
             self.odometry.integrator.origin_xy
             + self.odometry.integrator.displacement
@@ -110,9 +123,103 @@ class Learner(nn.Module):
             predicted_position,
             physical.root_position_w[:, :2],
         )
+        policy_displacement_before = self.odometry.integrator.displacement.clone()
+        policy_yaw = torch.zeros_like(self.odometry.trajectory_coordinate_count)
+        policy_valid = torch.zeros_like(fresh)
+        for index, records in enumerate(self.odometry.sequences):
+            if not fresh[index] and records:
+                policy_displacement_before[index] = records[-1]["predicted_before"]
+                policy_yaw[index] = records[-1]["yaw"]
+                policy_valid[index] = True
+        self._pending_odometry_context = {
+            "odometry_history": self.odometry.history.detach().clone(),
+            "odometry_origin": self.odometry.integrator.origin_xy.detach().clone(),
+            "odometry_displacement": self.odometry.integrator.displacement.detach().clone(),
+            "odometry_predicted": selection.predicted.detach().clone(),
+            "odometry_selected_position": selected_position.detach().clone(),
+            "odometry_policy_displacement_before": policy_displacement_before.detach().clone(),
+            "odometry_policy_yaw": policy_yaw.detach().clone(),
+            "odometry_policy_valid": policy_valid.detach().clone(),
+            "odometry_policy_history": self.odometry.history.detach().clone(),
+        }
         if not selection.predicted.any():
             return observations
         return backend.with_tracking_position(observations, selected_position)
+
+    def _shift_tracking_position(self, observations, state, delta_xy):
+        """Shift the actor XY tracking error by a world-frame position delta."""
+        from rl_infra.environment.robot.state import RobotState
+
+        terms = {
+            term["name"]: term for term in self.odometry_layout["terms"]
+        }
+        position = terms.get("reference_base_position_error_xy")
+        yaw_error = terms.get("reference_yaw_error_sincos")
+        if position is None or yaw_error is None:
+            raise ValueError(
+                "Policy-gradient odometry requires reference yaw and XY tracking fields"
+            )
+        actor = observations
+        physical = RobotState.from_tensor(state, self.task.n)
+        w, x, y, z = physical.root_orientation_wxyz.unbind(-1)
+        actual_yaw = torch.atan2(
+            2 * (w * z + x * y), 1 - 2 * (y.square() + z.square()))
+        yaw_start = yaw_error["offset"]
+        reference_yaw_error = torch.atan2(
+            actor[..., yaw_start], actor[..., yaw_start + 1])
+        heading = actual_yaw + reference_yaw_error
+        cosine, sine = heading.cos(), heading.sin()
+        delta = delta_xy
+        offset = torch.stack(
+            (cosine * delta[..., 0] + sine * delta[..., 1],
+             -sine * delta[..., 0] + cosine * delta[..., 1]),
+            dim=-1,
+        )
+        start = position["offset"]
+        return torch.cat(
+            (
+                actor[..., :start],
+                actor[..., start : start + 2] + offset,
+                actor[..., start + 2 :],
+            ),
+            dim=-1,
+        )
+
+    def _with_estimated_tracking_position(self, observations, state, position_xy):
+        from rl_infra.environment.robot.state import RobotState
+
+        physical = RobotState.from_tensor(state, self.task.n)
+        return self._shift_tracking_position(
+            observations, state, position_xy - physical.root_position_w[..., :2])
+
+    def _advance_imagined_odometry(self, state, actor, previous, history,
+                                   displacement, origin, predicted):
+        """Advance a private imagined estimate; never mutates real-episode state."""
+        from rl_infra.learning.algorithm.supermimic.odometry import odometry_features
+        from rl_infra.environment.robot.state import RobotState
+
+        feature = odometry_features(
+            actor, previous, self.task.n, actor_layout=self.odometry_layout)
+        history = torch.cat((history[:, 1:], feature[:, None]), dim=1)
+        velocity = self.odometry.estimator(history)
+        if not self.policy_gradient:
+            velocity = velocity.detach()
+        physical = RobotState.from_tensor(state, self.task.n)
+        w, x, y, z = physical.root_orientation_wxyz.unbind(-1)
+        yaw = torch.atan2(
+            2 * (w * z + x * y), 1 - 2 * (y.square() + z.square()))
+        cosine, sine = yaw.cos(), yaw.sin()
+        world_velocity = torch.stack(
+            (cosine * velocity[:, 0] - sine * velocity[:, 1],
+             sine * velocity[:, 0] + cosine * velocity[:, 1]),
+            dim=-1,
+        )
+        displacement = displacement + world_velocity * (
+            self.c.sim.physics_dt * self.c.sim.control_substeps)
+        estimated_position = origin + displacement
+        return history, displacement, torch.where(
+            predicted[:, None], estimated_position,
+            physical.root_position_w[..., :2])
 
     def _input_schedule_metrics(self):
         selection=self._schedule_selection
@@ -227,6 +334,46 @@ class Learner(nn.Module):
         s=b['s0'][0]; clock=b['clock'][0]; prev=b['previous'][0]
         ctx=b['context'][0]; tracking=b['tracking0'][0]
         obs=b['actor'][0]; cx=b['critic'][0]
+        if self.odometry is not None:
+            required = {
+                "odometry_history", "odometry_origin",
+                "odometry_displacement", "odometry_predicted",
+                "odometry_selected_position", "odometry_policy_history",
+                "odometry_policy_displacement_before", "odometry_policy_yaw",
+                "odometry_policy_valid",
+            }
+            missing = required - b.keys()
+            if missing:
+                raise ValueError(
+                    "Replay lacks imagined odometry start state: "
+                    + ", ".join(sorted(missing))
+                )
+            odometry_history = b["odometry_history"][0]
+            odometry_origin = b["odometry_origin"][0]
+            odometry_displacement = b["odometry_displacement"][0]
+            odometry_predicted = b["odometry_predicted"][0].bool()
+            selected_position = b["odometry_selected_position"][0]
+            policy_history = b["odometry_policy_history"][0]
+            policy_displacement_before = b[
+                "odometry_policy_displacement_before"][0]
+            policy_yaw = b["odometry_policy_yaw"][0]
+            policy_valid = b["odometry_policy_valid"][0].bool()
+            if self.policy_gradient and odometry_predicted.any():
+                velocity = self.odometry.estimator(policy_history)
+                cosine, sine = policy_yaw.cos(), policy_yaw.sin()
+                world_velocity = torch.stack(
+                    (cosine * velocity[:, 0] - sine * velocity[:, 1],
+                     sine * velocity[:, 0] + cosine * velocity[:, 1]),
+                    dim=-1,
+                )
+                candidate_position = odometry_origin + policy_displacement_before + (
+                    world_velocity
+                    * (self.c.sim.physics_dt * self.c.sim.control_substeps)
+                )
+                delta = candidate_position - candidate_position.detach()
+                active = odometry_predicted & policy_valid
+                delta = torch.where(active[:, None], delta, torch.zeros_like(delta))
+                obs = self._shift_tracking_position(obs, s, delta)
         history_state = {
             group:b[group+'_history'][0]
             for group in ('actor','critic') if group+'_history' in b
@@ -240,10 +387,14 @@ class Learner(nn.Module):
                 effective_steps=torch.zeros_like(survival)
                 reward_return=torch.zeros_like(survival)
                 bootstrap_return=torch.zeros_like(survival)
+            self.opt_a.zero_grad(set_to_none=True)
+            if self.odometry is not None:
+                self.odometry.optimizer.zero_grad(set_to_none=True)
             for t in range(m.imagination_horizon):
                 critic_inputs.append(cx.detach())
                 act=self.actor(obs)
                 previous_qd=self.task.unpack(s)[5]
+                odometry_state, odometry_actor, odometry_previous = s, obs, prev
                 s=self.world.step(s,act,ctx,clock); clock=self.task.advance(clock)
                 reward,tracking,failed,_=self.task.reward(s,clock,act,prev,previous_joint_velocity=previous_qd)
                 cont=self.task.survival(s,clock)
@@ -253,6 +404,20 @@ class Learner(nn.Module):
                 obs,cx1,history_state=self.task.observations(
                     s,clock,act,ctx,tracking,history_state=history_state,
                     advance_history=True,return_history=True)
+                if self.odometry is not None:
+                    (odometry_history, odometry_displacement,
+                     estimated_position) = self._advance_imagined_odometry(
+                        odometry_state,
+                        odometry_actor,
+                        odometry_previous,
+                        odometry_history,
+                        odometry_displacement,
+                        odometry_origin,
+                        odometry_predicted,
+                    )
+                    if odometry_predicted.any():
+                        obs = self._with_estimated_tracking_position(
+                            obs, s, estimated_position)
                 reward_term=(a.gamma**t)*survival*reward
                 bootstrap_term=(a.gamma**(t+1))*survival*cont*timeout*self.critic(cx1).squeeze(-1)
                 objective=objective+reward_term
@@ -281,7 +446,19 @@ class Learner(nn.Module):
                 record(diagnostics,'Imagination/effective_steps',effective_steps)
                 record(diagnostics,'Imagination/objective',objective)
             loss=-objective.mean()
-            grad=optimize(loss,self.opt_a,self.actor.parameters(),a.max_grad_norm)
+            if not torch.isfinite(loss):
+                raise FloatingPointError("Nonfinite imagined policy objective")
+            loss.backward()
+            grad=nn.utils.clip_grad_norm_(
+                self.actor.parameters(), a.max_grad_norm, error_if_nonfinite=True)
+            self.opt_a.step()
+            if self.odometry is not None and self.policy_gradient:
+                nn.utils.clip_grad_norm_(
+                    self.odometry.estimator.parameters(),
+                    a.max_grad_norm,
+                    error_if_nonfinite=True,
+                )
+                self.odometry.optimizer.step()
             self.actor_updates+=1
         finally:
             self.world.requires_grad_(True); self.critic.requires_grad_(True)
@@ -317,6 +494,30 @@ class Learner(nn.Module):
 
     def observe_real_transition(self, transition, vector_steps):
         """Feed one backend-neutral real transition into this learner's update route."""
+        if self.odometry is not None:
+            context = self._pending_odometry_context
+            self._pending_odometry_context = None
+            if context is None:
+                selection = self._schedule_selection
+                context = {
+                    "odometry_history": self.odometry.history.detach().clone(),
+                    "odometry_origin": self.odometry.integrator.origin_xy.detach().clone(),
+                    "odometry_displacement": self.odometry.integrator.displacement.detach().clone(),
+                    "odometry_predicted": (
+                        torch.zeros(self.c.train.num_envs, dtype=torch.bool,
+                                    device=self.odometry.device)
+                        if selection is None else selection.predicted.detach().clone()
+                    ),
+                    "odometry_selected_position": transition["s0"][:, :2].detach().clone(),
+                    "odometry_policy_history": self.odometry.history.detach().clone(),
+                    "odometry_policy_displacement_before": self.odometry.integrator.displacement.detach().clone(),
+                    "odometry_policy_yaw": torch.zeros(
+                        self.c.train.num_envs, device=self.odometry.device),
+                    "odometry_policy_valid": torch.zeros(
+                        self.c.train.num_envs, dtype=torch.bool,
+                        device=self.odometry.device),
+                }
+            transition.update(context)
         odometry_metrics=self._observe_odometry(transition)
         schedule_metrics=self._input_schedule_metrics()
         if self.world is not None:

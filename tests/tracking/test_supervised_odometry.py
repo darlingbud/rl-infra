@@ -1,4 +1,5 @@
 import torch
+import pytest
 
 
 def test_supervised_odometry_is_opt_in_and_rejects_unsupported_routes():
@@ -57,6 +58,26 @@ def test_go2_odometry_smoke_uses_the_supported_public_go2_training_route():
             "experiment=supermimic_go2",
             "algorithm.odometry.enabled=true",
         ])
+
+
+def test_policy_gradient_switch_is_explicit_and_defaults_off():
+    from rl_infra.config.runtime import compose_experiment
+
+    default = compose_experiment(overrides=[
+        "experiment=supermimic_go2_warp54_mimic_odometry_smoke",
+    ]).config.algorithm.odometry
+    enabled = compose_experiment(overrides=[
+        "experiment=supermimic_go2_warp54_mimic_odometry_smoke",
+        "algorithm.odometry.policy_gradient=true",
+    ]).config.algorithm.odometry
+    disabled = compose_experiment(overrides=[
+        "experiment=supermimic_go2_warp54_mimic_odometry_smoke",
+        "algorithm.odometry.policy_gradient=false",
+    ]).config.algorithm.odometry
+
+    assert default.policy_gradient is False
+    assert enabled.policy_gradient is True
+    assert disabled.policy_gradient is False
 
 
 def test_public_training_entry_dispatches_go2_odometry_recipe(monkeypatch):
@@ -142,7 +163,10 @@ def test_go2_odometry_features_select_only_named_actor_proprioception():
     )
 
 
-def test_go2_supermimic_public_composition_updates_odometry_from_a_real_transition():
+@pytest.mark.parametrize("policy_gradient", [False, True])
+def test_go2_supermimic_public_composition_updates_odometry_from_a_real_transition(
+    policy_gradient,
+):
     from types import SimpleNamespace
 
     from rl_infra.config.runtime import compose_experiment
@@ -152,6 +176,7 @@ def test_go2_supermimic_public_composition_updates_odometry_from_a_real_transiti
     experiment = compose_experiment(overrides=[
         "experiment=supermimic_go2_warp54_mimic_odometry_smoke",
         "machine.device=cpu",
+        f"algorithm.odometry.policy_gradient={str(policy_gradient).lower()}",
     ])
     config = experiment.config
     sizes = widths(
@@ -204,6 +229,7 @@ def test_go2_supermimic_public_composition_updates_odometry_from_a_real_transiti
 
     assert metrics["Odometry/velocity_loss"] > 0
     assert metrics["Odometry/displacement_loss"] >= 0
+    assert config.algorithm.odometry.policy_gradient is policy_gradient
     from rl_infra.infrastructure.logging.groups import unknown_groups
     assert unknown_groups(metrics) == []
     assert any(

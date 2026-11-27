@@ -134,6 +134,111 @@ def test_supermimic_imagination_advances_explicit_sparse_history():
     assert all(torch.isfinite(torch.tensor(value)) for value in metrics.values())
 
 
+@pytest.mark.parametrize("policy_gradient", [False, True])
+@pytest.mark.parametrize("predicted_branch", [False, True])
+@pytest.mark.parametrize("imagination_horizon", [1, 2])
+def test_imagined_policy_update_routes_estimator_gradient_without_coupling_real_supervision(
+    policy_gradient, predicted_branch, imagination_horizon,
+):
+    experiment = config(
+        "supermimic_go2_warp54_mimic_odometry_smoke",
+        extra=[
+            "machine.device=cpu",
+            f"algorithm.odometry.policy_gradient={str(policy_gradient).lower()}",
+            "algorithm.odometry.truth_steps=0",
+            "algorithm.odometry.ramp_steps=0",
+            "algorithm.model.warmup_steps=1",
+            "algorithm.model.world_window=1",
+            "algorithm.model.world_batch=4",
+            "algorithm.model.imagination_batch=4",
+            f"algorithm.model.imagination_horizon={imagination_horizon}",
+        ],
+    )
+    task = task_for(experiment)
+    state, clock = physical(task)
+    state[:, 0] += 0.1
+    previous = torch.zeros(4, 12)
+    context = task.context()
+    reward, tracking, terminated, _ = task.reward(
+        state, clock, previous, previous)
+    actor, critic = task.observations(
+        state, clock, previous, context, tracking)
+    from rl_infra.learning.observation.spec import layout
+
+    actor_layout = layout(
+        task.c.observation, "actor", task.observation_assembler.sizes)
+    learner = Learner(
+        task,
+        actor.shape[-1],
+        critic.shape[-1],
+        task.c,
+        "cpu",
+        odometry_layout=actor_layout,
+    )
+    from rl_infra.learning.algorithm.supermimic.odometry import odometry_features
+
+    features = odometry_features(
+        actor, previous, task.n, actor_layout=actor_layout)
+    history = features[:, None].expand(
+        -1, learner.odometry.history_length, -1).clone()
+    learner.replay.add(
+        s0=state,
+        s1=state.clone(),
+        clock=clock,
+        previous=previous,
+        tracking0=tracking,
+        context=context,
+        actor=actor,
+        critic=critic,
+        action=previous,
+        logp=torch.zeros(4),
+        reward=reward,
+        next_critic=critic,
+        terminated=terminated,
+        ended=terminated,
+        odometry_history=history,
+        odometry_origin=state[:, :2].clone(),
+        odometry_displacement=torch.zeros(4, 2),
+        odometry_predicted=torch.full((4,), predicted_branch, dtype=torch.bool),
+        odometry_selected_position=state[:, :2].clone(),
+        odometry_policy_history=history.clone(),
+        odometry_policy_displacement_before=torch.zeros(4, 2),
+        odometry_policy_yaw=torch.zeros(4),
+        odometry_policy_valid=torch.ones(4, dtype=torch.bool),
+    )
+    estimator_before = {
+        name: value.detach().clone()
+        for name, value in learner.odometry.estimator.state_dict().items()
+    }
+    policy_before = {
+        name: value.detach().clone()
+        for name, value in learner.actor.state_dict().items()
+    }
+    real_history_before = learner.odometry.history.clone()
+    real_displacement_before = learner.odometry.integrator.displacement.clone()
+
+    torch.manual_seed(77)
+    first_metrics = learner.imagine()
+    second_metrics = learner.imagine()
+    assert all(
+        torch.isfinite(torch.tensor(value))
+        for metrics in (first_metrics, second_metrics)
+        for value in metrics.values()
+    )
+    assert any(
+        not torch.equal(policy_before[name], value)
+        for name, value in learner.actor.state_dict().items()
+    )
+    estimator_changed = any(
+        not torch.equal(estimator_before[name], value)
+        for name, value in learner.odometry.estimator.state_dict().items()
+    )
+    assert estimator_changed is (policy_gradient and predicted_branch)
+    torch.testing.assert_close(learner.odometry.history, real_history_before)
+    torch.testing.assert_close(
+        learner.odometry.integrator.displacement, real_displacement_before)
+
+
 def test_world_targets_roundtrip_and_zero_error(task):
     state,clock=physical(task); model=Dynamics(task,task.c)
     target=state.clone(); target[:,:3]+=.01; target[:,13:25]+=.02

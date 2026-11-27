@@ -81,6 +81,14 @@ def test_go2_learner_holds_predicted_policy_input_and_detaches_policy_gradients(
     initial = learner.policy_observation(
         observations, state, clock, Backend())
     assert initial is observations
+    torch.testing.assert_close(
+        learner._pending_odometry_context["odometry_origin"],
+        state[:, :2],
+    )
+    torch.testing.assert_close(
+        learner._pending_odometry_context["odometry_displacement"],
+        torch.zeros(count, 2),
+    )
 
     learner.real_vector_steps = 3
     predicted = learner.policy_observation(
@@ -91,6 +99,17 @@ def test_go2_learner_holds_predicted_policy_input_and_detaches_policy_gradients(
     learner.odometry.integrator.displacement[:] = torch.tensor([0.3, -0.2])
     clock[:, 2] = 1
     learner.policy_observation(observations, state, clock, Backend())
+    context = learner._pending_odometry_context
+    assert context["odometry_predicted"].all()
+    torch.testing.assert_close(
+        context["odometry_displacement"],
+        torch.tensor([[0.3, -0.2]]).expand(count, -1),
+    )
+    torch.testing.assert_close(context["odometry_history"], learner.odometry.history)
+    torch.testing.assert_close(
+        context["odometry_selected_position"],
+        torch.tensor([[4.3, 4.8]]).expand(count, -1),
+    )
     torch.testing.assert_close(
         positions[-1],
         torch.tensor([[4.3, 4.8]]).expand(count, -1),

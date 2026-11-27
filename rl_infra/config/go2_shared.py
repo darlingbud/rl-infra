@@ -22,6 +22,7 @@ class ModelLearning:
 @dataclass
 class SupervisedOdometry:
     enabled: bool = False
+    policy_gradient: bool = False
     history_length: int = 8
     hidden_dims: List[int] = field(default_factory=lambda: [128, 128])
     learning_rate: float = 0.001
@@ -97,6 +98,8 @@ def validate(c):
           'first Go2 integration supports static-limit IdealPD; dynamic torque envelope needs extra supervision')
     odometry = c.algorithm.odometry
     check(type(odometry.enabled) is bool, 'algorithm.odometry.enabled', 'boolean required')
+    check(type(odometry.policy_gradient) is bool,
+          'algorithm.odometry.policy_gradient', 'boolean required')
     if odometry.enabled:
         check(c.algorithm.name == 'supermimic', 'algorithm.odometry.enabled',
               'supervised odometry requires the SuperMimic learning route')

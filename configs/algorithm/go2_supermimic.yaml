@@ -5,6 +5,8 @@ name: supermimic
 schedule: fixed
 odometry:
   enabled: false
+  # Route imagined policy-loss gradients through predicted tracking error.
+  policy_gradient: false
   history_length: 8
   hidden_dims: [128, 128]
   learning_rate: 0.001
