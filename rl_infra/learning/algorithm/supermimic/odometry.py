@@ -171,6 +171,13 @@ def heading_velocity_label(world_delta_xy, yaw, dt):
     ) / dt
 
 
+def heading_to_world(velocity, yaw):
+    """Differentiably rotate horizontal heading velocity into world XY."""
+    cosine, sine = yaw.cos(), yaw.sin()
+    return torch.stack((cosine * velocity[..., 0] - sine * velocity[..., 1],
+                        sine * velocity[..., 0] + cosine * velocity[..., 1]), dim=-1)
+
+
 class OdometryIntegrator:
     """Per-environment XY integrals with action-relative ground-truth origins."""
 
@@ -204,14 +211,7 @@ class OdometryIntegrator:
             raise ValueError("odometry velocity and yaw must be finite")
         if not isinstance(dt, (int, float)) or not dt > 0:
             raise ValueError("integration interval must be positive")
-        cosine, sine = yaw.cos(), yaw.sin()
-        world_velocity = torch.stack(
-            (
-                cosine * velocity[:, 0] - sine * velocity[:, 1],
-                sine * velocity[:, 0] + cosine * velocity[:, 1],
-            ),
-            dim=-1,
-        )
+        world_velocity = heading_to_world(velocity, yaw)
         self.displacement.add_(world_velocity * dt)
         return self.displacement
 
@@ -222,6 +222,18 @@ class OdometryIntegrator:
         if position_xy.shape != self.origin_xy.shape:
             raise ValueError("position_xy must provide one world position per environment")
         return position_xy - self.origin_xy
+
+
+@dataclass(frozen=True)
+class OdometryContext:
+    history: torch.Tensor
+    origin: torch.Tensor
+    displacement: torch.Tensor
+
+    def replay_fields(self):
+        return {"odometry_history": self.history,
+                "odometry_origin": self.origin,
+                "odometry_displacement": self.displacement}
 
 
 class SupervisedOdometry:
@@ -257,6 +269,22 @@ class SupervisedOdometry:
         self.trajectory_squared_error = torch.zeros(num_envs, device=device)
         self.trajectory_coordinate_count = torch.zeros(num_envs, device=device)
 
+    def snapshot(self) -> OdometryContext:
+        """Independent, detached episode state for replay/imagination."""
+        return OdometryContext(self.history.detach().clone(),
+                               self.integrator.origin_xy.detach().clone(),
+                               self.integrator.displacement.detach().clone())
+
+    @torch.no_grad()
+    def reset_episode_state(self):
+        """Discard simulator-local state when restoring into a fresh simulator."""
+        self.history.zero_()
+        self.integrator.origin_xy.zero_()
+        self.integrator.displacement = torch.zeros_like(self.integrator.displacement)
+        self.sequences = [[] for _ in range(self.num_envs)]
+        self.trajectory_squared_error.zero_()
+        self.trajectory_coordinate_count.zero_()
+
     def _training_update(self):
         velocity_losses, displacement_losses = [], []
         for records in self.sequences:
@@ -268,14 +296,7 @@ class SupervisedOdometry:
             target_position = torch.stack([row["target_position"] for row in records])
             predicted_before = records[0]["predicted_before"]
             predicted_velocity = self.estimator(history)
-            cosine, sine = yaw.cos(), yaw.sin()
-            world_velocity = torch.stack(
-                (
-                    cosine * predicted_velocity[:, 0] - sine * predicted_velocity[:, 1],
-                    sine * predicted_velocity[:, 0] + cosine * predicted_velocity[:, 1],
-                ),
-                dim=-1,
-            )
+            world_velocity = heading_to_world(predicted_velocity, yaw)
             predicted_position = predicted_before + torch.cumsum(
                 world_velocity * self.dt, dim=0
             )

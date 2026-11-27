@@ -135,7 +135,7 @@ def test_supermimic_imagination_advances_explicit_sparse_history():
 
 
 @pytest.mark.parametrize("policy_gradient", [False, True])
-@pytest.mark.parametrize("predicted_branch", [False, True])
+@pytest.mark.parametrize("predicted_branch", [False, True, "mixed"])
 @pytest.mark.parametrize("imagination_horizon", [1, 2])
 def test_imagined_policy_update_routes_estimator_gradient_without_coupling_real_supervision(
     policy_gradient, predicted_branch, imagination_horizon,
@@ -199,7 +199,8 @@ def test_imagined_policy_update_routes_estimator_gradient_without_coupling_real_
         odometry_history=history,
         odometry_origin=state[:, :2].clone(),
         odometry_displacement=torch.zeros(4, 2),
-        odometry_predicted=torch.full((4,), predicted_branch, dtype=torch.bool),
+        odometry_predicted=(torch.tensor([False, True, False, True]) if predicted_branch == "mixed"
+                            else torch.full((4,), predicted_branch, dtype=torch.bool)),
         odometry_selected_position=state[:, :2].clone(),
         odometry_policy_history=history.clone(),
         odometry_policy_displacement_before=torch.zeros(4, 2),
@@ -217,6 +218,35 @@ def test_imagined_policy_update_routes_estimator_gradient_without_coupling_real_
     real_history_before = learner.odometry.history.clone()
     real_displacement_before = learner.odometry.integrator.displacement.clone()
 
+    # Observe the actual learner boundary, including replay's sampled row order.
+    original_step = learner.world.step
+
+    def moving_step(*args):
+        next_state = original_step(*args).clone()
+        next_state[:, 0] = next_state[:, 0] + 1.0
+        return next_state
+
+    learner.world.step = moving_step
+    original_advance = learner._advance_imagined_odometry
+    original_replace = learner._with_estimated_tracking_position
+    selected = {}
+
+    def advance(*args):
+        selected["predicted"] = args[-1]
+        result = original_advance(*args)
+        selected["estimate"] = args[-2] + result[1]
+        return result
+
+    def replace(observations, current_state, position):
+        mask = selected["predicted"]
+        torch.testing.assert_close(position[~mask], current_state[~mask, :2])
+        torch.testing.assert_close(position[mask], selected["estimate"][mask])
+        result = original_replace(observations, current_state, position)
+        torch.testing.assert_close(result[~mask], observations[~mask])
+        return result
+
+    learner._advance_imagined_odometry = advance
+    learner._with_estimated_tracking_position = replace
     torch.manual_seed(77)
     first_metrics = learner.imagine()
     second_metrics = learner.imagine()
@@ -233,7 +263,7 @@ def test_imagined_policy_update_routes_estimator_gradient_without_coupling_real_
         not torch.equal(estimator_before[name], value)
         for name, value in learner.odometry.estimator.state_dict().items()
     )
-    assert estimator_changed is (policy_gradient and predicted_branch)
+    assert estimator_changed is (policy_gradient and bool(predicted_branch))
     torch.testing.assert_close(learner.odometry.history, real_history_before)
     torch.testing.assert_close(
         learner.odometry.integrator.displacement, real_displacement_before)

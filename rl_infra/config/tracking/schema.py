@@ -1,4 +1,5 @@
 """Strict shared-task schema; tunable defaults belong to Hydra YAML recipes."""
+from rl_infra.config.odometry import SupervisedOdometry
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -157,15 +158,6 @@ class Schedule:
     world_only_updates: int = MISSING
 
 
-@dataclass
-class SupervisedOdometry:
-    enabled: bool = False
-    history_length: int = 8
-    hidden_dims: List[int] = field(default_factory=lambda: [128, 128])
-    learning_rate: float = 0.001
-    velocity_loss_weight: float = 1.0
-    displacement_loss_weight: float = 1.0
-    sequence_length: int = 16
 
 
 @dataclass

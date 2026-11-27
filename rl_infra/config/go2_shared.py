@@ -4,6 +4,7 @@ import math
 from typing import List, Dict, Optional
 from rl_infra.config.schema import Experiment, Algorithm, Network, Evaluation
 from omegaconf import MISSING
+from rl_infra.config.odometry import SupervisedOdometry as EstimatorConfig
 
 
 @dataclass
@@ -19,16 +20,10 @@ class ModelLearning:
     termination_temperature: float = MISSING
 
 
+
 @dataclass
-class SupervisedOdometry:
-    enabled: bool = False
+class SupervisedOdometry(EstimatorConfig):
     policy_gradient: bool = False
-    history_length: int = 8
-    hidden_dims: List[int] = field(default_factory=lambda: [128, 128])
-    learning_rate: float = 0.001
-    velocity_loss_weight: float = 1.0
-    displacement_loss_weight: float = 1.0
-    sequence_length: int = 16
     truth_steps: int = 1000
     ramp_steps: int = 10000
 
@@ -109,23 +104,11 @@ def validate(c):
         check(required_terms <= set(c.observation.actor_terms),
               'observation.actor_terms',
               'supervised odometry requires deployable torso/joint proprioception')
-        check(type(odometry.history_length) is int and odometry.history_length > 0,
-              'algorithm.odometry.history_length', 'positive integer required')
-        check(type(odometry.sequence_length) is int and odometry.sequence_length > 0,
-              'algorithm.odometry.sequence_length', 'positive integer required')
+        from rl_infra.config.odometry import validate_estimator
+        validate_estimator(odometry, check)
         for key in ('truth_steps', 'ramp_steps'):
             check(type(odometry[key]) is int and odometry[key] >= 0,
                   'algorithm.odometry.' + key, 'nonnegative integer required')
-        check(bool(odometry.hidden_dims) and
-              all(type(width) is int and width > 0 for width in odometry.hidden_dims),
-              'algorithm.odometry.hidden_dims', 'positive layer widths required')
-        check(math.isfinite(odometry.learning_rate) and odometry.learning_rate > 0,
-              'algorithm.odometry.learning_rate', 'positive finite value required')
-        for key in ('velocity_loss_weight', 'displacement_loss_weight'):
-            check(math.isfinite(odometry[key]) and odometry[key] >= 0,
-                  'algorithm.odometry.' + key, 'nonnegative finite weight required')
-        check(odometry.velocity_loss_weight + odometry.displacement_loss_weight > 0,
-              'algorithm.odometry', 'at least one supervision loss weight must be positive')
         check(
             {'reference_yaw_error_sincos', 'reference_base_position_error_xy'}
             <= set(c.observation.actor_terms),

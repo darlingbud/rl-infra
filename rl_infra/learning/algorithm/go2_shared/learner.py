@@ -132,9 +132,7 @@ class Learner(nn.Module):
                 policy_yaw[index] = records[-1]["yaw"]
                 policy_valid[index] = True
         self._pending_odometry_context = {
-            "odometry_history": self.odometry.history.detach().clone(),
-            "odometry_origin": self.odometry.integrator.origin_xy.detach().clone(),
-            "odometry_displacement": self.odometry.integrator.displacement.detach().clone(),
+            **self.odometry.snapshot().replay_fields(),
             "odometry_predicted": selection.predicted.detach().clone(),
             "odometry_selected_position": selected_position.detach().clone(),
             "odometry_policy_displacement_before": policy_displacement_before.detach().clone(),
@@ -208,12 +206,8 @@ class Learner(nn.Module):
         w, x, y, z = physical.root_orientation_wxyz.unbind(-1)
         yaw = torch.atan2(
             2 * (w * z + x * y), 1 - 2 * (y.square() + z.square()))
-        cosine, sine = yaw.cos(), yaw.sin()
-        world_velocity = torch.stack(
-            (cosine * velocity[:, 0] - sine * velocity[:, 1],
-             sine * velocity[:, 0] + cosine * velocity[:, 1]),
-            dim=-1,
-        )
+        from rl_infra.learning.algorithm.supermimic.odometry import heading_to_world
+        world_velocity = heading_to_world(velocity, yaw)
         displacement = displacement + world_velocity * (
             self.c.sim.physics_dt * self.c.sim.control_substeps)
         estimated_position = origin + displacement
@@ -417,7 +411,8 @@ class Learner(nn.Module):
                     )
                     if odometry_predicted.any():
                         obs = self._with_estimated_tracking_position(
-                            obs, s, estimated_position)
+                            obs, s, torch.where(
+                                odometry_predicted[:, None], estimated_position, s[:, :2]))
                 reward_term=(a.gamma**t)*survival*reward
                 bootstrap_term=(a.gamma**(t+1))*survival*cont*timeout*self.critic(cx1).squeeze(-1)
                 objective=objective+reward_term
@@ -500,9 +495,7 @@ class Learner(nn.Module):
             if context is None:
                 selection = self._schedule_selection
                 context = {
-                    "odometry_history": self.odometry.history.detach().clone(),
-                    "odometry_origin": self.odometry.integrator.origin_xy.detach().clone(),
-                    "odometry_displacement": self.odometry.integrator.displacement.detach().clone(),
+                    **self.odometry.snapshot().replay_fields(),
                     "odometry_predicted": (
                         torch.zeros(self.c.train.num_envs, dtype=torch.bool,
                                     device=self.odometry.device)
@@ -577,12 +570,7 @@ class Learner(nn.Module):
             self.input_schedule.load_state_dict(state['input_schedule'])
             # Resume resets the simulator; discard all old episode-local state.
             self.input_schedule.predicted.zero_()
-            self.odometry.history.zero_()
-            self.odometry.integrator.origin_xy.zero_()
-            self.odometry.integrator.displacement = torch.zeros_like(self.odometry.integrator.displacement)
-            self.odometry.sequences = [[] for _ in range(self.c.train.num_envs)]
-            self.odometry.trajectory_squared_error.zero_()
-            self.odometry.trajectory_coordinate_count.zero_()
+            self.odometry.reset_episode_state()
             self._pending_odometry_context = None
             self._schedule_selection = None
             self._rollout = []
