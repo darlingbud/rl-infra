@@ -1,4 +1,4 @@
-# Authorized bounded long validation — running, not accepted
+# Bounded 30-minute validation — stopped, not accepted
 
 2026-11-27. User explicitly authorized long training and git deployment. No delegation, other workloads killed, shared environment modified, or worktrees removed.
 
@@ -19,3 +19,13 @@ nohup timeout -s INT 48h env LD_LIBRARY_PATH=/home/xiaoyang/miniconda3/envs/env_
 Timeout PID 76187, learner PID 76188. Stop only this job: kill -INT 76188. Paths below are server-relative: runs/supermimic_go2_ballet_odometry/ballet-off-long-v4 contains resolved config, runtime contract and checkpoint_N.pt; log runs/ballet-launch/off-v4.log. Resume with same command/new run name plus train.checkpoint=<absolute checkpoint path>, preserving recipe and total iteration budget; reapply a bounded remaining timeout. Physical episodes restart on restore, scheduler state persists.
 
 Verified checkpoints advanced from iteration 6 to 8 to 10; checkpoint10 has 160 real vector steps / 20480 transitions, world_updates=129, actor_updates=113, critic_updates=113. Contains estimator/optimizer/schedule. At this early truth phase all 128 predicted flags are false as expected. Training remains running; full-predicted transition, finite long-run metric trends, completion and independent complete-clip frozen evaluation remain pending. No accuracy/convergence acceptance claimed.
+
+## 30-minute budget correction and final evaluation
+
+User corrected budget to approximately 30 minutes, superseding 48h. Inspected only learner 76188 / timeout 76187. At elapsed 18:48 checkpoint158 existed; at 20:25 checkpoint171 existed. Installed identity-checked PID-specific timer 85550 using /proc start ticks and uptime, sleeping only until learner age 1800 seconds, then `os.kill(76188, signal.SIGINT)`. Original timeout retained as parent to reap learner, no restarted warmup/state. Verified both PIDs absent after stop and evaluation. Exact delivery time targeted 1800s; subsecond shutdown latency not measured. Other workloads untouched.
+
+Final retained checkpoint_250.pt successfully loaded with torch.load after shutdown: iteration250, 4000 real vector steps / 512000 transitions; world_updates3969, actor_updates3953, critic_updates3953. Approximate throughput over 1800s: 8.33 iterations/min, 2.22 vector steps/s, 284 transitions/s. Atomic checkpoint retention preserved last complete save; interruption may discard partial next iteration. Training input ramp only ~30% by final real step (full predicted begins at 11000); elapsed time does not establish convergence.
+
+Bounded independent evaluation completed using evidence/long/evaluate.py adapted from issue05, same ballet recipe and final checkpoint, restored estimator, actor eval and deterministic action, no optimization, forced full predicted schedule, all 128 environments reset at source frame0. Original termination contract and original 442-frame one-shot motion retained. 510 vector steps / 65280 transitions. All recorded predicted fractions equal1. 4352 episodes ended, all terminated at 15 steps; length min/median/p95/max all15. Complete motion count0. No censored episode remainder. Pooled displacement XY component RMSE0.00131234m; velocity RMSE0.02324197m/s. These errors cover short failed episodes only and cannot establish complete-motion odometry accuracy or stability. Identical deterministic starts explain repeated episode outcomes; these are not independent random trials. Raw remote evidence: runs/supermimic_go2_ballet_odometry/ballet-off-long-v4/off-evaluation.json; evaluation log runs/ballet-launch/frozen-final.log. Local summary evaluation-summary.json.
+
+Acceptance remains pending/failed: no complete original-motion traversal, no convergence evidence, no paired ON/OFF accuracy result. No additional training or ON arm launched. Training and bounded evaluation ended. Next investigation must explain early termination under matching recipe before any longer budget is justified.
