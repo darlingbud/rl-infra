@@ -492,3 +492,33 @@ def test_public_world_model_control_feature_is_executed_residual(task):
     saturated=world.inputs(s,raw,context,clock)
     at_limit=world.inputs(s,torch.full_like(raw,20.),context,clock)
     torch.testing.assert_close(saturated,at_limit)
+
+
+@pytest.mark.parametrize("switch", [False, True])
+@pytest.mark.parametrize("steps,fraction", [(1, 0.), (4, .5), (6, 1.)])
+def test_odometry_restore_preserves_global_phase_and_rejects_recipe_change(switch, steps, fraction):
+    from copy import deepcopy
+    from rl_infra.learning.observation.spec import layout
+    experiment = config("supermimic_go2_warp54_mimic_odometry_smoke", extra=[
+        "machine.device=cpu", "algorithm.model.warmup_steps=1",
+        "algorithm.model.world_window=1", "algorithm.odometry.truth_steps=1",
+        "algorithm.odometry.ramp_steps=4",
+        f"algorithm.odometry.policy_gradient={str(switch).lower()}"])
+    task = task_for(experiment)
+    s, clock = physical(task)
+    _, tracking, _, _ = task.reward(s, clock, torch.zeros(4,12), torch.zeros(4,12))
+    actor, critic = task.observations(s, clock, torch.zeros(4,12), task.context(), tracking)
+    def make():
+        return Learner(task, actor.shape[-1], critic.shape[-1], task.c, 'cpu',
+            odometry_layout=layout(task.c.observation, 'actor', task.observation_assembler.sizes))
+    original = make()
+    original.real_vector_steps = steps
+    saved = deepcopy(original.training_state())
+    restored = make()
+    restored.restore(saved)
+    assert restored.real_vector_steps == steps
+    assert restored.input_schedule.target_fraction(steps)[1] == fraction
+    OmegaConf.set_readonly(task.c, False)
+    task.c.algorithm.odometry.policy_gradient = not switch
+    with pytest.raises(ValueError, match='odometry.*configuration'):
+        make().restore(saved)

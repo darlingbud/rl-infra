@@ -547,12 +547,22 @@ class Learner(nn.Module):
             counters=dict(world_updates=self.world_updates,actor_updates=self.actor_updates,
                 critic_updates=self.critic_updates,real_vector_steps=self.real_vector_steps))
         if self.odometry is not None:
+            from omegaconf import OmegaConf
+            state['odometry_configuration']=OmegaConf.to_container(self.c.algorithm.odometry, resolve=True)
             state['odometry_estimator']=self.odometry.estimator.state_dict()
             state['odometry_optimizer']=self.odometry.optimizer.state_dict()
             state['input_schedule']=self.input_schedule.state_dict()
         return state
 
     def restore(self,state):
+        # Reject incompatible estimator recipes before mutating any learning state.
+        if self.odometry is not None:
+            from omegaconf import OmegaConf
+            if state.get('odometry_configuration') != OmegaConf.to_container(self.c.algorithm.odometry, resolve=True):
+                raise ValueError('odometry configuration missing or incompatible')
+            for key in ('odometry_estimator', 'odometry_optimizer', 'input_schedule'):
+                if key not in state:
+                    raise ValueError(f'Checkpoint lacks odometry state: {key}')
         self.load_state_dict(state['networks']); self.opt_a.load_state_dict(state['actor_optimizer'])
         self.opt_v.load_state_dict(state['critic_optimizer'])
         if self.world is not None:
