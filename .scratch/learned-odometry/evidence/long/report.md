@@ -1,0 +1,21 @@
+# Authorized bounded long validation — running, not accepted
+
+2026-11-27. User explicitly authorized long training and git deployment. No delegation, other workloads killed, shared environment modified, or worktrees removed.
+
+Host server3 (tg01key2d01akvd), RTX PRO 5000 Blackwell 48935 MiB; initial 15 MiB / 0% utilization. server2 also initially idle; server1 SSH closed and xiaoyang-server unresolved. Start with one OFF arm to establish stable throughput following startup contract failures; paired comparison remains pending, no ON result claimed.
+
+Training SHA fbd7dabef6079294f26135729d75d17464f8c6ef, pushed branch validation/ballet-odometry-launch-v4. Server isolated clone /home/xiaoyang/work/rl-infra-ballet-long; original checkout untouched. Code deployed exclusively by git fetch and fast-forward. Earlier pushes to the original validation branch were intercepted by Codeup review refs; subsequent unique launch branches supplied actual heads. No manual PR requested.
+
+Python /home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python, torch 2.7.0+cu128, MuJoCo 4.0.1. Existing bundled plugins require LD_LIBRARY_PATH=/home/xiaoyang/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/mujoco; environment variable only, no package changes.
+
+Exact original user NPZ committed as assets/motions/go2_ballet_1125_source/original.npz; SHA256 5d235e84dece5d24f72104a31def5126a38884d5c54abb8d7f05a94563a405e0 verified remotely. Safe allow_pickle=False inspection: Go2, 442 frames, 50 Hz, dt .02, duration 8.82s, explicit FL/FR/RL/RR joint names and wxyz world Z-up. Canonical intermediary adds only asset joint-name suffixes. Public prepare_motion canonical adapter uses Go2 URDF asset and infer contacts; preserves base/joint samples, regenerates kinematics/velocities per standard converter. No trimming, retiming, pose correction or loop seam fabrication. Structural/kinematic/limits/velocity checks passed; dynamics/tracking not accepted. Source velocities are retained in original file, generated bundle uses converter velocities.
+
+Recipe: experiment=supermimic_go2_ballet_odometry, seed inherited 42, fresh policy, standard network/world recipe, 128 environments, 16 steps/iteration, max 10000 iterations (160000 vector steps), timeout 48h, checkpoint every iteration with configured retention. Warmup 32, world-only 16, odometry truth 1000 then ramp 10000 vector steps, policy_gradient=false, supervised estimation enabled. Long enough to enter full predicted phase; no convergence guarantee. Every-iteration saves provide startup and recovery evidence where lifecycle emits no live metrics. Original 256 environments failed real/imagination batch compatibility; corrected to 128. Original default repeat failed legitimate nonclosed clip guard; manifest one-shot mode now used. Termination unchanged.
+
+Launch from isolated clone:
+```
+nohup timeout -s INT 48h env LD_LIBRARY_PATH=/home/xiaoyang/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/mujoco PYTHONPATH=. /home/xiaoyang/miniconda3/envs/env_isaaclab/bin/python -m rl_infra.cli.train --project-root /home/xiaoyang/work/rl-infra-ballet-long --run-name ballet-off-long-v4 experiment=supermimic_go2_ballet_odometry > runs/ballet-launch/off-v4.log 2>&1 < /dev/null &
+```
+Timeout PID 76187, learner PID 76188. Stop only this job: kill -INT 76188. Paths below are server-relative: runs/supermimic_go2_ballet_odometry/ballet-off-long-v4 contains resolved config, runtime contract and checkpoint_N.pt; log runs/ballet-launch/off-v4.log. Resume with same command/new run name plus train.checkpoint=<absolute checkpoint path>, preserving recipe and total iteration budget; reapply a bounded remaining timeout. Physical episodes restart on restore, scheduler state persists.
+
+Verified checkpoints advanced from iteration 6 to 8 to 10; checkpoint10 has 160 real vector steps / 20480 transitions, world_updates=129, actor_updates=113, critic_updates=113. Contains estimator/optimizer/schedule. At this early truth phase all 128 predicted flags are false as expected. Training remains running; full-predicted transition, finite long-run metric trends, completion and independent complete-clip frozen evaluation remain pending. No accuracy/convergence acceptance claimed.
