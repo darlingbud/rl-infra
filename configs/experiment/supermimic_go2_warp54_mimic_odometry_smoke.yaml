@@ -1,0 +1,17 @@
+# @package _global_
+defaults:
+  - supermimic_go2_warp54_mimic_smoke
+  - _self_
+name: supermimic_go2_warp54_mimic_odometry_smoke
+algorithm:
+  odometry:
+    enabled: true
+    # Short warm-start window; deployment-visible proprioception and previous action only.
+    history_length: 8
+    hidden_dims: [128, 128]
+    # Compatible small-step Adam default for this mechanism-validation recipe.
+    learning_rate: 0.001
+    velocity_loss_weight: 1.0
+    displacement_loss_weight: 1.0
+    # Truncate gradients every 16 real control transitions; keep numeric integration continuous.
+    sequence_length: 16

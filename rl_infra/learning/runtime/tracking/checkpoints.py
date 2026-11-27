@@ -80,15 +80,25 @@ def restore(bundle, contract, learner, env, schedule, *, mode):
     changed = [key for key in keys if saved.get(key) != contract[key]]
     if changed: raise ValueError(f'Checkpoint contract changed: {changed}')
     # Prevalidate state keys, sizes and numeric values before model mutation.
-    names = ['pi'] if mode == 'weights_only' else ['pi','critic']+(['wm'] if schedule is not None else [])
+    has_odometry = getattr(learner, 'odometry', None) is not None
+    if has_odometry and 'odometry_estimator' not in bundle:
+        raise ValueError('Checkpoint lacks supervised-odometry state required by the enabled configuration')
+    if has_odometry and schedule is not None and 'opt_odometry' not in bundle:
+        raise ValueError('Checkpoint lacks supervised-odometry optimizer state')
+    models = {'pi':learner.pi}
+    if mode != 'weights_only':
+        models['critic'] = learner.critic
+        if schedule is not None: models['wm'] = learner.wm
+    if has_odometry: models['odometry_estimator'] = learner.odometry.estimator
+    names = list(models)
     for name in names:
-        target,source = getattr(learner,name).state_dict(),bundle[name]
+        target,source = models[name].state_dict(),bundle[name]
         if target.keys() != source.keys(): raise ValueError(f'{name}: incompatible state keys')
         for key,value in source.items():
             if target[key].shape != value.shape or target[key].dtype != value.dtype or not torch.isfinite(value).all():
                 raise ValueError(f'{name}.{key}: incompatible/nonfinite state')
     if mode == 'weights_only':
-        learner.pi.load_state_dict(bundle['pi'],strict=True)
+        for name in names: models[name].load_state_dict(bundle[name],strict=True)
         return None
     if schedule is not None:
         schedule.load_state_dict(bundle['schedule'])
@@ -97,9 +107,11 @@ def restore(bundle, contract, learner, env, schedule, *, mode):
         source,target = bundle['curriculum'][name],getattr(env,name)
         if source.shape != target.shape or not torch.isfinite(source).all():
             raise ValueError(f'Invalid curriculum {name}')
-    for name in names: getattr(learner,name).load_state_dict(bundle[name],strict=True)
+    for name in names: models[name].load_state_dict(bundle[name],strict=True)
     if schedule is not None:
         for name in ('opt_wm','opt_pi','opt_v'): getattr(learner,name).load_state_dict(bundle[name])
+        if has_odometry:
+            learner.odometry.optimizer.load_state_dict(bundle['opt_odometry'])
         learner.buffer.mark_episode_boundary()
     else:
         learner.optimizer.load_state_dict(bundle['optimizer'])

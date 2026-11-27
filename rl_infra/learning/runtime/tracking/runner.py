@@ -219,6 +219,11 @@ def run(experiment, output):
                 payload.update(wm=learner.wm.state_dict(),opt_wm=learner.opt_wm.state_dict(),
                     opt_pi=learner.opt_pi.state_dict(),opt_v=learner.opt_v.state_dict(),
                     replay=learner.buffer.state_dict(),schedule=schedule.state_dict())
+                if learner.odometry is not None:
+                    payload.update(
+                        odometry_estimator=learner.odometry.estimator.state_dict(),
+                        opt_odometry=learner.odometry.optimizer.state_dict(),
+                    )
             else:
                 payload.update(log_std=learner.log_std.detach(),optimizer=learner.optimizer.state_dict(),
                                learning_rate=learner.learning_rate,
@@ -274,6 +279,7 @@ def run(experiment, output):
                 forecast = copy.deepcopy(schedule)
                 world_events,_ = forecast.advance()
                 if clock['algorithm_updates']+world_events > c.train.budget.algorithm_updates: break
+                odometry_metrics = None
                 with torch.no_grad():
                     observation,goal = collect()
                     learner.pi.obs_norm.update(observation)
@@ -286,6 +292,15 @@ def run(experiment, output):
                     state,next_state = unflatten_state(transition['s']),unflatten_state(transition['s1'])
                     learner.wm.in_norm.update(learner.wm.inputs(state,mdp.world_action(transition['a'],transition['f'],transition['xi']),normalize_xi(transition['xi'])))
                     learner.wm.out_norm.update(learner.wm.targets(state,next_state))
+                if learner.odometry is not None:
+                    odometry_metrics = learner.odometry.step(
+                        observation,
+                        transition['a_prev'],
+                        unflatten_state(transition['s']),
+                        unflatten_state(transition['s1']),
+                        transition['ep_step'] == 0,
+                        transition['done'],
+                    )
                 clock['real_vector_steps'] += 1
                 step_timing['collection_host_s'] = time.monotonic()-collection_start
                 collection_s += step_timing['collection_host_s']
@@ -294,6 +309,11 @@ def run(experiment, output):
                 rate = c.algorithm.learning_rate*(.03+.97*.5*(1+math.cos(math.pi*min(schedule.world_updates/c.algorithm.lr_decay_updates,1.))))
                 learner.set_learning_rate(rate)
                 metrics = {'learning_rate':rate}
+                if odometry_metrics is not None:
+                    metrics.update({
+                        'odometry_'+key: value
+                        for key, value in odometry_metrics.items()
+                    })
                 for _ in range(world_events):
                     world_started = time.monotonic()
                     batches = [learner.wm_update() for _ in range(c.algorithm.world_model.batches_per_update)]
