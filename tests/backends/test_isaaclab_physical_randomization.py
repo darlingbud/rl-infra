@@ -8,6 +8,22 @@ import pytest
 import torch
 
 
+def test_isaac_actuator_slice_maps_to_canonical_policy_joint_indices():
+    from rl_infra.backends.isaaclab.domain_randomization import (
+        canonical_actuator_joint_indices,
+    )
+
+    robot_joint_names = ["joint_b", "joint_a", "joint_c", "joint_d"]
+    canonical_joint_names = ["joint_a", "joint_b", "joint_c", "joint_d"]
+
+    assert canonical_actuator_joint_indices(
+        slice(None), robot_joint_names, canonical_joint_names,
+    ) == [1, 0, 2, 3]
+    assert canonical_actuator_joint_indices(
+        slice(1, None, 2), robot_joint_names, canonical_joint_names,
+    ) == [0, 3]
+
+
 def _run_isaac_physical_randomization_acceptance(tmp_path, result_path):
     tmp_path = Path(tmp_path)
     from isaaclab.app import AppLauncher

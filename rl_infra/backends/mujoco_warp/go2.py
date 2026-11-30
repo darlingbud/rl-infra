@@ -825,23 +825,37 @@ class MujocoWarpGo2Adapter:
         fields = self._physical_model_fields
         nominal = self._physical_nominal_fields
         if "mass_inertia" in self.randomization_items:
-            mapped = sorted(
+            # A ratio is undefined for the world and massless fixed-link bodies
+            # (for example the MJCF foot bodies); do not turn 0/0 into a
+            # reported zero through the denominator clamp.
+            mapped_mass = sorted(
                 (canonical_index, body_id)
                 for body_id, canonical_index in enumerate(self.body_scale_indices)
                 if canonical_index >= 0
+                and self.cpu_model.body_mass[body_id] > 0
             )
-            body_ids = torch.tensor(
-                [body_id for _, body_id in mapped],
+            mapped_inertia = sorted(
+                (canonical_index, body_id)
+                for body_id, canonical_index in enumerate(self.body_scale_indices)
+                if canonical_index >= 0
+                and self.cpu_model.body_inertia[body_id].sum() > 0
+            )
+            mass_body_ids = torch.tensor(
+                [body_id for _, body_id in mapped_mass],
                 device=self.device, dtype=torch.long,
             )
-            mass = fields["body_mass"][:, body_ids]
+            inertia_body_ids = torch.tensor(
+                [body_id for _, body_id in mapped_inertia],
+                device=self.device, dtype=torch.long,
+            )
+            mass = fields["body_mass"][:, mass_body_ids]
             nominal_mass = nominal["body_mass"].expand(
-                self.N, -1)[:, body_ids]
+                self.N, -1)[:, mass_body_ids]
             values["mass_scale"] = mass / nominal_mass.clamp_min(1e-12)
-            inertia = fields["body_inertia"][:, body_ids]
+            inertia = fields["body_inertia"][:, inertia_body_ids]
             nominal_inertia = nominal["body_inertia"].expand(
                 self.N, *nominal["body_inertia"].shape)[
-                    :, body_ids]
+                    :, inertia_body_ids]
             values["inertia_scale"] = (
                 inertia.sum(-1) / nominal_inertia.sum(-1).clamp_min(1e-12))
         if "center_of_mass" in self.randomization_items:

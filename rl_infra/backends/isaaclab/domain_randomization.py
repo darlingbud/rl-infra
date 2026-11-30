@@ -16,6 +16,19 @@ from rl_infra.environment.task.reference_tracking.task import OBSERVATION_NOISE_
 NOISE_ORDER = OBSERVATION_NOISE_ORDER
 
 
+def canonical_actuator_joint_indices(
+    actuator_joint_indices, robot_joint_names, canonical_joint_names,
+):
+    """Expand Isaac actuator selectors into shared policy-joint indices."""
+    selected = torch.arange(len(robot_joint_names))[
+        actuator_joint_indices
+    ].tolist()
+    return [
+        canonical_joint_names.index(robot_joint_names[index])
+        for index in selected
+    ]
+
+
 class DomainRandomization:
     def __init__(self, env):
         self.env, self.robot = env, env.robot
@@ -48,8 +61,11 @@ class DomainRandomization:
         canonical_joint_names = list(env.project_config.robot.joint_names)
         self.actuator_scale_indices = {
             name: torch.tensor(
-                [canonical_joint_names.index(self.robot.joint_names[int(index)])
-                 for index in actuator.joint_indices],
+                canonical_actuator_joint_indices(
+                    actuator.joint_indices,
+                    self.robot.joint_names,
+                    canonical_joint_names,
+                ),
                 dtype=torch.long,
             )
             for name, actuator in self.robot.actuators.items()

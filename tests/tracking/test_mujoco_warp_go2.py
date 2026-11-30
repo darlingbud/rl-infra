@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -598,6 +599,99 @@ def test_real_warp_applies_shared_physical_sample_per_environment_and_resamples_
         torch.testing.assert_close(
             context_materials[:, collision_positions],
             reset_materials, rtol=1e-6, atol=1e-7,
+        )
+    finally:
+        backend.close()
+
+
+@pytest.mark.skipif(
+    os.environ.get("TRACKING_GPU_TESTS") != "1",
+    reason="explicit CUDA/MuJoCo Warp mass/inertia readback acceptance test",
+)
+def test_real_warp_reset_mass_and_inertia_readback_stays_within_sample_bounds(tmp_path):
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.preflight import preflight
+    from rl_infra.learning.runtime.composition import compose_training
+
+    experiment = compose_experiment(".", [
+        "experiment=ppo_go2_shared_warp",
+        "motion.bundle=assets/motions/go2_stand_10s",
+        "train.num_envs=2",
+        "randomization.enabled=true",
+        "randomization.dynamics.static_friction=[0.8,0.8]",
+        "randomization.dynamics.dynamic_friction=[0.8,0.8]",
+        "randomization.dynamics.restitution=[0,0]",
+        "randomization.dynamics.mass_scale=[0.98,1.02]",
+        "randomization.base_com_offset.x=[0,0]",
+        "randomization.base_com_offset.y=[0,0]",
+        "randomization.base_com_offset.z=[0,0]",
+        "randomization.actuator.stiffness_scale=[1,1]",
+        "randomization.actuator.damping_scale=[1,1]",
+        "randomization.external_disturbance.vxy_m_s=0",
+        "randomization.foot_force.enabled=false",
+        "randomization.observation_noise.enabled=false",
+        "sim.self_collisions=false",
+    ])
+    motion, robot_asset, _, _ = preflight(experiment)
+    composition = compose_training(
+        experiment.config,
+        asset_path=experiment.paths()["sim.robot.mjcf_manifest"],
+        motion=motion,
+        output_dir=tmp_path,
+        robot_asset=robot_asset,
+        kinematics_urdf=_kinematics_urdf(experiment, robot_asset),
+    )
+    backend = composition.backend
+    try:
+        backend.reset()
+        applied = backend.physical_randomization_state()
+        nominal_mass = torch.as_tensor(
+            backend.cpu_model.body_mass[1:].copy(),
+            device=backend.device, dtype=applied["mass_kg"].dtype,
+        )
+        nominal_inertia = torch.as_tensor(
+            backend.cpu_model.body_inertia[1:].copy(),
+            device=backend.device, dtype=applied["inertia_kg_m2"].dtype,
+        )
+        mass_mask = nominal_mass > 0
+        inertia_nominal_trace = nominal_inertia.sum(-1)
+        inertia_mask = inertia_nominal_trace > 0
+        mass_ratio = applied["mass_kg"][:, mass_mask] / nominal_mass[mass_mask]
+        inertia_ratio = (
+            applied["inertia_kg_m2"][:, inertia_mask].sum(-1)
+            / inertia_nominal_trace[inertia_mask]
+        )
+        assert bool(((mass_ratio >= 0.98) & (mass_ratio <= 1.02)).all())
+        assert bool(((inertia_ratio >= 0.98) & (inertia_ratio <= 1.02)).all())
+
+        measured = backend.randomization_metrics()
+        torch.testing.assert_close(
+            measured["mass_scale"], mass_ratio, rtol=1e-5, atol=1e-6,
+        )
+        torch.testing.assert_close(
+            measured["inertia_scale"], inertia_ratio, rtol=1e-5, atol=1e-6,
+        )
+        (tmp_path / "warp-mass-inertia-readback.json").write_text(
+            json.dumps({
+                "backend": "mujoco_warp",
+                "mass_scale_bounds": [0.98, 1.02],
+                "inertia_scale_bounds": [0.98, 1.02],
+                "actual_readback": {
+                    "mass_body_count": int(mass_mask.sum()),
+                    "mass_ratio_min": float(mass_ratio.min()),
+                    "mass_ratio_max": float(mass_ratio.max()),
+                    "inertia_body_count": int(inertia_mask.sum()),
+                    "inertia_ratio_min": float(inertia_ratio.min()),
+                    "inertia_ratio_max": float(inertia_ratio.max()),
+                },
+                "public_metric": {
+                    "mass_body_count": int(measured["mass_scale"].shape[-1]),
+                    "mass_scale_mean": float(measured["mass_scale"].mean()),
+                    "inertia_body_count": int(measured["inertia_scale"].shape[-1]),
+                    "inertia_scale_mean": float(measured["inertia_scale"].mean()),
+                },
+            }, indent=2) + "\n",
+            encoding="utf-8",
         )
     finally:
         backend.close()
