@@ -76,12 +76,16 @@ def train(experiment, args, preflight_result):
             },
             "action_application": "shared residual action_target -> native MuJoCo IdealPD target",
             "reset": "shared RSI reference state; raw and executed action history zeroed",
-            "randomization": "unsupported when enabled; rejected before model construction",
+            "randomization": (
+                "per-item capability preflight; selected physical samples are applied, "
+                "and actor-only Gaussian observation noise is shared by real and "
+                "predicted observations"
+            ),
             "resume_physics": "fresh episodes; learner, RSI, and RNG restored",
         })
 
         from rl_infra.learning.runtime.go2.logging import TransitionLogger
-        logger = TransitionLogger(c, output)
+        logger = TransitionLogger(c, output, sampler=backend.adaptive_sampler)
 
         def collect_transition(obs, active_learner):
             state0 = backend.capture()
@@ -97,7 +101,7 @@ def train(experiment, args, preflight_result):
                 policy_observations["critic"].clone(),
             )
             action, logp = active_learner.act(actor)
-            next_obs, reward, terminated, _, extras = backend.step(action)
+            next_obs, reward, terminated, truncated, extras = backend.step(action)
             transition = {
                 "s0": state0,
                 "s1": extras["state"],
@@ -112,7 +116,9 @@ def train(experiment, args, preflight_result):
                 "reward": reward,
                 "next_critic": extras["next_critic"],
                 "terminated": terminated,
+                "truncated": truncated,
                 "ended": extras["ended"],
+                "public_metrics": extras["public_metrics"],
             }
             if history is not None:
                 transition.update({f"{group}_history": value for group, value in history.items()})

@@ -47,10 +47,14 @@ class MujocoWarpGo2Adapter:
         self.warp_device = str(self.device)
         self.N = int(config.train.num_envs)
         self.n = len(config.robot.joint_names)
+        self.diagnostics_enabled = any(output.enabled for output in config.logging.values())
         self.step_dt = float(config.sim.dt * config.sim.decimation)
         self.sample_dt = 1.0 / float(motion.arrays["fps"])
         from rl_infra.config.randomization import selected_randomization_items
         self.randomization_items = selected_randomization_items(config.randomization)
+        self._disturbance_items = frozenset({
+            "planar_velocity_impulse", "foot_force", "base_torque",
+        })
         self.output_dir = Path(output_dir)
         self.model_manifest = Path(model_manifest)
         self.robot_asset = robot_asset
@@ -62,6 +66,9 @@ class MujocoWarpGo2Adapter:
         if self.device.type != "cuda" or not torch.cuda.is_available():
             raise RuntimeError("MuJoCo Warp Go2 requires a usable CUDA device")
 
+        from rl_infra.learning.dr.disturbance import DisturbanceSchedule
+        self.disturbances = DisturbanceSchedule(
+            config.randomization, count=self.N, device=self.device, dt=self.step_dt)
         import mujoco
         import mujoco_warp as mjw
         import warp as wp
@@ -119,6 +126,7 @@ class MujocoWarpGo2Adapter:
         self.xpos, self.xquat, self.cfrc_ext = (
             wp.to_torch(value) for value in (self.data.xpos, self.data.xquat, self.data.cfrc_ext)
         )
+        self.xfrc_applied = wp.to_torch(self.data.xfrc_applied)
         self._overflow_seen = torch.zeros(self.N, device=self.device, dtype=torch.int32)
         overflow_types = getattr(mjw, "OverflowType", None)
         if overflow_types is None:
@@ -184,6 +192,7 @@ class MujocoWarpGo2Adapter:
             self.c.task, self.c.termination, termination_kind=self.c.termination.kind,
             base_index=self.base_index, keybody_indices=self.foot_reference_indices,
             contact_indices=self.contact_reference_indices,
+            randomization_config=self.c.randomization,
         )
 
         self.clip_ids = torch.zeros(self.N, device=self.device, dtype=torch.long)
@@ -393,13 +402,27 @@ class MujocoWarpGo2Adapter:
         ), dim=-1).flatten()
         stiffness = self.pd_kp.clone()
         damping = self.pd_kd.clone()
+        from rl_infra.environment.task.reference_tracking.task import (
+            OBSERVATION_NOISE_ORDER,
+        )
+        noise = self.c.randomization.observation_noise
+        noise_std = torch.tensor(
+            [
+                noise.std[name]
+                if self.c.randomization.enabled and noise.enabled else 0.
+                for name in OBSERVATION_NOISE_ORDER
+            ],
+            device=self.device,
+        ).expand(self.N, -1).clone()
+        randomization_strength = torch.full(
+            (self.N, 1), float(self.c.randomization.enabled), device=self.device)
         zeros = {
             "dr_base_com_offset_b": torch.zeros(self.N, 3, device=self.device),
             "dr_applied_base_delta_v_xy_w": torch.zeros(self.N, 2, device=self.device),
             "dr_applied_foot_forces_w": torch.zeros(
                 self.N, 3 * len(self.c.robot.keybody_names), device=self.device),
-            "dr_observation_noise_std": torch.zeros(self.N, 4, device=self.device),
-            "dr_strength": torch.zeros(self.N, 1, device=self.device),
+            "dr_observation_noise_std": noise_std,
+            "dr_strength": randomization_strength,
         }
         values = {
             "dr_link_masses": masses.expand(self.N, nbody).clone(),
@@ -531,12 +554,19 @@ class MujocoWarpGo2Adapter:
         )
         return position, orientation, velocity
 
-    def terms(self, state, clock):
+    def _task_evaluation(self, state, clock):
         named = self.named_state(state)
         position, orientation, foot_velocity = self.bodies(state)
         reference = self._references(clock)
         evaluation = self.shared_task.evaluate(
             named, reference, position, orientation, named.base_contact_force_w)
+        return evaluation, foot_velocity
+
+    def task_evaluation(self, state, clock):
+        return self._task_evaluation(state, clock)[0]
+
+    def terms(self, state, clock):
+        evaluation, foot_velocity = self._task_evaluation(state, clock)
         return (
             evaluation.current, evaluation.reference, foot_velocity,
             evaluation.failed, evaluation.errors,
@@ -568,8 +598,12 @@ class MujocoWarpGo2Adapter:
             self.lower, self.upper, scale=self.action_scale,
         )
 
-    def _reward(self, state, clock, action, previous, *, previous_joint_velocity=None):
-        current, reference, foot_velocity, failed, _ = self.terms(state, clock)
+    def _reward(self, state, clock, action, previous, *, previous_joint_velocity=None,
+                evaluation=None, foot_velocity=None):
+        if evaluation is None or foot_velocity is None:
+            evaluation, foot_velocity = self._task_evaluation(state, clock)
+        current, reference = evaluation.current, evaluation.reference
+        failed = evaluation.failed
         named = self.named_state(state)
         foot_force = named.foot_contact_force_w.reshape(
             self.N, len(self.c.robot.keybody_names), 3)
@@ -636,8 +670,9 @@ class MujocoWarpGo2Adapter:
     def _task_observations(self, state, clock, last_action, context, tracking,
                            *, advance_history=False):
         fields = self._observation_fields(state, clock, last_action, context, tracking)
+        actor_fields = self.shared_task.actor_observations(fields)
         organized = self.observation_assembler.assemble(
-            {"actor": fields, "critic": fields}, self.common_step_counter)
+            {"actor": actor_fields, "critic": fields}, self.common_step_counter)
         return {"policy": organized["actor"], "critic": organized["critic"]}
 
     def with_tracking_position(self, observations, position_xy):
@@ -676,8 +711,9 @@ class MujocoWarpGo2Adapter:
                      advance_history=False, return_history=False):
         if history_state is not None:
             fields = self._observation_fields(state, clock, last, context, tracking)
+            actor_fields = self.shared_task.actor_observations(fields)
             organized, updated_history = self.observation_assembler.assemble_with_history(
-                {"actor": fields, "critic": fields},
+                {"actor": actor_fields, "critic": fields},
                 history_state, advance_history=advance_history,
             )
             if return_history:
@@ -685,8 +721,9 @@ class MujocoWarpGo2Adapter:
             return organized["actor"], organized["critic"]
         if not self.observation_assembler.histories:
             fields = self._observation_fields(state, clock, last, context, tracking)
+            actor_fields = self.shared_task.actor_observations(fields)
             organized, _ = self.observation_assembler.assemble_with_history(
-                {"actor": fields, "critic": fields})
+                {"actor": actor_fields, "critic": fields})
             if return_history:
                 return organized["actor"], organized["critic"], {}
             return organized["actor"], organized["critic"]
@@ -919,6 +956,11 @@ class MujocoWarpGo2Adapter:
     def _reset_ids(self, ids):
         if len(ids) == 0:
             return
+        self.disturbances.reset(ids)
+        if self.randomization_items & self._disturbance_items:
+            self.xfrc_applied[ids] = 0
+            self.context["dr_applied_base_delta_v_xy_w"][ids] = 0
+            self.context["dr_applied_foot_forces_w"][ids] = 0
         clip_ids, frames = self._sample_start_frames(len(ids))
         self.clip_ids[ids] = clip_ids
         self.start_frames[ids] = frames
@@ -978,7 +1020,7 @@ class MujocoWarpGo2Adapter:
 
     def _record_adaptive_returns(self, ids):
         if self.adaptive_sampler is None or len(ids) == 0:
-            return
+            return None
         elapsed = self.episode_steps[ids]
         motion_steps = episode_motion_horizon_steps(
             self.start_frames[ids], self.clip_ids[ids],
@@ -987,7 +1029,7 @@ class MujocoWarpGo2Adapter:
             sample_dt=self.sample_dt, control_dt=self.step_dt,
             terminate_at_motion_end=self.c.task.terminate_at_motion_end,
         )
-        self.adaptive_sampler.record_episode(
+        return self.adaptive_sampler.record_episode(
             self.clip_starts[self.clip_ids[ids]] + self.start_frames[ids],
             self.rsi_similarity_sum[ids], elapsed, elapsed,
             self.max_episode_steps, motion_steps=motion_steps,
@@ -1001,6 +1043,22 @@ class MujocoWarpGo2Adapter:
         target = self.action_target(action, self.clock())
         self.raw.copy_(action)
         self.ctrl[:, self.ai] = target
+        if self.randomization_items & self._disturbance_items:
+            disturbance = self.disturbances.step()
+            # MuJoCo free-joint translational qvel is world-frame m/s. xfrc_applied
+            # takes world-frame force/torque at each body's COM, in N and N·m.
+            self.qvel[:, :2] += disturbance.velocity_delta_xy_w
+            self.context["dr_applied_base_delta_v_xy_w"].copy_(
+                disturbance.velocity_delta_xy_w)
+            self.context["dr_applied_foot_forces_w"].copy_(
+                disturbance.foot_force_w.flatten(1))
+            self.xfrc_applied.zero_()
+            if "foot_force" in self.randomization_items:
+                self.xfrc_applied[:, self.keybody_ids, :3] = (
+                    disturbance.foot_force_w)
+            if "base_torque" in self.randomization_items:
+                self.xfrc_applied[:, self.base_body_id, 3:6] = (
+                    disturbance.base_torque_w)
         with self.wp.ScopedDevice(self.warp_device), self.wp.ScopedStream(self.stream):
             for _ in range(int(self.c.sim.control_substeps)):
                 self.mjw.step(self.model, self.data)
@@ -1016,33 +1074,51 @@ class MujocoWarpGo2Adapter:
         self.episode_steps += 1
         state = self.capture()
         clock = self.clock()
+        evaluation, foot_velocity = self._task_evaluation(state, clock)
         previous_qd = previous_state.joint_velocity
         reward, tracking, terminated, components = self._reward(
             state, clock, action, self.previous,
             previous_joint_velocity=previous_qd,
+            evaluation=evaluation,
+            foot_velocity=foot_velocity,
         )
         truncated = self.truncated(clock)
         ended = terminated | truncated
         self.tracking_rewards = tracking
-        self.rsi_similarity_sum += self.tracking_similarity(components)
+        step_similarity = self.tracking_similarity(components)
+        self.rsi_similarity_sum += step_similarity
 
         self.common_step_counter += 1
         terminal_obs = self._task_observations(
             state, clock, action, self.context_tensor(), tracking)
         next_critic = terminal_obs["critic"].clone()
         ids = ended.nonzero().flatten()
-        self._record_adaptive_returns(ids)
+        rsi_scores = self._record_adaptive_returns(ids)
+        public_rsi_scores = None
+        if rsi_scores is not None:
+            public_rsi_scores = torch.zeros(self.N, device=self.device)
+            public_rsi_scores[ids] = rsi_scores
         self.previous = history_value(action, self.c.action).clone()
         self._reset_ids(ids)
         self._cached_obs = self._task_observations(
             self.capture(), self.clock(), self.raw, self.context_tensor(),
             self.tracking_rewards)
+        public_metrics = {}
+        if self.diagnostics_enabled:
+            from rl_infra.learning.metrics.physical_tracking import errors
+            public_metrics = {
+                "tracking_errors": errors(evaluation.current, evaluation.reference),
+                "failure_reasons": evaluation.failure_reasons,
+                "rsi_scores": public_rsi_scores,
+                "rsi_ended": ended if public_rsi_scores is not None else None,
+            }
         extras = {
             "next_critic": next_critic,
             "ended": ended.clone(),
             "components": components,
             "state": state,
             "clock": clock,
+            "public_metrics": public_metrics,
         }
         return self._cached_obs, reward, terminated, truncated, extras
 

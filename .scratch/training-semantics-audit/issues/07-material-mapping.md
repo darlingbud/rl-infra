@@ -22,8 +22,8 @@
 
 ### 已执行验证
 
-- `conda run -n env_isaaclab env PYTHONPATH=. pytest -q tests/learning/test_material_randomization.py tests/tracking/test_mujoco_warp_go2.py tests/tracking/test_composable_entry.py` — 29 passed, 5 skipped。跳过项是显式 CUDA/Warp 验收。
-- `conda run -n env_isaaclab env PYTHONPATH=. TRACKING_GPU_TESTS=1 pytest -q tests/tracking/test_mujoco_warp_go2.py::test_real_warp_applies_shared_physical_sample_per_environment_and_resamples_on_reset` — 1 passed。覆盖真实 Warp model 的 per-environment friction 写入/读回、未选择环境隔离、context 读回、不可表示输入拒绝和 reset 后重新采样。
+- 合并最新 `integration/training-semantics` 后，`conda run -n env_isaaclab env PYTHONPATH=. pytest -q tests/learning/test_material_randomization.py tests/learning/test_disturbance_pulses.py tests/tracking/test_composable_entry.py tests/tracking/test_go2_logging.py tests/tracking/test_mujoco_warp_go2.py tests/tracking/test_public_task_metrics.py tests/tracking/test_public_task_semantics.py tests/tracking/test_warp_logging.py` — 58 passed, 7 skipped。跳过项是显式 CUDA/Warp 验收。
+- 合并后再次执行 `conda run -n env_isaaclab env PYTHONPATH=. TRACKING_GPU_TESTS=1 pytest -q tests/tracking/test_mujoco_warp_go2.py::test_real_warp_applies_shared_physical_sample_per_environment_and_resamples_on_reset` — 1 passed。覆盖真实 Warp model 的 per-environment friction 写入/读回、未选择环境隔离、context 读回、不可表示输入拒绝和 reset 后重新采样。
 - Warp sliding 原始证据已存在并已检查，本次没有重跑该实验。
 
 ### 待验收 / 未验证

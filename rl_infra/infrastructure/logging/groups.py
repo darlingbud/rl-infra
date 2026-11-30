@@ -13,7 +13,7 @@ rsl_rl 原生 loss 键（`value_function` / `surrogate` / `entropy` 等）没有
 # 各组 = 本仓与 rsl_rl 可能发出的键前缀。新增指标前缀时补到这里。
 GROUPS = (
     # 本仓（环境 / 训练诊断）
-    'Assistance', 'Base', 'Control', 'Disc', 'Episode', 'FootAmplitude', 'Loss', 'Motion',
+    'Assistance', 'Backend', 'Base', 'Control', 'Disc', 'Episode', 'FootAmplitude', 'Loss', 'Motion',
     'Odometry',
     'Reference', 'Reset', 'Reward', 'RewardPercent', 'Sampling', 'Task', 'Termination', 'Tracking',
     # rsl_rl 基础 runner 自己的标量

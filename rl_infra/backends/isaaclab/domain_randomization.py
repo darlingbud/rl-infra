@@ -1,5 +1,4 @@
 """Unified reset-time physics DR, additive impulses and actor-only Gaussian noise."""
-import math
 import torch
 from rl_infra.config.randomization import selected_randomization_items
 from rl_infra.learning.dr.physical import (
@@ -11,10 +10,10 @@ from rl_infra.learning.dr.material import (
     sample_material_assignments,
     sample_material_palette,
 )
-from rl_infra.learning.dr.sampling import sample
-from rl_infra.learning.dr.foot_force import FootForcePulses
+from rl_infra.learning.dr.disturbance import DisturbanceSchedule
+from rl_infra.environment.task.reference_tracking.task import OBSERVATION_NOISE_ORDER
 
-NOISE_ORDER = ('torso_ang_vel_b','torso_gravity_b','joint_pos','joint_vel')
+NOISE_ORDER = OBSERVATION_NOISE_ORDER
 
 
 class DomainRandomization:
@@ -58,15 +57,13 @@ class DomainRandomization:
         self.env_strength = torch.zeros(env.num_envs,device=env.device)
         # DR 只有开/关：启用即满强度 1.0，没有课程升温。
         self.strength = 1. if self.config.enabled else 0.
-        self.push_wait = torch.zeros(env.num_envs,device=env.device)
         self.push_delta = torch.zeros(env.num_envs,2,device=env.device)
-        # No pulse state machine is allocated when the feature is disabled.
-        self.pulses = (FootForcePulses(self.config.foot_force,env.num_envs,env.device,env.step_dt)
-                       if "foot_force" in self.items else None)
-        torque_config = getattr(self.config, 'base_torque', None)
-        from rl_infra.learning.dr.base_torque import BaseTorquePulses
-        self.torque_pulses = (BaseTorquePulses(torque_config, env.num_envs, env.device, env.step_dt)
-                              if "base_torque" in self.items else None)
+        self.disturbances = DisturbanceSchedule(
+            self.config, count=env.num_envs, device=env.device, dt=env.step_dt)
+        # Existing assistive-wrench integration consumes these shared buffers.
+        self.pulses = self.disturbances if "foot_force" in self.items else None
+        self.torque_pulses = (
+            self.disturbances if "base_torque" in self.items else None)
         if self.torque_pulses is not None:
             self.wrench_forces = torch.zeros(env.num_envs, 5, 3, device=env.device)
             self.wrench_torques = torch.zeros_like(self.wrench_forces)
@@ -107,11 +104,8 @@ class DomainRandomization:
     def actor_state(self, state):
         if "observation_noise" not in self.items or self.strength == 0:
             return state
-        result = dict(state)
-        for name,std in self.config.observation_noise.std.items():
-            if std > 0:
-                result[name] = state[name]+torch.randn_like(state[name])*self.env_strength[:,None]*std
-        return result
+        return self.env.reference_tracking_task.actor_observations(
+            state, strength=self.env_strength)
 
     def apply_physical_randomization(self, ids, physical_sample):
         """Apply one shared sample to exactly these environments and read it back."""
@@ -275,14 +269,10 @@ class DomainRandomization:
         self.apply_physical_randomization(ids, physical_sample)
         if self.material_palette is None:
             self.privileged['dr_shape_materials'][ids] = materials.flatten(1).to(env.device)
-        if "planar_velocity_impulse" in self.items:
-            self.push_wait[ids] = sample(c.external_disturbance.interval_s,1.,(n,),env.device)
-        else:
-            self.push_wait[ids] = 0
-        if self.pulses:
-            self.pulses.reset(ids)
-        if self.torque_pulses is not None:
-            self.torque_pulses.reset(ids)
+        if self.items & {
+            "planar_velocity_impulse", "foot_force", "base_torque",
+        }:
+            self.disturbances.reset(ids)
         if self.pulses or self.torque_pulses is not None:
             self._write_force()
 
@@ -290,25 +280,18 @@ class DomainRandomization:
         self.push_delta.zero_()
         if self.strength == 0 or not self.config.enabled:
             return
-        if self.pulses:
-            self.pulses.step(self.strength)
-        if self.torque_pulses is not None:
-            self.torque_pulses.step(self.strength)
+        disturbances = self.disturbances.step(self.strength)
+        self.push_delta.copy_(disturbances.velocity_delta_xy_w)
         if self.pulses or self.torque_pulses is not None:
             self._write_force()
         if "planar_velocity_impulse" not in self.items:
             return
-        self.push_wait -= self.env.step_dt
-        ids = (self.push_wait <= 0).nonzero().flatten()
+        ids = (self.push_delta.abs().sum(-1) > 0).nonzero().flatten()
         if not len(ids):
             return
-        angle = torch.rand(len(ids),device=self.env.device)*(2*math.pi)
-        delta = torch.stack((angle.cos(),angle.sin()),dim=-1)*self.config.external_disturbance.vxy_m_s*self.strength
         velocity = self.robot.data.root_vel_w[ids].clone()
-        velocity[:,:2] += delta
+        velocity[:,:2] += self.push_delta[ids]
         self.robot.write_root_velocity_to_sim(velocity,env_ids=ids)
-        self.push_delta[ids] = delta
-        self.push_wait[ids] = sample(self.config.external_disturbance.interval_s,1.,(len(ids),),self.env.device)
 
     def _write_force(self):
         if getattr(self.env,'assistance',None) is not None:

@@ -26,7 +26,11 @@ from rl_infra.environment.motion.sampling import reference_times, sample_motion_
 from rl_infra.environment.motion.transform import align_yaw_offset, apply_transform, identity_yaw_offset
 from rl_infra.learning.reward.tracking import evaluate as zest_reward
 from rl_infra.environment.motion.loop import effective_loop, runtime_reference_arrays
-from rl_infra.learning.metrics.tracking import RolloutMetrics
+from rl_infra.learning.metrics.tracking import (
+    RolloutMetrics,
+    record_public_sampler_metrics,
+    record_public_task_transition,
+)
 from rl_infra.environment.robot.quaternion import orientation_error_squared
 from rl_infra.environment.robot.auxiliary import episode_measurement
 from rl_infra.environment.robot.state import RobotState
@@ -231,6 +235,7 @@ class JointReferenceEnv(DirectRLEnv):
             c.task, c.termination, termination_kind=c.termination.kind,
             base_index=self.base_index, keybody_indices=self.reference_keybody_ids,
             contact_indices=self.reference_keybody_contact_ids,
+            randomization_config=c.randomization,
         )
         # AMP：判别输入历史 + 本 rollout 的逐帧判别输入（MimicKit amp_env 的两级缓冲）。
         self.disc_history = None
@@ -389,12 +394,6 @@ class JointReferenceEnv(DirectRLEnv):
             timeout = self.episode_length_buf >= self.max_episode_length
             self._metric_failed,self._metric_timeout = failed,timeout
             self._termination_reasons = reasons
-            if self.diagnostics_enabled:
-                done=failed|timeout
-                self.metrics.add('Episode/completed_count',done,mode='sum')
-                for name,mask in reasons.items():
-                    self.metrics.add(f'Termination/{name}_episode_fraction',mask[done])
-                self.metrics.add('Termination/failure_episode_fraction',failed[done])
             return failed,timeout
         c = self.project_config.task
         evaluation = self._evaluate_reference_task()
@@ -412,11 +411,6 @@ class JointReferenceEnv(DirectRLEnv):
         self._metric_failed,self._metric_timeout = failed,timeout
         self._termination_reasons = reasons
         done = failed | timeout
-        if self.diagnostics_enabled:
-            self.metrics.add('Episode/completed_count',done,mode='sum')
-            for name,mask in reasons.items():
-                self.metrics.add(f'Termination/{name}_episode_fraction',mask[done])
-            self.metrics.add('Termination/failure_episode_fraction',failed[done])
         return failed, timeout
 
     def _get_rewards(self):
@@ -460,16 +454,13 @@ class JointReferenceEnv(DirectRLEnv):
                      contact_force_w=self.foot_contact.data.net_forces_w[:,self.reward_contact_ids],
                      selected_tracking=self.tracking_names)
         if self.diagnostics_enabled:
-            for name,value in components.items():
-                self.metrics.add(f'Reward/{config.kind}/{name}',value)
             from rl_infra.learning.metrics.physical_tracking import errors
-            for name, value in errors(current, reference).items():
-                self.metrics.add(f'Tracking/physical_tracking_v1/{name}', value)
+            public_tracking_errors = errors(current, reference)
             world_foot_error = torch.linalg.vector_norm(current.keybody_pos_w-reference.keybody_pos_w,dim=-1)
             foot_error = self.foot_error_vector.norm(dim=-1)
             if self.project_config.task.foot_metric_frame != 'world':
-                self.metrics.add('Tracking/foot_world_position_rms_m',world_foot_error,mode='rms')
-            self.metrics.add('Tracking/foot_position_rms_m',foot_error,mode='rms')
+                self.metrics.add('Backend/IsaacLab/Tracking/foot_world_position_rms_m',world_foot_error,mode='rms')
+            self.metrics.add('Backend/IsaacLab/Tracking/foot_position_rms_m',foot_error,mode='rms')
             self.metric_worst_foot.copy_(torch.maximum(self.metric_worst_foot,foot_error.max(dim=-1).values))
             tracking_errors = {
                 'base_position_m':(current.base_pos_w-reference.base_pos_w).norm(dim=-1),
@@ -479,14 +470,13 @@ class JointReferenceEnv(DirectRLEnv):
                 'joint_position_rms_rad':current.joint_pos-reference.joint_pos,
                 'joint_velocity_rms_rad_s':current.joint_vel-reference.joint_vel}
             for name,error in tracking_errors.items():
-                self.metrics.add(f'Tracking/{name}',error,mode='rms' if 'rms' in name else 'mean')
-            self.metrics.add('Tracking/base_position_max_m',tracking_errors['base_position_m'],mode='max')
-            self.metrics.add('Tracking/base_orientation_max_rad',tracking_errors['base_orientation_rad'],mode='max')
+                self.metrics.add(f'Backend/IsaacLab/Tracking/{name}',error,mode='rms' if 'rms' in name else 'mean')
+            self.metrics.add('Backend/IsaacLab/Tracking/base_position_max_m',tracking_errors['base_position_m'],mode='max')
+            self.metrics.add('Backend/IsaacLab/Tracking/base_orientation_max_rad',tracking_errors['base_orientation_rad'],mode='max')
             for index,name in enumerate(self.reward_keybody_names):
-                self.metrics.add(f'Tracking/{name}_position_error_m',foot_error[:,index])
-            self.metrics.add('Tracking/all_feet_within_2cm_fraction',(foot_error <= .02).all(-1))
+                self.metrics.add(f'Backend/IsaacLab/Tracking/{name}_position_error_m',foot_error[:,index])
+            self.metrics.add('Backend/IsaacLab/Tracking/all_feet_within_2cm_fraction',(foot_error <= .02).all(-1))
         if self.diagnostics_enabled:
-            self.metrics.add('Reward/total_per_step',result)
             if self.assistance is not None:
                 self.metrics.add('Assistance/beta',self.assistance.beta)
                 self.metrics.add('Assistance/force_norm_n',self.assistance.force.norm(dim=-1))
@@ -525,17 +515,39 @@ class JointReferenceEnv(DirectRLEnv):
                 self.metric_steps[ids], self.episode_length_buf[ids],
                 self.max_episode_length,
                 motion_steps=motion_steps)
-            if self.diagnostics_enabled:
-                self.metrics.add('Sampling/episode_similarity',similarity)
         if self.chain != 'none':
             # 只对"本段播完但这一集还没结束"的 env 换轨；失败/超时的照常走自动重置。
             switching = (segment_end & ~episode_end).nonzero().flatten()
             if switching.numel():
                 self._switch_clip(switching)
         if self.diagnostics_enabled:
-            self.metrics.add('Episode/duration_s',self.metric_steps[ids]*self.step_dt)
-            self.metrics.add('Episode/return',self.metric_returns[ids])
-            self.metrics.add('Episode/worst_foot_error_m',self.metric_worst_foot[ids])
+            rsi_scores = None
+            rsi_ended = None
+            if self.adaptive_sampler is not None:
+                rsi_scores = torch.zeros(self.num_envs,device=self.device)
+                rsi_scores[ids] = similarity
+                rsi_ended = torch.zeros(self.num_envs,device=self.device,dtype=torch.bool)
+                rsi_ended[ids] = True
+            record_public_task_transition(
+                self.metrics,
+                reward=result,
+                reward_kind=config.kind,
+                reward_terms=components,
+                tracking_errors=public_tracking_errors,
+                failure_reasons=self._termination_reasons,
+                terminated=self._metric_failed,
+                truncated=self._metric_timeout,
+                ended=episode_end,
+                episode_returns=self.metric_returns,
+                episode_lengths=self.metric_steps,
+                control_dt=self.step_dt,
+                rsi_scores=rsi_scores,
+                rsi_ended=rsi_ended,
+            )
+            self.metrics.add(
+                'Backend/IsaacLab/Episode/worst_foot_error_m',
+                self.metric_worst_foot[episode_end],
+            )
         if self.collection_observer is not None:
             # DirectRLEnv resets after rewards; capture the actual terminal state
             # here, before either reference advancement or automatic reset.
@@ -673,13 +685,9 @@ class JointReferenceEnv(DirectRLEnv):
 
     def record_rollout_metrics(self):
         """Snapshot adaptive diagnostics once per rollout instead of every control step."""
-        if self.adaptive_sampler is None or not self.diagnostics_enabled:
+        if not self.diagnostics_enabled:
             return
-        probabilities = self.adaptive_sampler.probabilities()
-        self.metrics.set('Sampling/temperature',self.adaptive_sampler.temperature)
-        self.metrics.set('Sampling/normalized_entropy',
-                         -(probabilities*probabilities.log()).sum()/math.log(max(2,len(probabilities))))
-        self.metrics.set_vector('Sampling/probability_bin_',probabilities)
+        record_public_sampler_metrics(self.metrics,self.adaptive_sampler)
 
     def _reset_idx(self, env_ids):
         super()._reset_idx(env_ids)

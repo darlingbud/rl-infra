@@ -42,14 +42,14 @@ def test_interval_aggregation_env_metrics_reward_percent_and_axes(tmp_path,capsy
     assert result['WorldModel/horizon_1/normalized_rmse']==pytest.approx(5**.5)
     assert result['Tracking/foot_position_rms_m']==pytest.approx(5**.5)
     assert result['RewardPercent/joint_position']==pytest.approx(50.)
-    assert result['Episode/duration_s']==3.
+    assert result['Episode/duration_mean_s']==3.
     assert result['Episode/completed_count']==2
     assert all(step==16 for _,_,step in writer.values)
     row=json.loads((tmp_path/'metrics.jsonl').read_text())
     assert row['Loss/actor']==2. and row['real_transitions']==64
     # Draining again must not repeat an old completed-episode mean or loss.
     result=emit(logger,env,step=32)
-    assert 'Episode/duration_s' not in result and 'Loss/actor' not in result
+    assert 'Episode/duration_mean_s' not in result and 'Loss/actor' not in result
     assert result['Episode/completed_count']==0.
 
 
