@@ -39,6 +39,9 @@ class MujocoWarpGo2Adapter:
         self.sample_dt = 1.0 / float(motion.arrays["fps"])
         from rl_infra.config.randomization import selected_randomization_items
         self.randomization_items = selected_randomization_items(config.randomization)
+        self._disturbance_items = frozenset({
+            "planar_velocity_impulse", "foot_force", "base_torque",
+        })
         self.output_dir = Path(output_dir)
         self.model_manifest = Path(model_manifest)
         self.robot_asset = robot_asset
@@ -50,6 +53,9 @@ class MujocoWarpGo2Adapter:
         if self.device.type != "cuda" or not torch.cuda.is_available():
             raise RuntimeError("MuJoCo Warp Go2 requires a usable CUDA device")
 
+        from rl_infra.learning.dr.disturbance import DisturbanceSchedule
+        self.disturbances = DisturbanceSchedule(
+            config.randomization, count=self.N, device=self.device, dt=self.step_dt)
         import mujoco
         import mujoco_warp as mjw
         import warp as wp
@@ -96,6 +102,7 @@ class MujocoWarpGo2Adapter:
         self.xpos, self.xquat, self.cfrc_ext = (
             wp.to_torch(value) for value in (self.data.xpos, self.data.xquat, self.data.cfrc_ext)
         )
+        self.xfrc_applied = wp.to_torch(self.data.xfrc_applied)
         self._overflow_seen = torch.zeros(self.N, device=self.device, dtype=torch.int32)
         overflow_types = getattr(mjw, "OverflowType", None)
         if overflow_types is None:
@@ -829,6 +836,11 @@ class MujocoWarpGo2Adapter:
     def _reset_ids(self, ids):
         if len(ids) == 0:
             return
+        self.disturbances.reset(ids)
+        if self.randomization_items & self._disturbance_items:
+            self.xfrc_applied[ids] = 0
+            self.context["dr_applied_base_delta_v_xy_w"][ids] = 0
+            self.context["dr_applied_foot_forces_w"][ids] = 0
         clip_ids, frames = self._sample_start_frames(len(ids))
         self.clip_ids[ids] = clip_ids
         self.start_frames[ids] = frames
@@ -905,6 +917,22 @@ class MujocoWarpGo2Adapter:
         target = self.action_target(action, self.clock())
         self.raw.copy_(action)
         self.ctrl[:, self.ai] = target
+        if self.randomization_items & self._disturbance_items:
+            disturbance = self.disturbances.step()
+            # MuJoCo free-joint translational qvel is world-frame m/s. xfrc_applied
+            # takes world-frame force/torque at each body's COM, in N and N·m.
+            self.qvel[:, :2] += disturbance.velocity_delta_xy_w
+            self.context["dr_applied_base_delta_v_xy_w"].copy_(
+                disturbance.velocity_delta_xy_w)
+            self.context["dr_applied_foot_forces_w"].copy_(
+                disturbance.foot_force_w.flatten(1))
+            self.xfrc_applied.zero_()
+            if "foot_force" in self.randomization_items:
+                self.xfrc_applied[:, self.keybody_ids, :3] = (
+                    disturbance.foot_force_w)
+            if "base_torque" in self.randomization_items:
+                self.xfrc_applied[:, self.base_body_id, 3:6] = (
+                    disturbance.base_torque_w)
         with self.wp.ScopedDevice(self.warp_device), self.wp.ScopedStream(self.stream):
             for _ in range(int(self.c.sim.control_substeps)):
                 self.mjw.step(self.model, self.data)

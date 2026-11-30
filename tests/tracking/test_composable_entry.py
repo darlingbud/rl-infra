@@ -357,6 +357,48 @@ def test_warp_preflight_accepts_only_the_physical_randomization_items_it_applies
     assert plan.backend.name == "mujoco_warp"
 
 
+@pytest.mark.parametrize(
+    ("experiment_name", "backend_name"),
+    [
+        ("ppo_go2_shared", "isaaclab"),
+        ("ppo_go2_shared_warp", "mujoco_warp"),
+    ],
+)
+def test_preflight_accepts_each_declared_disturbance_semantic(
+    experiment_name, backend_name,
+):
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.runtime.composition import preflight_training
+
+    experiment = compose_experiment(".", [
+        f"experiment={experiment_name}",
+        "randomization.enabled=true",
+        "randomization.dynamics.static_friction=[0.7,0.7]",
+        "randomization.dynamics.dynamic_friction=[0.7,0.7]",
+        "randomization.dynamics.restitution=[0,0]",
+        "randomization.observation_noise.enabled=false",
+        "randomization.external_disturbance.vxy_m_s=0.5",
+        "randomization.external_disturbance.interval_s=[0.5,1.0]",
+        "randomization.foot_force.enabled=true",
+        "randomization.foot_force.magnitude_n=[10,20]",
+        "randomization.foot_force.duration_s=0.1",
+        "randomization.foot_force.interval_s=[0.5,1.0]",
+        "randomization.base_torque.enabled=true",
+        "randomization.base_torque.magnitude_nm=[1,2]",
+        "randomization.base_torque.duration_s=0.1",
+        "randomization.base_torque.interval_s=[0.5,1.0]",
+    ])
+
+    plan = preflight_training(experiment.config)
+
+    assert plan.backend.name == backend_name
+    assert {
+        "randomization:planar_velocity_impulse",
+        "randomization:foot_force",
+        "randomization:base_torque",
+    } <= plan.backend.capabilities
+
+
 def test_warp_preflight_names_the_selected_unsupported_randomization_item():
     from rl_infra.config.runtime import ConfigurationError, compose_experiment
 
