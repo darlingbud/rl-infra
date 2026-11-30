@@ -67,6 +67,9 @@ def _run_isaac_physical_randomization_acceptance(tmp_path, result_path):
             motion, tmp_path / "asset_cache",
         )
         env = JointReferenceEnv(config, experiment.config, motion, asset)
+        # Exercise the same public reset path used by cli.train before checking
+        # per-environment physical readback.
+        env.reset()
         ids = torch.tensor([0, 2], device=env.device)
         material_before = env.dr.material_randomization_state()
         material_count = material_before.shape[1]

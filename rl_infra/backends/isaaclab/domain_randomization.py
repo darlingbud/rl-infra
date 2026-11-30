@@ -360,7 +360,7 @@ class DomainRandomization:
         self.push_delta[ids] = 0
         physical_sample = sample_physical_parameters(
             c, n, body_names=self.canonical_body_names,
-            joint_count=len(c.robot.joint_names), device="cpu")
+            joint_count=len(env.project_config.robot.joint_names), device="cpu")
         if self.material_palette is not None:
             nominal_material = self.nominal["material_properties"][cpu_ids]
             nominal_shapes = nominal_material.reshape(n, -1, 3)
