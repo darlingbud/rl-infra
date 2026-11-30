@@ -4,8 +4,94 @@ import torch
 
 from rl_infra.learning.metrics.tracking import (
     RolloutMetrics,
+    project_public_randomization_metrics,
     record_public_randomization_transition,
 )
+
+
+def test_public_randomization_projection_selects_and_names_available_measurements():
+    measurements = {
+        "mass_inertia": {
+            "mass_scale": torch.tensor([[0.9, 1.1]]),
+            "inertia_scale": torch.tensor([[0.8, 1.2]]),
+        },
+        "center_of_mass": {
+            "offset_m": torch.tensor([[0.01, -0.02, 0.03]]),
+        },
+        "pd_gains": {
+            "stiffness_scale": torch.tensor([[0.95, 1.05]]),
+        },
+        "material": {
+            "static_friction": torch.tensor([[0.4, 0.6]]),
+            "dynamic_friction": torch.tensor([[0.3, 0.5]]),
+            "sliding_friction": torch.tensor([[0.45, 0.55]]),
+        },
+        "observation_noise": {
+            "std": torch.tensor([[0.01, 0.02, 0.03, 0.04]]),
+        },
+        "planar_velocity_impulse": {
+            "velocity_impulse_m_s": torch.tensor([0.25]),
+            "velocity_event_wait_s": torch.tensor([0.5]),
+        },
+    }
+
+    projected = project_public_randomization_metrics(
+        {
+            "mass_inertia", "center_of_mass", "material",
+            "observation_noise", "planar_velocity_impulse",
+        },
+        measurements,
+    )
+
+    assert set(projected) == {
+        "mass_scale", "inertia_scale",
+        "center_of_mass_offset_x_m", "center_of_mass_offset_y_m",
+        "center_of_mass_offset_z_m",
+        "static_friction", "dynamic_friction", "sliding_friction",
+        "actor_noise_std_torso_ang_vel_rad_s",
+        "actor_noise_std_torso_gravity_unit_g",
+        "actor_noise_std_joint_pos_rad",
+        "actor_noise_std_joint_vel_rad_s",
+        "velocity_impulse_m_s", "velocity_event_wait_s",
+    }
+    assert "stiffness_scale" not in projected
+    assert "restitution" not in projected
+    torch.testing.assert_close(
+        projected["center_of_mass_offset_y_m"], torch.tensor([-0.02]))
+    torch.testing.assert_close(
+        projected["actor_noise_std_joint_pos_rad"], torch.tensor([0.03]))
+    torch.testing.assert_close(
+        projected["sliding_friction"], torch.tensor([[0.45, 0.55]]))
+
+
+def test_public_randomization_projection_names_shared_disturbance_measurements():
+    projected = project_public_randomization_metrics(
+        {"foot_force", "base_torque"},
+        {
+            "foot_force": {
+                "foot_force_magnitude_n": torch.tensor([[0.0, 12.0]]),
+                "foot_force_event_wait_s": torch.tensor([0.4]),
+                "foot_force_remaining_steps": torch.tensor([2]),
+            },
+            "base_torque": {
+                "base_torque_magnitude_nm": torch.tensor([0.75]),
+                "base_torque_event_wait_s": torch.tensor([0.6]),
+                "base_torque_remaining_steps": torch.tensor([3]),
+            },
+            "planar_velocity_impulse": {
+                "velocity_impulse_m_s": torch.tensor([0.5]),
+            },
+        },
+    )
+
+    assert set(projected) == {
+        "foot_force_magnitude_n", "foot_force_event_wait_s",
+        "foot_force_remaining_steps",
+        "base_torque_magnitude_nm", "base_torque_event_wait_s",
+        "base_torque_remaining_steps",
+    }
+    torch.testing.assert_close(
+        projected["foot_force_magnitude_n"], torch.tensor([[0.0, 12.0]]))
 
 
 def test_public_randomization_metrics_reduce_actual_values_and_omit_missing():

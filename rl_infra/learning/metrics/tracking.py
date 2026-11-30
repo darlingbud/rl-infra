@@ -232,6 +232,37 @@ PUBLIC_METRIC_ALIASES = {
     'Episode/duration_s': 'Episode/duration_mean_s',
 }
 
+_PUBLIC_RANDOMIZATION_FIELDS = {
+    'mass_inertia': ('mass_scale', 'inertia_scale'),
+    'center_of_mass': ('offset_m',),
+    'pd_gains': ('stiffness_scale', 'damping_scale'),
+    # Backends expose only the material fields they actually measure. Warp
+    # supplies sliding_friction; Isaac supplies the three PhysX coefficients.
+    'material': (
+        'static_friction', 'dynamic_friction', 'restitution',
+        'sliding_friction',
+    ),
+    'observation_noise': ('std',),
+    'planar_velocity_impulse': (
+        'velocity_impulse_m_s', 'velocity_event_wait_s',
+    ),
+    'foot_force': (
+        'foot_force_magnitude_n', 'foot_force_event_wait_s',
+        'foot_force_remaining_steps',
+    ),
+    'base_torque': (
+        'base_torque_magnitude_nm', 'base_torque_event_wait_s',
+        'base_torque_remaining_steps',
+    ),
+}
+
+_ACTOR_NOISE_METRIC_SUFFIXES = (
+    'torso_ang_vel_rad_s',
+    'torso_gravity_unit_g',
+    'joint_pos_rad',
+    'joint_vel_rad_s',
+)
+
 
 def canonicalize_public_metrics(metrics):
     """Normalize legacy public tags and emit exactly one canonical spelling."""
@@ -300,6 +331,56 @@ def record_public_sampler_metrics(metrics, sampler):
     metrics.set('Sampling/temperature', sampler.temperature)
     metrics.set('Sampling/normalized_entropy', entropy)
     metrics.set_vector('Sampling/probability_bin_', probabilities)
+
+
+def project_public_randomization_metrics(items, measurement_sources):
+    """Select and name measured randomization fields for public logging.
+
+    Backends provide lazily evaluated, backend-specific measurements grouped by
+    the shared randomization item names. This module owns which items are
+    selected and the public projection; a backend may omit unavailable fields.
+    """
+    result = {}
+    for item, fields in _PUBLIC_RANDOMIZATION_FIELDS.items():
+        if item not in items:
+            continue
+        source = measurement_sources.get(item)
+        if source is None:
+            continue
+        measurements = source() if callable(source) else source
+        if measurements is None:
+            continue
+
+        if item == 'center_of_mass':
+            offset = measurements.get('offset_m')
+            if offset is not None:
+                offset = torch.as_tensor(offset)
+                if offset.ndim == 0 or offset.shape[-1] != 3:
+                    raise ValueError(
+                        'Base CoM offset measurement must end in three axes')
+                for axis, index in zip(('x', 'y', 'z'), range(3), strict=True):
+                    result[f'center_of_mass_offset_{axis}_m'] = (
+                        offset[..., index].detach().clone())
+            continue
+
+        if item == 'observation_noise':
+            noise_std = measurements.get('std')
+            if noise_std is not None:
+                noise_std = torch.as_tensor(noise_std)
+                if (noise_std.ndim == 0
+                        or noise_std.shape[-1] != len(_ACTOR_NOISE_METRIC_SUFFIXES)):
+                    raise ValueError(
+                        'Actor noise measurement must contain four ordered fields')
+                for index, suffix in enumerate(_ACTOR_NOISE_METRIC_SUFFIXES):
+                    result[f'actor_noise_std_{suffix}'] = (
+                        noise_std[..., index].detach().clone())
+            continue
+
+        for name in fields:
+            value = measurements.get(name)
+            if value is not None:
+                result[name] = torch.as_tensor(value).detach().clone()
+    return result
 
 
 def record_public_randomization_transition(metrics, values):

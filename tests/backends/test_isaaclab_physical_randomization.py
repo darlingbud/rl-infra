@@ -143,6 +143,22 @@ def _run_isaac_physical_randomization_acceptance(tmp_path, result_path):
             torch.full_like(after["damping_nm_s_rad"][0], 0.8 / 1.2),
             rtol=1e-6, atol=1e-6,
         )
+        metrics = env.dr.randomization_metrics()
+        assert set(metrics) == {
+            "mass_scale", "inertia_scale",
+            "center_of_mass_offset_x_m", "center_of_mass_offset_y_m",
+            "center_of_mass_offset_z_m",
+            "stiffness_scale", "damping_scale",
+            "static_friction", "dynamic_friction", "restitution",
+        }
+        torch.testing.assert_close(
+            metrics["center_of_mass_offset_x_m"][[0, 2]],
+            sample.com_offset_m[:, 0], rtol=1e-5, atol=1e-6,
+        )
+        torch.testing.assert_close(
+            metrics["static_friction"][[0, 2]],
+            material_sample[..., 0], rtol=1e-5, atol=1e-6,
+        )
         Path(result_path).write_text(json.dumps({
             "status": "passed",
             "material_sample": material_sample.cpu().tolist(),
