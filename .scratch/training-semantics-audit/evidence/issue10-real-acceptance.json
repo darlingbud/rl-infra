@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "status": "partial",
+  "base_commit": "2f267ce92316f611fc65784c69c9e53b9c16b03f",
+  "implementation_commit": "7d483bc4f26c59d0f77e922217f7aef104e7b1e6",
+  "final_commit_after_integration_merge": "dbda857cba1500d3e60ad828068ce3f86032cdfe",
+  "merged_integration_tip": "082251d6772c7fe6d54f3e9e15f9d25627beb089",
+  "source_fingerprint_sha256": "a5e8b29286e12c906baca25cf78b2054f08d47cec806797ddc74a6a31a429be6",
+  "source_manifest": "issue10-source-manifest.json",
+  "environment": {
+    "python": "3.11.15",
+    "torch": "2.7.0+cu128",
+    "isaaclab": "0.47.2",
+    "mujoco": "3.11.0",
+    "mujoco_warp": "3.11.0",
+    "warp": "1.16.0",
+    "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "gpu_memory_mib": 8188,
+    "ram_available_gib_after_server_restart": 27,
+    "swap_gib": 0
+  },
+  "run_artifacts_root": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130",
+  "runs": {
+    "mujoco_warp_ppo_initial": {
+      "status": "completed",
+      "command_log": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/final-warp-ppo-initial.log",
+      "result": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-final-warp-ppo-initial/training_result.json",
+      "real_transitions": 4,
+      "actor_updates": 1,
+      "critic_updates": 1,
+      "world_updates": 0,
+      "episode_completed_count": 0,
+      "randomization_enabled": false
+    },
+    "mujoco_warp_ppo_independent_restore": {
+      "status": "completed",
+      "command_log": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/final-warp-ppo-resume.log",
+      "result": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-final-warp-ppo-resume/training_result.json",
+      "real_transitions": 8,
+      "actor_updates": 2,
+      "critic_updates": 2,
+      "world_updates": 0,
+      "episode_completed_count": 0,
+      "randomization_enabled": false
+    },
+    "mujoco_warp_supermimic_initial": {
+      "status": "completed_exit_0_artifacts_lost_after_server_restart",
+      "original_artifacts_root": "/tmp/opencode/training-semantics-audit/issue10-20261130/supermimic_go2_warp/issue10-20261130-warp-supermimic-fixed-initial",
+      "real_transitions": 4,
+      "captured_console_metrics": {
+        "Episode/completed_count": 1.0,
+        "Termination/failure_episode_fraction": 1.0,
+        "Reward/total_per_step": 0.09555000811815262,
+        "WorldModel/loss": 0.7076411247253418,
+        "Loss/actor": 0.041522420942783356,
+        "Loss/value": 0.13111236691474915,
+        "Imagination/final_survival": 0.8918182849884033
+      },
+      "raw_events_jsonl_and_checkpoint_available": false
+    },
+    "mujoco_warp_supermimic_independent_restore": {
+      "status": "completed_exit_0_artifacts_lost_after_server_restart",
+      "original_artifacts_root": "/tmp/opencode/training-semantics-audit/issue10-20261130/supermimic_go2_warp/issue10-20261130-warp-supermimic-resume",
+      "captured_console_metrics": {
+        "iteration": 2,
+        "vector_steps": 4,
+        "real_transitions": 8,
+        "WorldModel/loss": 0.4591796398162842,
+        "Loss/actor": -0.3224492073059082,
+        "Loss/value": 0.02456885762512684,
+        "Imagination/final_survival": 0.9999091625213623
+      },
+      "raw_events_jsonl_and_checkpoint_available": false
+    },
+    "isaaclab_ppo_after_restart": {
+      "status": "failed_startup_no_training_result",
+      "command_log": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/final-isaac-ppo-initial.log",
+      "run_name": "issue10-final-isaac-ppo-initial",
+      "shell_exit_code": 0,
+      "training_error": "'slice' object is not iterable",
+      "training_error_file": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-final-isaac-ppo-initial/training_error.json",
+      "training_result_checkpoint_events_jsonl": false,
+      "elapsed_seconds": 415.12,
+      "maximum_rss_kib": 4257980,
+      "resource_policy": "single simulator process; no concurrent GPU or Kit workload"
+    },
+    "isaaclab_supermimic": {
+      "status": "not_run_due_to_isaac_startup_blocker"
+    }
+  },
+  "warp_ppo_event_jsonl_comparison": "issue10-warp-ppo-event-check.json",
+  "warp_ppo_artifact_hashes": "issue10-warp-ppo-artifact-manifest.json",
+  "isaac_ppo_failure_artifact_hashes": "issue10-isaac-ppo-failure-artifact-manifest.json",
+  "code_fix": {
+    "file": "rl_infra/learning/algorithm/go2_shared/learner.py",
+    "behavior": "remove nested public_metrics from learner transition payload before PPO/replay ingestion",
+    "training_semantics_changed": false,
+    "tests": {
+      "regression_cases_passed": 2,
+      "focused_suite": "tests/tracking/test_go2_shared.py tests/tracking/test_go2_lifecycle_checkpoint.py tests/tracking/test_randomization_logs.py",
+      "focused_suite_result": "53 passed"
+    }
+  },
+  "unverified": [
+    "normal complete episodes across all four combinations",
+    "RSI score and bin updates with durable raw evidence in all four combinations",
+    "each supported randomization measured from real public-CLI transitions",
+    "raw transition/episode to TensorBoard and JSONL comparison",
+    "same-input cross-backend reward, hard termination, and RSI parity",
+    "Isaac Lab initial training and independent restore",
+    "durable SuperMimic Warp TensorBoard, JSONL, checkpoint and exact update counters"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "files": [
+    {
+      "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/final-isaac-ppo-initial.log",
+      "bytes": 314365,
+      "sha256": "ee0499ca2c4c853010fab42efc6f0aa9970f55c464f03764a0e750067f0ab065"
+    },
+    {
+      "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-final-isaac-ppo-initial/training_error.json",
+      "bytes": 48,
+      "sha256": "a6e71c03626bf69413df66f7561e93e59d2d62e89a65b2e05e9c0e388044a9ba"
+    },
+    {
+      "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-final-isaac-ppo-initial/resolved_config.yaml",
+      "bytes": 15116,
+      "sha256": "f72968685a8f0ececabe81de93da0a31a5a54b09d75e29d3c98d326639d6e331"
+    },
+    {
+      "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-final-isaac-ppo-initial/config_manifest.json",
+      "bytes": 19090,
+      "sha256": "5edac07decd8105f6b3b0783b50f614757fd9103836ca40681e002c78b0d1bdf"
+    },
+    {
+      "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-final-isaac-ppo-initial/asset_cache/usd/.asset_hash",
+      "bytes": 32,
+      "sha256": "243854f29feb1114089e111c54b36675459141a77d5855021c2c8a70b8f56bc8"
+    }
+  ]
+}
