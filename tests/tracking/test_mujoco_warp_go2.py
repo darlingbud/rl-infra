@@ -441,3 +441,109 @@ def test_real_warp_supermimic_imagined_update_uses_predicted_state(tmp_path):
         )
     finally:
         backend.close()
+
+
+
+@pytest.mark.skipif(
+    os.environ.get("TRACKING_GPU_TESTS") != "1",
+    reason="explicit CUDA/MuJoCo Warp physical-randomization acceptance test",
+)
+def test_real_warp_applies_shared_physical_sample_per_environment_and_resamples_on_reset(tmp_path):
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.dr.physical import PhysicalRandomizationSample
+    from rl_infra.learning.preflight import preflight
+    from rl_infra.learning.runtime.composition import compose_training
+
+    experiment = compose_experiment(".", [
+        "experiment=ppo_go2_shared_warp",
+        "motion.bundle=assets/motions/go2_stand_10s",
+        "train.num_envs=3",
+        "train.steps_per_env=4",
+        "randomization.enabled=true",
+        "randomization.dynamics.mass_scale=[0.9,1.1]",
+        "randomization.dynamics.static_friction=[0.7,0.7]",
+        "randomization.dynamics.dynamic_friction=[0.7,0.7]",
+        "randomization.dynamics.restitution=[0,0]",
+        "randomization.base_com_offset.x=[-0.02,0.02]",
+        "randomization.base_com_offset.y=[0,0]",
+        "randomization.base_com_offset.z=[0,0]",
+        "randomization.actuator.stiffness_scale=[0.9,1.1]",
+        "randomization.actuator.damping_scale=[0.9,1.1]",
+        "randomization.external_disturbance.vxy_m_s=0",
+        "randomization.foot_force.enabled=false",
+        "randomization.observation_noise.enabled=false",
+    ])
+    motion, robot_asset, _, _ = preflight(experiment)
+    composition = compose_training(
+        experiment.config,
+        asset_path=experiment.paths()["sim.robot.mjcf_manifest"],
+        motion=motion,
+        output_dir=tmp_path,
+        robot_asset=robot_asset,
+        kinematics_urdf=_kinematics_urdf(experiment, robot_asset),
+    )
+    backend = composition.backend
+    try:
+        ids = torch.tensor([0, 2], device=backend.device)
+        before = backend.physical_randomization_state()
+        sample = PhysicalRandomizationSample(
+            body_names=backend.canonical_body_names,
+            mass_scale=torch.stack((
+                torch.full((len(backend.canonical_body_names),), 1.15, device=backend.device),
+                torch.full((len(backend.canonical_body_names),), 0.85, device=backend.device),
+            )),
+            com_offset_m=torch.tensor(
+                [[0.012, 0.0, 0.0], [-0.018, 0.0, 0.0]],
+                device=backend.device,
+            ),
+            stiffness_scale=torch.stack((
+                torch.full((backend.n,), 1.1, device=backend.device),
+                torch.full((backend.n,), 0.9, device=backend.device),
+            )),
+            damping_scale=torch.stack((
+                torch.full((backend.n,), 0.8, device=backend.device),
+                torch.full((backend.n,), 1.2, device=backend.device),
+            )),
+        )
+        backend.apply_physical_randomization(ids, sample)
+        after = backend.physical_randomization_state()
+
+        mass_mask = after["mass_kg"][2] > 0
+        torch.testing.assert_close(
+            after["mass_kg"][0][mass_mask] / after["mass_kg"][2][mass_mask],
+            torch.full_like(after["mass_kg"][0][mass_mask], 1.15 / 0.85),
+            rtol=1e-5, atol=1e-6,
+        )
+        inertia_mask = after["inertia_kg_m2"][2] > 0
+        torch.testing.assert_close(
+            after["inertia_kg_m2"][0][inertia_mask]
+            / after["inertia_kg_m2"][2][inertia_mask],
+            torch.full_like(
+                after["inertia_kg_m2"][0][inertia_mask], 1.15 / 0.85),
+            rtol=1e-5, atol=1e-7,
+        )
+        torch.testing.assert_close(
+            after["base_com_offset_m"][[0, 2]],
+            sample.com_offset_m,
+            rtol=1e-5, atol=1e-6,
+        )
+        torch.testing.assert_close(
+            after["stiffness_nm_rad"][0] / after["stiffness_nm_rad"][2],
+            torch.full_like(after["stiffness_nm_rad"][0], 1.1 / 0.9),
+            rtol=1e-6, atol=1e-6,
+        )
+        torch.testing.assert_close(
+            after["damping_nm_s_rad"][0] / after["damping_nm_s_rad"][2],
+            torch.full_like(after["damping_nm_s_rad"][0], 0.8 / 1.2),
+            rtol=1e-6, atol=1e-6,
+        )
+        for name in after:
+            torch.testing.assert_close(after[name][1], before[name][1])
+
+        prior_reset = after["mass_kg"][0].clone()
+        backend.reset()
+        torch.cuda.synchronize()
+        reset_state = backend.physical_randomization_state()
+        assert not torch.equal(reset_state["mass_kg"][0], prior_reset)
+    finally:
+        backend.close()

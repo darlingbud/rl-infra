@@ -1,6 +1,11 @@
 """Unified reset-time physics DR, additive impulses and actor-only Gaussian noise."""
 import math
 import torch
+from rl_infra.config.randomization import selected_randomization_items
+from rl_infra.learning.dr.physical import (
+    sample_physical_parameters,
+    validate_physical_sample,
+)
 from rl_infra.learning.dr.sampling import sample
 from rl_infra.learning.dr.foot_force import FootForcePulses
 
@@ -11,15 +16,40 @@ class DomainRandomization:
     def __init__(self, env):
         self.env, self.robot = env, env.robot
         self.config = env.project_config.randomization
+        self.items = selected_randomization_items(self.config)
         self.view = self.robot.root_physx_view
         self.base_id = self.robot.body_names.index(env.asset['base_body_name'])
         self.foot_ids = [self.robot.body_names.index(n) for n in env.project_config.robot.keybody_names]
         self.nominal = {key:getattr(self.view,'get_'+key)().clone()
                         for key in ('masses','inertias','coms','material_properties')}
         self.physical = {key:value.clone() for key,value in self.nominal.items()}
+        self.canonical_body_names = tuple(env.asset["body_names"])
+        body_indices = {
+            name: index for index, name in enumerate(self.canonical_body_names)
+        }
+        self.body_scale_indices = tuple(
+            body_indices.get(name, -1) for name in self.robot.body_names)
+        if "mass_inertia" in self.items:
+            missing_dynamic_bodies = [
+                name for index, name in enumerate(self.robot.body_names)
+                if self.body_scale_indices[index] < 0
+                and bool((self.nominal["masses"][:, index] > 0).any())
+            ]
+            if missing_dynamic_bodies:
+                raise RuntimeError(
+                    "Isaac Lab per-link mass randomization has no canonical "
+                    f"body mapping for {missing_dynamic_bodies}")
         self.gains = {name:{key:getattr(act,key).clone() for key in ('stiffness','damping')}
                       for name,act in self.robot.actuators.items()}
-        self.non_nominal = torch.zeros(env.num_envs,dtype=torch.bool,device='cpu')
+        canonical_joint_names = list(env.project_config.robot.joint_names)
+        self.actuator_scale_indices = {
+            name: torch.tensor(
+                [canonical_joint_names.index(self.robot.joint_names[int(index)])
+                 for index in actuator.joint_indices],
+                dtype=torch.long,
+            )
+            for name, actuator in self.robot.actuators.items()
+        }
         self.env_strength = torch.zeros(env.num_envs,device=env.device)
         # DR 只有开/关：启用即满强度 1.0，没有课程升温。
         self.strength = 1. if self.config.enabled else 0.
@@ -27,18 +57,17 @@ class DomainRandomization:
         self.push_delta = torch.zeros(env.num_envs,2,device=env.device)
         # No pulse state machine is allocated when the feature is disabled.
         self.pulses = (FootForcePulses(self.config.foot_force,env.num_envs,env.device,env.step_dt)
-                       if self.config.enabled and self.config.foot_force.enabled else None)
+                       if "foot_force" in self.items else None)
         torque_config = getattr(self.config, 'base_torque', None)
         from rl_infra.learning.dr.base_torque import BaseTorquePulses
         self.torque_pulses = (BaseTorquePulses(torque_config, env.num_envs, env.device, env.step_dt)
-                              if self.config.enabled and torque_config is not None
-                              and torque_config.enabled else None)
+                              if "base_torque" in self.items else None)
         if self.torque_pulses is not None:
             self.wrench_forces = torch.zeros(env.num_envs, 5, 3, device=env.device)
             self.wrench_torques = torch.zeros_like(self.wrench_forces)
         # Bounded material palette: 64 sampled materials at full strength.
         self.palette = torch.stack([sample(self.config.dynamics[key],1.,(64,),'cpu')
-                                    for key in ('static_friction','dynamic_friction','restitution')],dim=-1) if self.config.enabled else None
+                                    for key in ('static_friction','dynamic_friction','restitution')],dim=-1) if "material" in self.items else None
         self.noise_std = torch.tensor([self.config.observation_noise.std[n] for n in NOISE_ORDER],device=env.device)
         self.actual_noise_std = torch.zeros(env.num_envs,4,device=env.device)
         self.force_torque = torch.zeros(env.num_envs,4,3,device=env.device) if self.pulses else None
@@ -67,13 +96,109 @@ class DomainRandomization:
         return state
 
     def actor_state(self, state):
-        if not self.config.enabled or not self.config.observation_noise.enabled or self.strength == 0:
+        if "observation_noise" not in self.items or self.strength == 0:
             return state
         result = dict(state)
         for name,std in self.config.observation_noise.std.items():
             if std > 0:
                 result[name] = state[name]+torch.randn_like(state[name])*self.env_strength[:,None]*std
         return result
+
+    def apply_physical_randomization(self, ids, physical_sample):
+        """Apply one shared sample to exactly these environments and read it back."""
+        ids = torch.as_tensor(ids, device=self.env.device, dtype=torch.long)
+        if not len(ids) or physical_sample is None:
+            return self.physical_randomization_state(ids)
+        env = self.env
+        validate_physical_sample(
+            physical_sample, count=len(ids),
+            body_names=self.canonical_body_names,
+            joint_count=len(self.env.project_config.robot.joint_names),
+        )
+        cpu_ids = ids.to(device="cpu", dtype=torch.long)
+        masses = self.nominal["masses"][cpu_ids].clone()
+        inertias = self.nominal["inertias"][cpu_ids].clone()
+        coms = self.nominal["coms"][cpu_ids].clone()
+        values = {}
+        if "mass_inertia" in self.items:
+            mass_scale = torch.ones_like(masses)
+            for index, canonical_index in enumerate(self.body_scale_indices):
+                if canonical_index >= 0:
+                    mass_scale[:, index] = physical_sample.mass_scale[
+                        :, canonical_index].to(device="cpu")
+            masses *= mass_scale
+            inertias *= mass_scale[..., None]
+            values.update(masses=masses, inertias=inertias)
+        if "center_of_mass" in self.items:
+            com_offset = physical_sample.com_offset_m.to(device="cpu")
+            coms[:, self.base_id, :3] += com_offset
+            values["coms"] = coms
+
+        for key, value in values.items():
+            self.physical[key][cpu_ids] = value
+            getattr(self.view, "set_" + key)(self.physical[key], cpu_ids)
+            actual = getattr(self.view, "get_" + key)()
+            if not torch.allclose(
+                actual[cpu_ids], value, rtol=1e-5, atol=1e-6,
+            ):
+                raise RuntimeError(
+                    f"Isaac Lab did not apply/read back randomized {key}")
+
+        self.privileged["dr_link_masses"][ids] = masses.to(env.device)
+        if "center_of_mass" in self.items:
+            self.privileged["dr_base_com_offset_b"][ids] = (
+                coms[:, self.base_id, :3]
+                - self.nominal["coms"][cpu_ids, self.base_id, :3]
+            ).to(env.device)
+        for name, actuator in self.robot.actuators.items():
+            indices = torch.arange(
+                self.robot.num_joints, device=env.device)[actuator.joint_indices]
+            for attr, context_key, scales in (
+                ("stiffness", "dr_joint_stiffness", physical_sample.stiffness_scale),
+                ("damping", "dr_joint_damping", physical_sample.damping_scale),
+            ):
+                nominal = self.gains[name][attr][ids]
+                if "pd_gains" in self.items:
+                    scale_indices = self.actuator_scale_indices[name].to(env.device)
+                    scale = scales.to(env.device)[:, scale_indices]
+                    actual = nominal * scale
+                    getattr(actuator, attr)[ids] = actual
+                    if not torch.allclose(
+                        getattr(actuator, attr)[ids], actual,
+                        rtol=1e-6, atol=1e-6,
+                    ):
+                        raise RuntimeError(
+                            f"Isaac Lab did not apply/read back randomized {attr}")
+                else:
+                    actual = nominal
+                self.privileged[context_key][ids[:, None], indices[None, :]] = actual
+        return self.physical_randomization_state(ids)
+
+    def physical_randomization_state(self, ids=None):
+        """Expose backend readback in SI units for acceptance and run evidence."""
+        ids = (torch.arange(self.env.num_envs, device=self.env.device) if ids is None
+               else torch.as_tensor(ids, device=self.env.device, dtype=torch.long))
+        cpu_ids = ids.to(device="cpu", dtype=torch.long)
+        masses = self.view.get_masses()[cpu_ids].to(self.env.device)
+        inertias = self.view.get_inertias()[cpu_ids].to(self.env.device)
+        coms = self.view.get_coms()[cpu_ids]
+        base_com_offset = (
+            coms[:, self.base_id, :3]
+            - self.nominal["coms"][cpu_ids, self.base_id, :3]
+        ).to(self.env.device)
+        stiffness = torch.zeros(
+            len(ids), self.robot.num_joints, device=self.env.device)
+        damping = torch.zeros_like(stiffness)
+        for actuator in self.robot.actuators.values():
+            stiffness[:, actuator.joint_indices] = actuator.stiffness[ids]
+            damping[:, actuator.joint_indices] = actuator.damping[ids]
+        return {
+            "mass_kg": masses,
+            "inertia_kg_m2": inertias,
+            "base_com_offset_m": base_com_offset,
+            "stiffness_nm_rad": stiffness[:, self.env.joint_ids],
+            "damping_nm_s_rad": damping[:, self.env.joint_ids],
+        }
 
     def reset(self, ids):
         if not len(ids):
@@ -86,41 +211,33 @@ class DomainRandomization:
         cpu_ids = ids.to(device='cpu',dtype=torch.long)
         n = len(ids)
         self.env_strength[ids] = s
-        self.actual_noise_std[ids] = self.noise_std*s if c.observation_noise.enabled else 0.
+        self.actual_noise_std[ids] = (
+            self.noise_std*s if "observation_noise" in self.items else 0.)
         self.push_delta[ids] = 0
-        if s > 0:
-            mass_scale = sample(c.dynamics.mass_scale,s,self.nominal['masses'][cpu_ids].shape,'cpu',1.)
-            masses = self.nominal['masses'][cpu_ids]*mass_scale
-            coms = self.nominal['coms'][cpu_ids].clone()
-            coms[:,self.base_id,0] += sample(c.base_com_offset.x,s,(n,),'cpu')
+        physical_sample = sample_physical_parameters(
+            c, n, body_names=self.canonical_body_names,
+            joint_count=len(c.robot.joint_names), device="cpu")
+        if "material" in self.items:
             nominal_material = self.nominal['material_properties'][cpu_ids]
             buckets = torch.randint(len(self.palette),nominal_material.shape[:-1],device='cpu')
             materials = nominal_material+s*(self.palette[buckets]-nominal_material)
-            values = {'masses':masses,'inertias':self.nominal['inertias'][cpu_ids]*mass_scale[...,None],
-                      'coms':coms,'material_properties':materials}
-            write_ids = cpu_ids
+            self.physical["material_properties"][cpu_ids] = materials
+            self.view.set_material_properties(
+                self.physical["material_properties"], cpu_ids)
+            actual_materials = self.view.get_material_properties()[cpu_ids]
+            if not torch.allclose(
+                actual_materials, materials, rtol=1e-5, atol=1e-6,
+            ):
+                raise RuntimeError(
+                    "Isaac Lab did not apply/read back randomized material_properties")
         else:
-            masses = self.nominal['masses'][cpu_ids]
-            coms = self.nominal['coms'][cpu_ids]
             materials = self.nominal['material_properties'][cpu_ids]
-            write_ids = cpu_ids[self.non_nominal[cpu_ids]]
-            values = {k:v[write_ids] for k,v in self.nominal.items()}
-        if len(write_ids):
-            for key,value in values.items():
-                self.physical[key][write_ids] = value
-                getattr(self.view,'set_'+key)(self.physical[key],write_ids)
-            self.non_nominal[write_ids] = s > 0
-        self.privileged['dr_link_masses'][ids] = masses.to(env.device)
+        self.apply_physical_randomization(ids, physical_sample)
         self.privileged['dr_shape_materials'][ids] = materials.flatten(1).to(env.device)
-        self.privileged['dr_base_com_offset_b'][ids] = (coms[:,self.base_id,:3]-self.nominal['coms'][cpu_ids,self.base_id,:3]).to(env.device)
-        for name,act in self.robot.actuators.items():
-            indices = torch.arange(self.robot.num_joints,device=env.device)[act.joint_indices]
-            for attr,key in (('stiffness','dr_joint_stiffness'),('damping','dr_joint_damping')):
-                nominal = self.gains[name][attr][ids]
-                actual = nominal*sample(c.actuator[attr+'_scale'],s,nominal.shape,env.device,1.) if s>0 else nominal
-                getattr(act,attr)[ids] = actual
-                self.privileged[key][ids[:,None],indices[None,:]] = actual
-        self.push_wait[ids] = sample(c.external_disturbance.interval_s,1.,(n,),env.device)
+        if "planar_velocity_impulse" in self.items:
+            self.push_wait[ids] = sample(c.external_disturbance.interval_s,1.,(n,),env.device)
+        else:
+            self.push_wait[ids] = 0
         if self.pulses:
             self.pulses.reset(ids)
         if self.torque_pulses is not None:
@@ -138,6 +255,8 @@ class DomainRandomization:
             self.torque_pulses.step(self.strength)
         if self.pulses or self.torque_pulses is not None:
             self._write_force()
+        if "planar_velocity_impulse" not in self.items:
+            return
         self.push_wait -= self.env.step_dt
         ids = (self.push_wait <= 0).nonzero().flatten()
         if not len(ids):
