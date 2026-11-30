@@ -27,6 +27,6 @@ New writes normalize `Reward/mean` → `Reward/total_per_step`, `Episode/return`
 
 ### Evidence and pending acceptance
 
-- CPU/event suite: `/home/donquiheto/miniconda3/envs/env_isaaclab/bin/python -m pytest -q tests/tracking`; actual TensorBoard event values/steps are compared with JSONL and known input transition batches. Result: **276 passed, 12 skipped**.
+- Post-merge CPU/event suite: `/home/donquiheto/miniconda3/envs/env_isaaclab/bin/python -m pytest -q tests/tracking`; actual TensorBoard event values/steps are compared with JSONL and known input transition batches. Result: **279 passed, 13 skipped**.
 - `test_warp_logging.py` is the bounded CUDA integration test and remained skipped; no Isaac Lab/Kit or GPU training was started. `git diff --check` and Python compile checks passed.
 - The synthetic logger batches prove shared aggregation/writing, not backend acceptance. Real event/transition acceptance remains pending for Isaac PPO, Isaac SuperMimic, MuJoCo Warp PPO and MuJoCo Warp SuperMimic; no mock or CPU logger result is represented as a backend pass.
