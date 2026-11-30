@@ -80,6 +80,7 @@ def test_same_named_state_has_identical_shared_task_results_for_physical_and_pre
 
 def test_warp_keybody_kinematics_uses_the_supplied_predicted_state():
     from rl_infra.environment.robot.foot_kinematics import FootKinematics
+    from rl_infra.backends.isaaclab.control_task_adapter import IsaacLabGo2Adapter
 
     adapter = object.__new__(MujocoWarpGo2Adapter)
     adapter.fk = FootKinematics(
@@ -108,6 +109,13 @@ def test_warp_keybody_kinematics_uses_the_supplied_predicted_state():
     ), -1).requires_grad_()
 
     positions, orientations, velocities = adapter.bodies(state)
+    isaac = object.__new__(IsaacLabGo2Adapter)
+    isaac.fk = adapter.fk
+    isaac.unpack = adapter.unpack
+    for warp_value, isaac_value in zip(
+        (positions, orientations, velocities), isaac.bodies(state),
+    ):
+        torch.testing.assert_close(warp_value, isaac_value, atol=1e-6, rtol=0)
     shifted_root = state.detach().clone()
     shifted_root[:, 0] += 1.0
     changed_root_positions, _, _ = adapter.bodies(shifted_root)
@@ -360,6 +368,17 @@ def test_real_warp_supermimic_imagined_update_uses_predicted_state(tmp_path):
         current_foot_velocity = backend.terms(state, clock)[2]
         predicted_foot_velocity = backend.terms(predicted_velocity, clock)[2]
         assert not torch.equal(current_foot_velocity, predicted_foot_velocity)
+        falling = state.clone()
+        falling[:, 2] -= 1.0
+        assert not backend.terms(state, clock)[3].any()
+        assert backend.terms(falling, clock)[3].all()
+        predicted_joint = state.clone()
+        predicted_joint[:, 13] += 0.1
+        _, predicted_joint_tracking, _, _ = backend.reward(
+            predicted_joint, clock, action, previous,
+            previous_joint_velocity=backend.unpack(predicted_joint)[5],
+        )
+        assert not torch.equal(tracking, predicted_joint_tracking)
         predicted = state.clone()
         predicted[:, 13] += 0.1
         predicted[:, 0] += 0.1
