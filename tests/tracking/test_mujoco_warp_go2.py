@@ -547,3 +547,87 @@ def test_real_warp_applies_shared_physical_sample_per_environment_and_resamples_
         assert not torch.equal(reset_state["mass_kg"][0], prior_reset)
     finally:
         backend.close()
+
+
+@pytest.mark.skipif(
+    os.environ.get("TRACKING_GPU_TESTS") != "1",
+    reason="explicit CUDA/MuJoCo Warp disturbance-pulse acceptance test",
+)
+def test_real_warp_applies_si_disturbance_pulses_and_clears_them_on_reset(tmp_path):
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.preflight import preflight
+    from rl_infra.learning.runtime.composition import compose_training
+
+    experiment = compose_experiment(".", [
+        "experiment=ppo_go2_shared_warp",
+        "motion.bundle=assets/motions/go2_stand_10s",
+        "train.num_envs=2",
+        "train.steps_per_env=4",
+        "randomization.enabled=true",
+        "randomization.dynamics.mass_scale=[1,1]",
+        "randomization.dynamics.static_friction=[0.7,0.7]",
+        "randomization.dynamics.dynamic_friction=[0.7,0.7]",
+        "randomization.dynamics.restitution=[0,0]",
+        "randomization.base_com_offset.x=[0,0]",
+        "randomization.base_com_offset.y=[0,0]",
+        "randomization.base_com_offset.z=[0,0]",
+        "randomization.actuator.stiffness_scale=[1,1]",
+        "randomization.actuator.damping_scale=[1,1]",
+        "randomization.external_disturbance.vxy_m_s=0.5",
+        "randomization.external_disturbance.interval_s=[0.04,0.04]",
+        "randomization.foot_force.enabled=true",
+        "randomization.foot_force.magnitude_n=[10,10]",
+        "randomization.foot_force.duration_s=0.02",
+        "randomization.foot_force.interval_s=[0.04,0.04]",
+        "randomization.base_torque.enabled=true",
+        "randomization.base_torque.magnitude_nm=[2,2]",
+        "randomization.base_torque.duration_s=0.02",
+        "randomization.base_torque.interval_s=[0.04,0.04]",
+        "randomization.observation_noise.enabled=false",
+    ])
+    motion, robot_asset, _, _ = preflight(experiment)
+    composition = compose_training(
+        experiment.config,
+        asset_path=experiment.paths()["sim.robot.mjcf_manifest"],
+        motion=motion,
+        output_dir=tmp_path,
+        robot_asset=robot_asset,
+        kinematics_urdf=_kinematics_urdf(experiment, robot_asset),
+    )
+    backend = composition.backend
+    try:
+        action = torch.zeros(backend.N, backend.n, device=backend.device)
+        backend.step(action)
+        backend.step(action)
+
+        delta = backend.context["dr_applied_base_delta_v_xy_w"]
+        torch.testing.assert_close(
+            delta.norm(dim=-1), torch.full((backend.N,), 0.5, device=backend.device))
+        forces = backend.context["dr_applied_foot_forces_w"].reshape(
+            backend.N, len(backend.keybody_ids), 3)
+        torch.testing.assert_close(
+            forces.norm(dim=-1).sum(-1),
+            torch.full((backend.N,), 10.0, device=backend.device),
+        )
+        torch.testing.assert_close(
+            backend.xfrc_applied[:, backend.keybody_ids, :3], forces)
+        torques = backend.xfrc_applied[:, backend.base_body_id, 3:6]
+        torch.testing.assert_close(
+            torques.norm(dim=-1),
+            torch.full((backend.N,), 2.0, device=backend.device),
+        )
+
+        backend.step(action)
+        torch.testing.assert_close(
+            backend.context["dr_applied_base_delta_v_xy_w"],
+            torch.zeros_like(delta),
+        )
+        torch.testing.assert_close(
+            backend.xfrc_applied, torch.zeros_like(backend.xfrc_applied))
+        backend.reset()
+        torch.testing.assert_close(
+            backend.context["dr_applied_foot_forces_w"],
+            torch.zeros_like(backend.context["dr_applied_foot_forces_w"]),
+        )
+    finally:
+        backend.close()

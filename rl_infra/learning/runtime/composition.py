@@ -408,9 +408,10 @@ def _make_default_registry():
     warp_randomization = frozenset(
         f"randomization:{item}" for item in (
             "mass_inertia", "center_of_mass", "pd_gains",
+            "planar_velocity_impulse", "foot_force", "base_torque",
         ))
-    # Material calibration, disturbances and actor noise stay unavailable on
-    # Warp until their separate semantics have an implementation and evidence.
+    # Material calibration and actor noise stay unavailable on Warp until
+    # their separate semantics have an implementation and evidence.
     registry.register_backend(BackendRegistration(
         "isaaclab",
         frozenset({"real_interaction"}) | reset_capabilities | isaac_randomization,
