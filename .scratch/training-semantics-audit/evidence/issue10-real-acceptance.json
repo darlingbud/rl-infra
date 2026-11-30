@@ -5,7 +5,7 @@
   "implementation_commit": "7d483bc4f26c59d0f77e922217f7aef104e7b1e6",
   "final_commit_after_integration_merge": "dbda857cba1500d3e60ad828068ce3f86032cdfe",
   "merged_integration_tip": "082251d6772c7fe6d54f3e9e15f9d25627beb089",
-  "source_fingerprint_sha256": "a5e8b29286e12c906baca25cf78b2054f08d47cec806797ddc74a6a31a429be6",
+  "source_fingerprint_sha256": "54ddee0052020a2206e97ac4bf061c07cd072d170bdb9e45a750c81cbda34832",
   "source_manifest": "issue10-source-manifest.json",
   "environment": {
     "python": "3.11.15",
@@ -73,19 +73,108 @@
       "raw_events_jsonl_and_checkpoint_available": false
     },
     "isaaclab_ppo_after_restart": {
-      "status": "failed_startup_no_training_result",
+      "status": "failed_stalled_after_training_error_then_sigint_shutdown",
       "command_log": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/final-isaac-ppo-initial.log",
-      "run_name": "issue10-final-isaac-ppo-initial",
-      "shell_exit_code": 0,
       "training_error": "'slice' object is not iterable",
       "training_error_file": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-final-isaac-ppo-initial/training_error.json",
-      "training_result_checkpoint_events_jsonl": false,
-      "elapsed_seconds": 415.12,
-      "maximum_rss_kib": 4257980,
-      "resource_policy": "single simulator process; no concurrent GPU or Kit workload"
+      "elapsed_before_shutdown": "6m55s",
+      "log_no_progress_interval": "about 6m49s",
+      "observed_pid": 9226,
+      "resource_observation": {
+        "max_rss_kib": 4257980,
+        "gpu_memory_mib": 986,
+        "threads": 152,
+        "cpu_percent": 113
+      },
+      "shutdown": "SIGINT sent only to acceptance PID; process exited promptly",
+      "training_result_checkpoint_events_jsonl_available": false,
+      "accepted": false
     },
     "isaaclab_supermimic": {
       "status": "not_run_due_to_isaac_startup_blocker"
+    },
+    "mujoco_warp_supermimic_current_source_initial": {
+      "status": "completed",
+      "command_log": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/final-warp-supermimic-initial.log",
+      "result": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-final-warp-supermimic-initial/training_result.json",
+      "real_vector_steps": 500,
+      "real_transitions": 1000,
+      "world_updates": 499,
+      "actor_updates": 499,
+      "critic_updates": 499,
+      "episode_completed_count": 239.0,
+      "failure_episode_fraction": 0.9958158731460571,
+      "truncation_episode_fraction": 0.0041841003112494946,
+      "episode_similarity": 0.03415832296013832,
+      "randomization_enabled": true,
+      "randomization_readback_means": {
+        "Randomization/mass_scale_mean": 0.7646511197090149,
+        "Randomization/inertia_scale_mean": 0.7646510601043701,
+        "Randomization/center_of_mass_offset_x_m_mean": -0.00010004192881751806,
+        "Randomization/stiffness_scale_mean": 1.0000065565109253,
+        "Randomization/damping_scale_mean": 0.999889612197876
+      },
+      "event_tags": 183,
+      "event_steps": [
+        500
+      ],
+      "metrics_jsonl_rows": 1,
+      "checkpoint_format": "go2-shared-v2",
+      "task_semantics_version": "go2_reference_tracking_v1",
+      "event_jsonl_comparison": "issue10-warp-supermimic-event-check.json"
+    },
+    "mujoco_warp_supermimic_current_source_independent_restore": {
+      "status": "completed",
+      "command_log": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/final-warp-supermimic-resume.log",
+      "result": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-final-warp-supermimic-resume/training_result.json",
+      "real_vector_steps": 1000,
+      "real_transitions": 2000,
+      "world_updates": 999,
+      "actor_updates": 999,
+      "critic_updates": 999,
+      "episode_completed_count": 183.0,
+      "failure_episode_fraction": 0.9890710115432739,
+      "truncation_episode_fraction": 0.01092896144837141,
+      "episode_similarity": 0.049648355692625046,
+      "randomization_enabled": true,
+      "randomization_readback_means": {
+        "Randomization/mass_scale_mean": 0.764552891254425,
+        "Randomization/inertia_scale_mean": 0.764552891254425,
+        "Randomization/center_of_mass_offset_x_m_mean": 0.00018209838890470564,
+        "Randomization/stiffness_scale_mean": 1.0005282163619995,
+        "Randomization/damping_scale_mean": 0.9996151328086853
+      },
+      "event_tags": 183,
+      "event_steps": [
+        1000
+      ],
+      "metrics_jsonl_rows": 1,
+      "checkpoint_format": "go2-shared-v2",
+      "task_semantics_version": "go2_reference_tracking_v1",
+      "event_jsonl_comparison": "issue10-warp-supermimic-event-check.json",
+      "parameter_changes": {
+        "actor_trainable_tensors": "6/6 changed",
+        "critic_trainable_tensors": "6/6 changed",
+        "world_model_trainable_tensors": "10/10 changed"
+      }
+    },
+    "mujoco_warp_ppo_normal_episode_attempt": {
+      "status": "completed_but_only_early_failures_observed",
+      "command_log": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/final-warp-ppo-normal-episode.log",
+      "result": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-final-warp-ppo-normal-episode/training_result.json",
+      "real_vector_steps": 500,
+      "real_transitions": 1000,
+      "actor_updates": 1,
+      "critic_updates": 1,
+      "episode_completed_count": 40,
+      "failure_episode_fraction": 1.0,
+      "truncation_episode_fraction": 0.0,
+      "event_tags": 168,
+      "event_steps": [
+        500
+      ],
+      "metrics_jsonl_rows": 1,
+      "normal_episode_observed": false
     }
   },
   "warp_ppo_event_jsonl_comparison": "issue10-warp-ppo-event-check.json",
@@ -102,12 +191,20 @@
     }
   },
   "unverified": [
-    "normal complete episodes across all four combinations",
-    "RSI score and bin updates with durable raw evidence in all four combinations",
-    "each supported randomization measured from real public-CLI transitions",
-    "raw transition/episode to TensorBoard and JSONL comparison",
+    "Isaac Lab PPO and SuperMimic initial training and independent restore; Isaac attempt failed with a training error and stalled simulator process",
+    "normal full episode completion across all four combinations (Warp SuperMimic logged truncations but only aggregated episode records; Warp PPO attempt observed only early failures)",
+    "raw per-transition and per-episode evidence to compare against TensorBoard and JSONL in all combinations",
+    "each supported randomization item validated from public CLI readback in all combinations; Warp mass/inertia aggregate was outside configured range",
+    "RSI score/bin and randomization readback parity across all four combinations",
     "same-input cross-backend reward, hard termination, and RSI parity",
-    "Isaac Lab initial training and independent restore",
-    "durable SuperMimic Warp TensorBoard, JSONL, checkpoint and exact update counters"
-  ]
+    "root cause of Warp mass/inertia readback aggregate mismatch"
+  ],
+  "final_merged_head": "dbda857cba1500d3e60ad828068ce3f86032cdfe",
+  "warp_supermimic_event_check": ".scratch/training-semantics-audit/evidence/issue10-warp-supermimic-event-check.json",
+  "warp_supermimic_artifact_hashes": "issue10-warp-supermimic-artifact-manifest.json",
+  "verification": {
+    "command": "env -u TRACKING_GPU_TESTS -u TRACKING_ISAAC_TESTS CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=. python -m pytest -q tests/tracking tests/learning/test_physical_randomization.py tests/learning/test_material_randomization.py tests/learning/test_disturbance_pulses.py tests/backends/test_cpu_public_tracking.py",
+    "result": "315 passed, 14 skipped in 49.40s",
+    "scope": "merged-tree CPU regression; opt-in GPU/Isaac tests skipped; not real backend acceptance"
+  }
 }

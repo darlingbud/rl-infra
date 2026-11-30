@@ -4,7 +4,7 @@
   "starting_integration_commit": "2f267ce92316f611fc65784c69c9e53b9c16b03f",
   "merged_integration_tip": "082251d6772c7fe6d54f3e9e15f9d25627beb089",
   "implementation_commit": "7d483bc4f26c59d0f77e922217f7aef104e7b1e6",
-  "worktree_note": "Source/config/test/asset content fingerprint for the issue10 bounded runs; the latest integration merge after those runs contained only documentation changes in issues 05 and 08. Run artifacts are external and excluded.",
+  "worktree_note": "Issue10 bounded runs use the committed learner metadata fix and merged local integration tip; includes both Go2 stand and ballet motion bundles. Run artifacts remain external and excluded.",
   "scope": [
     "rl_infra",
     "configs",
@@ -13,12 +13,28 @@
     "assets/motions/go2_stand_10s",
     "assets/robots/go2/isaaclab",
     "assets/robots/go2/mujoco_grounded",
-    "pyproject.toml"
+    "pyproject.toml",
+    "assets/motions/go2_ballet_1125"
   ],
   "fingerprint_algorithm": "SHA-256 over sorted entries: UTF-8 path + NUL + raw 32-byte file SHA-256 + NUL.",
-  "source_fingerprint_sha256": "a5e8b29286e12c906baca25cf78b2054f08d47cec806797ddc74a6a31a429be6",
-  "file_count": 534,
+  "source_fingerprint_sha256": "54ddee0052020a2206e97ac4bf061c07cd072d170bdb9e45a750c81cbda34832",
+  "file_count": 537,
   "files": [
+    {
+      "path": "assets/motions/go2_ballet_1125/motion.npz",
+      "sha256": "4aae58e2bccd74963e89a973abefc2bbe87634853bf50ba12bed9dac99205638",
+      "bytes": 67682
+    },
+    {
+      "path": "assets/motions/go2_ballet_1125/motion_manifest.json",
+      "sha256": "7b8be78ef1686b7e871d5566c8b5c0b787d606c7fca3975c293a872c42b33adf",
+      "bytes": 6282
+    },
+    {
+      "path": "assets/motions/go2_ballet_1125/validation.json",
+      "sha256": "e9d03935f331353cf8d8627b0140e7394d33dc11cf96a36056e13bff79be2d31",
+      "bytes": 2166
+    },
     {
       "path": "assets/motions/go2_stand_10s/motion.npz",
       "sha256": "a1a46e62ba3c883dd38032177789cc67c04a3fc45fecaea343c8221c9424cec5",

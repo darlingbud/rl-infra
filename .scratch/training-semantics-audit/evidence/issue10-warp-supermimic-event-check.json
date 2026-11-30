@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "source_commit": "7d483bc4f26c59d0f77e922217f7aef104e7b1e6",
+  "backend": "mujoco_warp",
+  "algorithm": "supermimic",
+  "configuration": {
+    "num_envs": 2,
+    "steps_per_env": 500,
+    "motion": "assets/motions/go2_ballet_1125",
+    "loop_mode": "manifest",
+    "randomization_enabled": true,
+    "mass_scale": [0.98, 1.02],
+    "base_com_offset_x_m": [-0.005, 0.005],
+    "stiffness_scale": [0.98, 1.02],
+    "damping_scale": [0.98, 1.02],
+    "unsupported_or_other_randomization_disabled": [
+      "material variation",
+      "planar velocity impulse",
+      "foot force",
+      "base torque",
+      "observation noise"
+    ],
+    "model": {
+      "replay_steps": 64,
+      "warmup_steps": 2,
+      "world_window": 1,
+      "world_batch": 2,
+      "world_batches": 1,
+      "imagination_horizon": 2,
+      "imagination_batch": 2,
+      "world_only_updates": 0
+    }
+  },
+  "initial": {
+    "status": "completed",
+    "run_name": "issue10-final-warp-supermimic-initial",
+    "real_vector_steps": 500,
+    "real_transitions": 1000,
+    "world_updates": 499,
+    "actor_updates": 499,
+    "critic_updates": 499,
+    "episode_completed_count": 239,
+    "failure_episode_fraction": 0.9958158731460571,
+    "truncation_episode_fraction": 0.0041841003112494946,
+    "episode_length_mean_steps": 4.158995628356934,
+    "episode_similarity": 0.03415832296013832,
+    "checkpoint_format": "go2-shared-v2",
+    "task_semantics_version": "go2_reference_tracking_v1",
+    "event_tags": 183,
+    "event_steps": [500],
+    "jsonl_rows": 1,
+    "event_jsonl_match": [
+      "Train/real_vector_steps",
+      "Train/real_transitions",
+      "Reward/total_per_step",
+      "Episode/completed_count",
+      "Termination/failure_episode_fraction",
+      "Termination/truncation_episode_fraction",
+      "Sampling/episode_similarity",
+      "Sampling/probability_bin_0 through Sampling/probability_bin_88",
+      "Randomization/mass_scale_mean",
+      "Randomization/inertia_scale_mean",
+      "Randomization/center_of_mass_offset_x_m_mean",
+      "Randomization/stiffness_scale_mean",
+      "Randomization/damping_scale_mean",
+      "WorldModel/loss",
+      "Loss/actor",
+      "Loss/value"
+    ],
+    "randomization_readback_means": {
+      "mass_scale": 0.7646511197090149,
+      "inertia_scale": 0.7646510601043701,
+      "center_of_mass_offset_x_m": -0.00010004192881751806,
+      "stiffness_scale": 1.0000065565109253,
+      "damping_scale": 0.999889612197876
+    },
+    "randomization_acceptance": {
+      "mass_and_inertia": "not accepted: measured aggregate is outside configured [0.98, 1.02]",
+      "com_and_gains": "metrics emitted and matched between TensorBoard and JSONL; per-sample values not preserved"
+    }
+  },
+  "independent_full_restore": {
+    "status": "completed",
+    "run_name": "issue10-final-warp-supermimic-resume",
+    "checkpoint": "issue10-final-warp-supermimic-initial/checkpoint_1.pt",
+    "real_vector_steps_cumulative": 1000,
+    "real_transitions_cumulative": 2000,
+    "world_updates_cumulative": 999,
+    "actor_updates_cumulative": 999,
+    "critic_updates_cumulative": 999,
+    "episode_completed_count": 183,
+    "failure_episode_fraction": 0.9890710115432739,
+    "truncation_episode_fraction": 0.01092896144837141,
+    "episode_length_mean_steps": 5.437158107757568,
+    "episode_similarity": 0.049648355692625046,
+    "checkpoint_format": "go2-shared-v2",
+    "task_semantics_version": "go2_reference_tracking_v1",
+    "event_tags": 183,
+    "event_steps": [1000],
+    "jsonl_rows": 1,
+    "event_jsonl_match": [
+      "Train/real_vector_steps",
+      "Train/real_transitions",
+      "Reward/total_per_step",
+      "Episode/completed_count",
+      "Termination/failure_episode_fraction",
+      "Termination/truncation_episode_fraction",
+      "Sampling/episode_similarity",
+      "Sampling/probability_bin_0 through Sampling/probability_bin_88",
+      "Randomization/mass_scale_mean",
+      "Randomization/inertia_scale_mean",
+      "Randomization/center_of_mass_offset_x_m_mean",
+      "Randomization/stiffness_scale_mean",
+      "Randomization/damping_scale_mean",
+      "WorldModel/loss",
+      "Loss/actor",
+      "Loss/value"
+    ],
+    "trainable_parameter_tensor_changes": {
+      "actor": {"changed": 6, "total": 6},
+      "critic": {"changed": 6, "total": 6},
+      "world_model": {"changed": 10, "total": 10}
+    }
+  },
+  "limitations": [
+    "metrics.jsonl contains one iteration aggregate, not raw per-transition records",
+    "episode completion/termination is aggregated; per-episode trajectories are unavailable",
+    "mass/inertia aggregate does not match the configured range, so that item is not claimed as accepted",
+    "a separate 500-step Warp PPO stand run completed with 40 episodes, all early failures; no normal success was observed in that run"
+  ]
+}

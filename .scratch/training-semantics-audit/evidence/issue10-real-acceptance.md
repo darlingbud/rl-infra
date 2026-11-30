@@ -1,12 +1,12 @@
 # Issue 10 — 真实入口综合验收记录
 
-**状态：部分验收，不能关闭。** 仅 MuJoCo Warp PPO 的当前源码 bounded 初始训练、独立恢复、实际 TensorBoard/JSONL 指标对照和 checkpoint 参数变化已取得可复核文件证据。MuJoCo Warp SuperMimic 的两次 CLI 执行曾以 exit 0 完成，但服务器重启清除了其 `/tmp` 原始产物；当前 Isaac Lab PPO 在启动/构造阶段写出 `training_error.json`，没有训练结果或 checkpoint。正常完整回合、逐项随机化实际读回、四组合原始转移对照及跨后端同输入数值一致性尚未全部验证。
+**状态：部分验收，不能关闭。** MuJoCo Warp PPO 已有当前源码初始训练与独立恢复证据；本轮又补齐 MuJoCo Warp SuperMimic 的当前源码 bounded 初始训练、独立 v2 restore、参数更新和 TensorBoard/JSONL 对照。Warp SuperMimic 真实 CLI 报告 episode/RSI 与随机化聚合指标，但 mass/inertia 均值超出配置范围，且没有逐 episode/逐 transition 原始记录。Isaac Lab PPO 启动失败并在无进度后被有界 SIGINT 退出。四组合正常完整回合、逐项随机化、原始记录对照及跨后端同输入数值一致性仍未全部验证。
 
 ## 源码与环境
 
 - 起始集成提交：`2f267ce92316f611fc65784c69c9e53b9c16b03f` (`integration/training-semantics`)。
 - 最终已将最新本地集成 tip `082251d6772c7fe6d54f3e9e15f9d25627beb089` 合入；实现提交 `7d483bc4f26c59d0f77e922217f7aef104e7b1e6` 位于最终 merge commit `dbda857cba1500d3e60ad828068ce3f86032cdfe`。合入差异仅是 issues 05/08 的文档证据更新，不改变运行代码。
-- 当前源码树指纹：`a5e8b29286e12c906baca25cf78b2054f08d47cec806797ddc74a6a31a429be6`，覆盖 534 个已跟踪代码、配置、测试与指定资产文件；生成算法及逐文件哈希见 [source manifest](issue10-source-manifest.json)。
+- 当前源码树指纹：`54ddee0052020a2206e97ac4bf061c07cd072d170bdb9e45a750c81cbda34832`，覆盖 537 个代码、配置、测试与指定资产文件（含本轮 Go2 ballet motion bundle）；生成算法及逐文件哈希见 [source manifest](issue10-source-manifest.json)。
 - 环境：Python 3.11.15、PyTorch 2.7.0+cu128、Isaac Lab 0.47.2、MuJoCo 3.11.0、MuJoCo Warp 3.11.0、Warp 1.16.0；NVIDIA GeForce RTX 4060 Laptop GPU，8 GiB 显存。
 - 服务器重启后采样到 RAM 31 GiB 总量、27 GiB 可用、无 swap；GPU 仅有桌面 Xorg 进程（96 MiB 显存）。该资源快照不覆盖先前运行期间。
 - `.scratch/composable-training/acceptance` 的旧四组合运行使用 Git `96fe274` 和源码指纹 `d34f7320…`，早于本轮任务语义/随机化日志/恢复语义集成；不作为本票通过证据。
@@ -32,9 +32,9 @@
 ## Isaac PPO — 运行失败，未形成训练证据
 
 - 公开 CLI 命令见 `/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/final-isaac-ppo-initial.log`；参数为 `ppo_go2_shared`、2 env × 2 steps、1 iteration、1 epoch/mini-batch、hidden dims `[32,32]`、无随机化。
-- shell 报告 exit 0，但 run directory 只有 `resolved_config.yaml`、资产缓存和 `training_error.json`；后者内容为 `"'slice' object is not iterable"`。没有 `training_result.json`、checkpoint、`runtime_contract.json`、metrics JSONL 或 TensorBoard event。因此 exit 0 不计为训练通过，也没有独立恢复。完整命令/错误/配置文件哈希见 [Isaac PPO failure artifact manifest](issue10-isaac-ppo-failure-artifact-manifest.json)。
-- `/usr/bin/time` 记录 elapsed 6m55.12s、max RSS 4,257,980 kB、无 swap。日志另有 Isaac USD visual prim unresolved-reference warnings；没有证据表明它们是该 TypeError 的原因。
-- 因当前没有 traceback/窄到具体源位置的证据，未改 Isaac 环境/重置语义，也未用第二次昂贵 Isaac 启动猜测修复。Isaac PPO 和 SuperMimic 均保持未验收。
+- shell 报告 exit 0，但 run directory 只有 `resolved_config.yaml`、资产缓存和 `training_error.json`；后者内容为 `"'slice' object is not iterable"`。没有 `training_result.json`、checkpoint、`runtime_contract.json`、metrics JSONL 或 TensorBoard event。因此 exit 0 不计为训练通过，也没有独立恢复。
+- `/usr/bin/time` 记录 elapsed 6m55.12s、max RSS 4,257,980 kB、无 swap。PID 9226 在约 6m30s 仍 CPU-active，但日志与 run artifacts 约 6m49s 无更新；保存状态后只对该 acceptance PID 发送 SIGINT，进程即时退出。日志另有 Isaac USD visual prim unresolved-reference warnings；没有证据表明它们是该 TypeError 的原因。
+- 因当前没有 traceback/窄到具体源位置的证据，未改 Isaac 环境/重置语义，也未再次启动 Isaac。Isaac PPO 和 SuperMimic 均保持未验收。该运行的持久文件哈希与 Warp SuperMimic 文件见 [continuation artifact manifest](issue10-warp-supermimic-artifact-manifest.json)。
 
 ## Acceptance blocker 与最小修复
 
@@ -42,14 +42,25 @@
 
 最小修复在 `Learner.observe_real_transition` 进入 PPO/World Model 路径前排除 `public_metrics`；后端 `TransitionLogger` 仍在同一真实 transition 上先记录公共日志。未改变奖励、终止、采样或优化语义。新增 parameterized CPU regression 覆盖 PPO 与 SuperMimic。
 
-验证：新 regression 2 passed；`env CUDA_VISIBLE_DEVICES='' TRACKING_GPU_TESTS=0 TRACKING_ISAAC_TESTS=0 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=. /home/donquiheto/miniconda3/envs/env_isaaclab/bin/python -m pytest -q tests/tracking/test_go2_shared.py tests/tracking/test_go2_lifecycle_checkpoint.py tests/tracking/test_randomization_logs.py` 为 **53 passed**。最终源码 Warp PPO CLI 及独立恢复在修复后的代码上重新执行成功。
+验证：新 regression 2 passed；`tests/tracking/test_go2_shared.py` 为 **45 passed**。此前 `env CUDA_VISIBLE_DEVICES='' TRACKING_GPU_TESTS=0 TRACKING_ISAAC_TESTS=0 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=. /home/donquiheto/miniconda3/envs/env_isaaclab/bin/python -m pytest -q tests/tracking/test_go2_shared.py tests/tracking/test_go2_lifecycle_checkpoint.py tests/tracking/test_randomization_logs.py` 为 **53 passed**。本轮合并后的完整聚焦回归结果在本记录末尾更新。
 
 ## 尚未验收
 
 - Isaac PPO 和 SuperMimic 的真实入口更新/独立恢复及 Isaac PhysX 随机化读回。
-- 四组合中每项受支持随机化的真实 CLI 生效/readback 对照；本记录中的有效 Warp PPO 配置关闭了随机化。
-- 所有组合的正常完整回合、提前失败、RSI score 和 bins 的原始证据。当前可复核 Warp PPO 两步运行没有 episode 结束。
+- 四组合中每项受支持随机化的真实 CLI 生效/readback 对照；Warp SuperMimic 随机化运行发现 mass/inertia 比例聚合异常，不能作为该项通过证据。
+- 所有组合正常完整回合、提前失败、RSI score 和 bins 的逐 episode 原始证据。Warp PPO stand attempt 只有提前失败；Warp SuperMimic 有 truncation 计数但仅留聚合行。
 - 每组合实际 TensorBoard 与 JSONL 的原始转移、完成回合及随机化 readback 逐项对照。
 - 同输入跨后端奖励分项、硬终止和 RSI 评分的数值对照；不能以 CPU/mock 测试替代。
 
 逐项未验收不降低标准，也不把旧指纹证据或 server restart 后不可读的 `/tmp` 产物计作通过。
+
+## 2026-11-30 续验：Warp SuperMimic 与回合/随机化日志
+
+- 在已合并源码上，经公开 `cli.train` 入口执行 Warp SuperMimic：`2 env × 500 vector steps`，one-shot `go2_ballet_1125` manifest motion，开启 mass/inertia、base-local CoM、PD-gain 随机化；显式缩小模型窗口/批次以形成 bounded 验收。初始进程 exit 0：1000 real transitions、world/actor/critic updates `499/499/499`、episode completed `239`，failure/truncation fraction `0.9958/0.00418`，RSI episode similarity 和 probability bins 已记录。
+- 独立 `resume_mode=full` CLI 进程从初始 `checkpoint_1.pt` 恢复；checkpoint 为 `go2-shared-v2` / `go2_reference_tracking_v1`。累计 2000 transitions、world/actor/critic updates `999/999/999`；初始与恢复 checkpoint 的 actor/critic/world trainable 参数张量分别 `6/6`、`6/6`、`10/10` 改变。恢复后 vector_steps 轴为 1000。
+- 两个 run 各有 183 TensorBoard scalar tags，分别在 steps 500/1000；`EventAccumulator` 对照 JSONL 的采样计数、episode/termination、RSI score/bins、随机化、reward 与 losses。JSONL 只保存每 iteration 聚合（每 run 一行），没有逐 transition/episode trace。
+- 读回 metric：CoM x 均值 `-0.000100/0.000182 m`，stiffness `1.000007/1.000528`，damping `0.999890/0.999615`；但 mass/inertia scale 均值 `0.764651/0.764553`，与配置 `[0.98,1.02]` 不符。前者只证明指标可读并与 events/JSONL 一致，不证明全部逐样本满足范围；mass/inertia 明确未通过，需另查。
+- 额外 PPO stand bounded run（2 env × 500 steps，无随机化、actor noise std 0.001）有 1000 transitions 与 actor/critic update `1/1`，但 40 个 ended episodes 全部为 failure，未观察到正常回合。
+- 可复核细节见 [SuperMimic event/JSONL comparison](issue10-warp-supermimic-event-check.json)、[SuperMimic/PPO/Isaac artifact hashes](issue10-warp-supermimic-artifact-manifest.json)、[machine-readable summary](issue10-real-acceptance.json)。
+- 尚缺：四组合完整正常 episode 与逐 episode 记录；四组合实际 events/raw transition 对照；Isaac Lab PPO/SuperMimic 更新和恢复；randomization 全项 readback 与异常 mass/inertia 解释；跨后端任务数值 parity。保持 issue open。
+- 合并后的本地回归：`env -u TRACKING_GPU_TESTS -u TRACKING_ISAAC_TESTS CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=. <env_isaaclab>/bin/python -m pytest -q tests/tracking tests/learning/test_physical_randomization.py tests/learning/test_material_randomization.py tests/learning/test_disturbance_pulses.py tests/backends/test_cpu_public_tracking.py` — **315 passed, 14 skipped**。GPU/Isaac-gated tests未在本次 CPU 回归中运行；真实 Warp CLI 证据如上单独记录。
