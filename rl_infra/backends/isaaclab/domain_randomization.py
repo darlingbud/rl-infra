@@ -3,8 +3,9 @@ import math
 import torch
 from rl_infra.learning.dr.sampling import sample
 from rl_infra.learning.dr.foot_force import FootForcePulses
+from rl_infra.environment.task.reference_tracking.task import OBSERVATION_NOISE_ORDER
 
-NOISE_ORDER = ('torso_ang_vel_b','torso_gravity_b','joint_pos','joint_vel')
+NOISE_ORDER = OBSERVATION_NOISE_ORDER
 
 
 class DomainRandomization:
@@ -67,13 +68,8 @@ class DomainRandomization:
         return state
 
     def actor_state(self, state):
-        if not self.config.enabled or not self.config.observation_noise.enabled or self.strength == 0:
-            return state
-        result = dict(state)
-        for name,std in self.config.observation_noise.std.items():
-            if std > 0:
-                result[name] = state[name]+torch.randn_like(state[name])*self.env_strength[:,None]*std
-        return result
+        return self.env.reference_tracking_task.actor_observations(
+            state, strength=self.env_strength)
 
     def reset(self, ids):
         if not len(ids):

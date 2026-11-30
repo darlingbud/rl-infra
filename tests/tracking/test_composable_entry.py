@@ -282,6 +282,82 @@ def test_unimplemented_capabilities_and_amp_fail_before_backend_startup(config, 
     assert startup == []
 
 
+@pytest.mark.parametrize(
+    ("algorithm", "capabilities"),
+    [
+        ("mimic_ppo", frozenset({"domain_randomization", "observation_noise"})),
+        (
+            "supermimic",
+            frozenset({
+                "domain_randomization", "observation_noise",
+                "predicted_observation_noise",
+            }),
+        ),
+    ],
+)
+def test_observation_noise_capabilities_are_preflighted_before_backend_startup(
+    algorithm, capabilities
+):
+    from rl_infra.learning.runtime.composition import (
+        BackendRegistration,
+        CompositionRegistry,
+        LearningRouteRegistration,
+        TaskRegistration,
+        preflight_training,
+    )
+
+    config = SimpleNamespace(
+        task=SimpleNamespace(provider="tracking"),
+        algorithm=SimpleNamespace(name=algorithm),
+        sim=SimpleNamespace(backend="fake"),
+        randomization=SimpleNamespace(
+            enabled=True,
+            observation_noise=SimpleNamespace(enabled=True),
+        ),
+    )
+    startup = []
+    registry = CompositionRegistry()
+    registry.register_task(TaskRegistration(
+        "tracking",
+        frozenset({
+            "real_task_computation", "predicted_task_computation",
+            "domain_randomization", "observation_noise",
+        }),
+        frozenset(),
+        lambda *_args: object(),
+    ))
+    route_requires = (
+        frozenset({"real_task_computation", "predicted_task_computation"})
+        if algorithm == "supermimic" else frozenset({"real_task_computation"})
+    )
+    registry.register_learning_route(LearningRouteRegistration(
+        algorithm, route_requires, frozenset({"real_interaction"}),
+        lambda *_args: object(),
+    ))
+    registry.register_backend(BackendRegistration(
+        "fake",
+        frozenset({"real_interaction", "domain_randomization"}) | capabilities,
+        lambda *_args, **_kwargs: startup.append("started"),
+    ))
+
+    if algorithm == "supermimic":
+        registry.tasks["tracking"] = TaskRegistration(
+            "tracking",
+            registry.tasks["tracking"].capabilities | {"predicted_observation_noise"},
+            frozenset(), lambda *_args: object(),
+        )
+        registry.backends["fake"] = BackendRegistration(
+            "fake",
+            frozenset({"real_interaction", "domain_randomization", "observation_noise"}),
+            lambda *_args, **_kwargs: startup.append("started"),
+        )
+        with pytest.raises(ValueError, match="predicted_observation_noise"):
+            preflight_training(config, registry=registry)
+    else:
+        preflight_training(config, registry=registry)
+    assert startup == []
+
+
 def test_amp_style_reward_has_a_separate_unimplemented_registration_slot():
     from rl_infra.learning.runtime.composition import (
         AMP_STYLE_REWARD,

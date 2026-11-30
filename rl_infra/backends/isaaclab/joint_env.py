@@ -231,6 +231,7 @@ class JointReferenceEnv(DirectRLEnv):
             c.task, c.termination, termination_kind=c.termination.kind,
             base_index=self.base_index, keybody_indices=self.reference_keybody_ids,
             contact_indices=self.reference_keybody_contact_ids,
+            randomization_config=c.randomization,
         )
         # AMP：判别输入历史 + 本 rollout 的逐帧判别输入（MimicKit amp_env 的两级缓冲）。
         self.disc_history = None

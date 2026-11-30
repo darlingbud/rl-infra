@@ -3,6 +3,7 @@ import pytest
 import torch
 from rl_infra.learning.action.residual import construct
 from rl_infra.environment.motion.sampling import offset_frames
+from rl_infra.environment.task.reference_tracking.task import ReferenceTrackingTask
 from rl_infra.environment.task.termination import boundaries, failure_reasons, soft_failure
 from rl_infra.config.runtime import compose_experiment
 
@@ -41,6 +42,81 @@ def test_public_threshold_override_reaches_both_algorithms():
     for recipe in ('mimic_control_transition','supermimic_go2_warp54_mimic'):
         c=compose_experiment(overrides=['experiment='+recipe,'termination.height_error_m=.21']).config
         assert c.termination.height_error_m==.21
+
+
+def test_task_actor_noise_uses_shared_gaussian_sample_in_declared_sensor_units():
+    config = SimpleNamespace(
+        enabled=True,
+        observation_noise=SimpleNamespace(
+            enabled=True,
+            distribution="gaussian",
+            actor_only=True,
+            std={
+                "torso_ang_vel_b": 0.1,
+                "torso_gravity_b": 0.015,
+                "joint_pos": 0.005,
+                "joint_vel": 0.25,
+            },
+        ),
+    )
+    task = ReferenceTrackingTask(
+        SimpleNamespace(), SimpleNamespace(), termination_kind="backend_native",
+        base_index=0, keybody_indices=(), contact_indices=(),
+        randomization_config=config,
+    )
+    actor_fields = {
+        "torso_ang_vel_b": torch.zeros(1, 3),
+        "torso_gravity_b": torch.zeros(1, 3),
+        "joint_pos": torch.zeros(1, 2),
+        "joint_vel": torch.zeros(1, 2),
+        "last_action": torch.ones(1, 2),
+    }
+    standard_normal_sample = {
+        name: torch.full_like(value, 2.)
+        for name, value in actor_fields.items() if name != "last_action"
+    }
+
+    observed = task.actor_observations(
+        actor_fields, samples=standard_normal_sample)
+
+    torch.testing.assert_close(
+        observed["torso_ang_vel_b"], torch.full((1, 3), 0.2))
+    torch.testing.assert_close(
+        observed["torso_gravity_b"], torch.full((1, 3), 0.03))
+    torch.testing.assert_close(
+        observed["joint_pos"], torch.full((1, 2), 0.01))
+    torch.testing.assert_close(
+        observed["joint_vel"], torch.full((1, 2), 0.5))
+    torch.testing.assert_close(observed["last_action"], actor_fields["last_action"])
+    for name, value in actor_fields.items():
+        expected = (
+            torch.zeros_like(value)
+            if name != "last_action"
+            else torch.ones_like(value)
+        )
+        torch.testing.assert_close(value, expected)
+
+
+def test_disabled_task_actor_noise_returns_clean_fields_without_sampling(monkeypatch):
+    config = SimpleNamespace(
+        enabled=False,
+        observation_noise=SimpleNamespace(
+            enabled=True, distribution="gaussian", actor_only=True,
+            std={"torso_ang_vel_b": 0.1},
+        ),
+    )
+    task = ReferenceTrackingTask(
+        SimpleNamespace(), SimpleNamespace(), termination_kind="backend_native",
+        base_index=0, keybody_indices=(), contact_indices=(),
+        randomization_config=config,
+    )
+    fields = {"torso_ang_vel_b": torch.ones(1, 3)}
+
+    def unexpected_sample(*_args, **_kwargs):
+        raise AssertionError("disabled actor noise must not sample")
+
+    monkeypatch.setattr(torch, "randn_like", unexpected_sample)
+    assert task.actor_observations(fields) is fields
 
 
 def test_public_native_ppo_has_no_world_model_algorithm_configuration():
