@@ -447,12 +447,12 @@ class MujocoWarpGo2Adapter:
 
     def terms(self, state, clock):
         named = self.named_state(state)
-        position, orientation, _ = self.bodies(state)
+        position, orientation, foot_velocity = self.bodies(state)
         reference = self._references(clock)
         evaluation = self.shared_task.evaluate(
             named, reference, position, orientation, named.base_contact_force_w)
         return (
-            evaluation.current, evaluation.reference, self._foot_velocity.clone(),
+            evaluation.current, evaluation.reference, foot_velocity,
             evaluation.failed, evaluation.errors,
         )
 

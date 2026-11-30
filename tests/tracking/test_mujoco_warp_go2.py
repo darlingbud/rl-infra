@@ -355,6 +355,11 @@ def test_real_warp_supermimic_imagined_update_uses_predicted_state(tmp_path):
             state, clock, action, previous,
             previous_joint_velocity=backend.unpack(state)[5],
         )
+        predicted_velocity = state.clone()
+        predicted_velocity[:, 25] += 0.2
+        current_foot_velocity = backend.terms(state, clock)[2]
+        predicted_foot_velocity = backend.terms(predicted_velocity, clock)[2]
+        assert not torch.equal(current_foot_velocity, predicted_foot_velocity)
         predicted = state.clone()
         predicted[:, 13] += 0.1
         predicted[:, 0] += 0.1
