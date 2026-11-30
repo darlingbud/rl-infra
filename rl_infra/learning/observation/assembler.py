@@ -141,6 +141,13 @@ class ObservationAssembler:
         return result, updated
 
 
+def reset_episode_histories(ids, observation_assembler, *action_histories):
+    """Clear action and observation history for environments starting a new episode."""
+    for history in action_histories:
+        history[ids] = 0
+    observation_assembler.reset(ids)
+
+
 def reference_observations(arrays, times, sample_dt, base_index):
     """Batched reference fields [environment, sample, width], in reference base.
 

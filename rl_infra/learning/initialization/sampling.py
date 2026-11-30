@@ -21,6 +21,34 @@ def episode_similarity(similarity_sum, elapsed_steps, episode_clock, max_steps,
     return (similarity_sum / horizon.clamp_min(1)).clamp(0, 1)
 
 
+def episode_motion_horizon_steps(start_frames, clip_ids, clip_frame_counts,
+                                 clip_periodic, *, max_steps, sample_dt,
+                                 control_dt, terminate_at_motion_end):
+    """Return the available transition horizon from each RSI start frame.
+
+    Nonperiodic clips end at their last frame. Periodic clips only end at that
+    boundary when ``terminate_at_motion_end`` is enabled; otherwise their
+    available horizon is the episode budget. A periodic start on the final
+    frame has one complete cycle available before its next terminal frame.
+    """
+    clip_frames = clip_frame_counts[clip_ids]
+    periodic = clip_periodic[clip_ids]
+    remaining_frames = clip_frames - 1 - start_frames
+    if terminate_at_motion_end:
+        remaining_frames = torch.where(
+            periodic & (remaining_frames == 0), clip_frames, remaining_frames)
+    motion_steps = torch.ceil(
+        remaining_frames.clamp_min(0) * (sample_dt / control_dt)
+    ).long()
+    if not terminate_at_motion_end:
+        motion_steps = torch.where(
+            periodic,
+            torch.full_like(motion_steps, int(max_steps)),
+            motion_steps,
+        )
+    return motion_steps.clamp_min(1)
+
+
 class AdaptiveFrameSampler:
     """ZEST 式自适应 RSI；分桶覆盖**所有轨迹**的联合帧空间。
 
@@ -80,6 +108,16 @@ class AdaptiveFrameSampler:
         visits = torch.bincount(bins, minlength=self.bin_count)
         updated = (1-self.config.alpha)*self.counts + self.config.alpha*sums/visits.clamp_min(1)
         self.counts.copy_(torch.where(visits > 0, updated, self.counts))
+
+    def record_episode(self, start_frames, similarity_sum, elapsed_steps,
+                       episode_clock, max_steps, *, motion_steps=None):
+        """Score completed episodes with the shared available-horizon rule."""
+        score = episode_similarity(
+            similarity_sum, elapsed_steps, episode_clock, max_steps,
+            motion_steps=motion_steps,
+        )
+        self.record(start_frames, score)
+        return score
 
     def probabilities(self):
         floor = self.config.uniform_floor_weight
