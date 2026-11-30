@@ -665,6 +665,7 @@ def test_real_warp_reset_mass_and_inertia_readback_stays_within_sample_bounds(tm
         assert bool(((inertia_ratio >= 0.98) & (inertia_ratio <= 1.02)).all())
 
         measured = backend.randomization_metrics()
+        assert set(measured) == {"mass_scale", "inertia_scale"}
         torch.testing.assert_close(
             measured["mass_scale"], mass_ratio, rtol=1e-5, atol=1e-6,
         )
