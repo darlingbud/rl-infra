@@ -20,3 +20,4 @@
 - 验证：`conda run -n env_isaaclab env PYTHONPATH=. pytest -q tests/learning/test_physical_randomization.py tests/tracking/test_composable_entry.py tests/tracking/test_mujoco_warp_go2.py tests/backends/test_isaaclab_physical_randomization.py` 为 **21 passed、5 skipped**。独立真实 Warp CUDA 参数施加/读回/跨 env 隔离/reset 重采样测试（`TRACKING_GPU_TESTS=1 ... -k physical_sample`）为 **1 passed**。`compileall` 与 `git diff --check` 通过；未启动训练。
 - Isaac Lab/PhysX 真实入口验收尚未完成：本机 AppLauncher 子进程在 Kit/GPU 初始化后以 signal 9 退出，未产出参数读回证据，因此不计为通过。不得据此宣称 Isaac 实际施加已验收。
 - 尚余验收（保持未勾选）：在可用 Isaac Lab 资源上用相同显式样本完成质量/惯量、CoM、PD 增益的真实读回及 env 隔离/reset 检查；核实 Isaac 与 Warp 的规范 body 映射和物理容差；独立恢复后验证必要 RNG/采样状态及从新回合重采样。此票未启动或重启任何训练。
+- 合并后复核：将最新 `integration/training-semantics`（`9173a9c`，包含票 03 回合重置语义）合入 `bafc76e`；`tests/learning/test_physical_randomization.py`、组合 preflight、Warp 及公共 episode 语义合计 **26 passed、5 skipped**。合并后的真实 Warp CUDA 样本应用/读回/隔离/reset 重采样测试为 **1 passed**；Isaac Lab 的 signal-9 阻塞仍待可用资源解决。
