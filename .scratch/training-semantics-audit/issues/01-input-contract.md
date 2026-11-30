@@ -19,3 +19,5 @@
 - 公开训练 preflight 逐项检查后端真实输入，以及 SuperMimic 的预测输入；能力不足在 backend build 前拒绝。应用力矩只声明为真实物理转移输入，不允许想象阶段读取仿真缓存。输入契约纳入现有 reward 配置恢复身份。
 - 测试：四种算法/后端组合公开 preflight、契约声明、输入缺失拒绝和既有公共任务测试均通过。全量 `pytest -q`：489 passed、11 skipped、11 subtests passed；另有 2 个部署包测试因 worktree 外的 `../lowlevel-runtime/contracts/action-package/v1/contract.json` 缺失而失败。`git diff --check` 通过。
 - 尚未完成真实四组合训练入口/物理输入验收；本次未启动训练，也未把 preflight 或 mock 结果记作真实后端验收。需后续独立 bounded 运行与数值依据完成后再勾选相应验收项。
+- 合并核验（2026-11-30）：在干净的 `integration/training-semantics` 上将 `9ef666d4da0fbbbad0daab7fdf4313e3c2dedfd5` 快进合入，无冲突。`git diff --check 2850088cc785a8cc2038fb8f20c29dc1f7fc000e..HEAD` 通过；`PYTHONPATH=. conda run -n env_isaaclab pytest -q tests/tracking/test_reward_input_contract.py tests/tracking/test_composable_entry.py` 为 **26 passed**。未运行真实训练。
+- 尚余验收（保持未勾选）：用同一状态、参考、动作和上下文验证共同任务在四组合上的奖励分项及总值一致；通过真实训练入口核验 Mimic PPO/SuperMimic × Isaac Lab/Warp 四组合的物理输入接线，并提供独立 bounded 运行的数值证据；核实合法旧配置兼容行为并记录语义兼容性，同时复核审计基线之后的变更。公开 preflight、单元测试或 mock 不能替代这些真实验收。
