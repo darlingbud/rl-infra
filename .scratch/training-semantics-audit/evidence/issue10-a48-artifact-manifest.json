@@ -1,0 +1,880 @@
+{
+  "schema_version": 1,
+  "source_git_head": "832bfeb894ed6ade4c45514eb94b0492e3483f66",
+  "run_artifacts_root": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130",
+  "runs": {
+    "isaac_ppo_independent_restore": {
+      "directory": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-restore",
+      "source_git_head": "ba3c80407f42fc4974e089155195641920504e00",
+      "files": [
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-restore/training_result.json",
+          "bytes": 13136,
+          "sha256": "9038d5613824535cb2825ffc13ddc92296d64496cf6af8f376c1fbc92000b890"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-restore/runtime_contract.json",
+          "bytes": 3204,
+          "sha256": "1dfebc13b156c293fbceec224cc06588921e0263d3eee111ba6a092e05906760"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-restore/resolved_config.yaml",
+          "bytes": 15239,
+          "sha256": "9ab0183ccfb3bcb2d3096edbcd4b3fbe29f1eb8714fb393fe351f440634d303b"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-restore/config_manifest.json",
+          "bytes": 19278,
+          "sha256": "73fd9d6e3fc5d7c0bd8e859dd872a6bb259b05de919f8d31e537977d0db53b65"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-restore/metrics.jsonl",
+          "bytes": 10775,
+          "sha256": "60c96cb7c18091491ff28d2f8b5dcb131d47872614973af5f642f6e083f6b23e"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-restore/policy_interface.json",
+          "bytes": 14028,
+          "sha256": "0f540edb0532b50c5a4060a2aa035bfdf3ce90babee2ac9c1ac45e16d879118f"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-restore/actor.pt",
+          "bytes": 28796,
+          "sha256": "52b578b5310b0a69ff0b1d9c7abef1f4006f3d562c5898c963a986e8bfec59aa"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-restore/checkpoint_2.pt",
+          "bytes": 222645,
+          "sha256": "1ddb5e0132eb4d4a4154fdd2234686bc3a6874e9b1a0b347e9bbffa2abbe19da"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-restore/tensorboard/events.out.tfevents.1796021823.donquiheto-Legion-Y9000P-IRX9.61581.0",
+          "bytes": 14000,
+          "sha256": "03140bcacad0936fda3a814382e85e5466535684e0900f35e6a39aab7d688ee1"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-restore/tensorboard/events.out.tfevents.1796021862.donquiheto-Legion-Y9000P-IRX9.62833.0.evaluation",
+          "bytes": 2878,
+          "sha256": "ef80749321999aea0dc159c801b785adf32ab5d130232aa3edb6aeb5d63e4d65"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/a48-isaac-ppo-restore.log",
+          "bytes": 313527,
+          "sha256": "3a3ddd70dc16e49675c53256dd505b35aef41a56570b4ca2cb2b7300bffa1496"
+        }
+      ]
+    },
+    "isaac_ppo_full_episode": {
+      "directory": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-full-episode",
+      "source_git_head": "ba3c80407f42fc4974e089155195641920504e00",
+      "files": [
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-full-episode/training_result.json",
+          "bytes": 14109,
+          "sha256": "3630f7951ae4fc5af23a1212bf1006ff793a023bf964da9bb62dcea7809c2956"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-full-episode/runtime_contract.json",
+          "bytes": 3204,
+          "sha256": "a481097e042ac723d63f9fc5cbea5edc803678d5e05ccf857e3b60fb43759c4a"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-full-episode/resolved_config.yaml",
+          "bytes": 15121,
+          "sha256": "25d5cd3c1aaeb8ed205184a0cf44ac9be63f25f37752c11b409bac8e6aa6b4cf"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-full-episode/config_manifest.json",
+          "bytes": 19076,
+          "sha256": "a08321237c3db4d4d214f63595abf50b4f6eb34d05f0930b1080309998152ceb"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-full-episode/metrics.jsonl",
+          "bytes": 11664,
+          "sha256": "708daa0d1fa13c9d2ce79995cf1ba495ddf4b016b7ff65c6fcb43ec819f5faf8"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-full-episode/policy_interface.json",
+          "bytes": 14028,
+          "sha256": "0f540edb0532b50c5a4060a2aa035bfdf3ce90babee2ac9c1ac45e16d879118f"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-full-episode/actor.pt",
+          "bytes": 28796,
+          "sha256": "3240adeb47638828fd310d3200cb1bd823777bde333362f2f7e7557f92513278"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-full-episode/checkpoint_1.pt",
+          "bytes": 222389,
+          "sha256": "d026044449c8610c71260526575a1a2e193af3c3e51fb8ebd81f8ecbb3f424ab"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-full-episode/tensorboard/events.out.tfevents.1796022097.donquiheto-Legion-Y9000P-IRX9.69441.0",
+          "bytes": 15417,
+          "sha256": "b150771ef87ebd6ab146348068553bab643469c0792b7e3153277021d73f0606"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-full-episode/tensorboard/events.out.tfevents.1796022134.donquiheto-Legion-Y9000P-IRX9.70893.0.evaluation",
+          "bytes": 2913,
+          "sha256": "d98f9a48e739553283b652029593ee01c76b7041cb56f34686ea62c9f8962453"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/a48-isaac-ppo-full-episode.log",
+          "bytes": 318834,
+          "sha256": "cffb85d28a1d8c2ce35321048653af1e8576f525c73a5cbc34816eb0e8057324"
+        }
+      ]
+    },
+    "isaac_ppo_early_failure": {
+      "directory": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-early-failure",
+      "source_git_head": "832bfeb894ed6ade4c45514eb94b0492e3483f66",
+      "files": [
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-early-failure/training_result.json",
+          "bytes": 14120,
+          "sha256": "a38312dfc807d595e944c708e01c73cf2a3bfd3b0fb850f43127150c795effd0"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-early-failure/runtime_contract.json",
+          "bytes": 3204,
+          "sha256": "1dfebc13b156c293fbceec224cc06588921e0263d3eee111ba6a092e05906760"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-early-failure/resolved_config.yaml",
+          "bytes": 15118,
+          "sha256": "dca8cf1b5cb9bba5619aeeb91bbe3687f7165788f6bb41fd938f222043b4e179"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-early-failure/config_manifest.json",
+          "bytes": 19165,
+          "sha256": "1deceacdf0ad0417d2d427941966a4ccd52162b0ef0de24b33ddda1e8495e813"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-early-failure/metrics.jsonl",
+          "bytes": 11668,
+          "sha256": "4d1d2e25ce0ad27d670dde198cda622498e5e5ae6b2bca72bc2d6792c08d5b81"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-early-failure/policy_interface.json",
+          "bytes": 14028,
+          "sha256": "0f540edb0532b50c5a4060a2aa035bfdf3ce90babee2ac9c1ac45e16d879118f"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-early-failure/actor.pt",
+          "bytes": 28796,
+          "sha256": "ec2fe8575f5f907900a321263ba15030a6ea427ff6e9b29430355bb1d39138a6"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-early-failure/checkpoint_1.pt",
+          "bytes": 222389,
+          "sha256": "fcc193946f6a2af93e82fa21c4bd5456e0b5d0f968104878d2f5420a56462f65"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-early-failure/tensorboard/events.out.tfevents.1796023066.donquiheto-Legion-Y9000P-IRX9.86531.0",
+          "bytes": 15417,
+          "sha256": "956e8c0dbd89231e254e7d60d7f433eb529702460147628b4cd2ac8dc03f92a9"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-early-failure/tensorboard/events.out.tfevents.1796023104.donquiheto-Legion-Y9000P-IRX9.87062.0.evaluation",
+          "bytes": 2913,
+          "sha256": "d76d520dc397d9b8d0cbde86ccc3eb6132dcdd70dffb2fa69f7f070c43f2d8d8"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/a48-isaac-ppo-early-failure.log",
+          "bytes": 319845,
+          "sha256": "be659f4f7133c419274e28dc66d55c1ad161a329390ec765dd777dce464bfb75"
+        }
+      ]
+    },
+    "isaac_supermimic_initial": {
+      "directory": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-initial",
+      "source_git_head": "ba3c80407f42fc4974e089155195641920504e00",
+      "files": [
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-initial/training_result.json",
+          "bytes": 17627,
+          "sha256": "f9e46d75b7de3723bb124d7eabe9c631a7db8a5afc10b9b292896dc704615100"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-initial/runtime_contract.json",
+          "bytes": 3205,
+          "sha256": "f3b0deeb10bc81842567add1bb1b76cba9c67f1a4c922d3c2a9abb6c7e808831"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-initial/resolved_config.yaml",
+          "bytes": 15315,
+          "sha256": "d4e9276f124ba7e88b058e41ea9ea131b106908f067453406560b203c7b054d2"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-initial/config_manifest.json",
+          "bytes": 19290,
+          "sha256": "09d9580608f049fa90c1120d8194e8d3ff0b2c8dd3f44477f288a5e7d7453fbe"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-initial/metrics.jsonl",
+          "bytes": 13828,
+          "sha256": "e27808e713dfbdb2de670c8dc6931be6244c62f943cbd5fa430b1cb18ce19e8c"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-initial/policy_interface.json",
+          "bytes": 14028,
+          "sha256": "0f540edb0532b50c5a4060a2aa035bfdf3ce90babee2ac9c1ac45e16d879118f"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-initial/actor.pt",
+          "bytes": 28796,
+          "sha256": "79dc3689b5549c70fd0fa30842fdadc0b56e1152a03b451c942b84f582f196c5"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-initial/checkpoint_1.pt",
+          "bytes": 879047,
+          "sha256": "114b3a2fd96f782828b5179d23ce0915d0620890830ad06046f0494860ffed2b"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-initial/tensorboard/events.out.tfevents.1796021849.donquiheto-Legion-Y9000P-IRX9.62258.0",
+          "bytes": 18097,
+          "sha256": "4886845a570e2a8cdb1796c936da16efc38134f4aef50a94ad8298f286a69825"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-initial/tensorboard/events.out.tfevents.1796021886.donquiheto-Legion-Y9000P-IRX9.63870.0.evaluation",
+          "bytes": 2878,
+          "sha256": "182418b6ab891bdc4e61869fffca4f48889df32b2d023133861a7f70b0642539"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/a48-isaac-supermimic-initial.log",
+          "bytes": 321164,
+          "sha256": "89db0b19fdb3b9c9b86bd12781afa14ca45fa1b1132629d3ebc9c635a0dee6a1"
+        }
+      ]
+    },
+    "isaac_supermimic_independent_restore": {
+      "directory": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-restore",
+      "source_git_head": "ba3c80407f42fc4974e089155195641920504e00",
+      "files": [
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-restore/training_result.json",
+          "bytes": 16731,
+          "sha256": "e73ab426c6b37745f0d6a50eb915b5891776262ad4deabc1530b496b2207bf19"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-restore/runtime_contract.json",
+          "bytes": 3205,
+          "sha256": "f3b0deeb10bc81842567add1bb1b76cba9c67f1a4c922d3c2a9abb6c7e808831"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-restore/resolved_config.yaml",
+          "bytes": 15447,
+          "sha256": "5e0708b6c11ab8bed8ca4f80b7e750e4c0f2fdddc51c92e5cb360c2b57fd09a9"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-restore/config_manifest.json",
+          "bytes": 19585,
+          "sha256": "edd9850b9e20bc6675c40707341715a3af556efe4965d80b1e2aac034ae1c332"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-restore/metrics.jsonl",
+          "bytes": 12987,
+          "sha256": "5dc54afd37cc2c41ddcd51d765e19e2f534963c4465e722f5c54500c69f1dcba"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-restore/policy_interface.json",
+          "bytes": 14028,
+          "sha256": "0f540edb0532b50c5a4060a2aa035bfdf3ce90babee2ac9c1ac45e16d879118f"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-restore/actor.pt",
+          "bytes": 28796,
+          "sha256": "52420f1767f34cf30a3a0848229eef7b938f5930657bb45d22a35b9d4653bdf2"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-restore/checkpoint_2.pt",
+          "bytes": 879495,
+          "sha256": "c025611810a2cf19c7c10b04237be0a0240180f3020521cab9cb62b24da6f1d8"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-restore/tensorboard/events.out.tfevents.1796021862.donquiheto-Legion-Y9000P-IRX9.63036.0",
+          "bytes": 16902,
+          "sha256": "837da0a8685483ed48e70d51f4be03752339a9a28e0401926d823f80ae37d7e3"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-restore/tensorboard/events.out.tfevents.1796021900.donquiheto-Legion-Y9000P-IRX9.64350.0.evaluation",
+          "bytes": 2878,
+          "sha256": "fa9c496217ef03b69b0b0b593abc1fabdb5a0a95115964af52e8963cf898eb7a"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/a48-isaac-supermimic-restore.log",
+          "bytes": 321408,
+          "sha256": "764eac5c07c0f9d28ae70216e84e5bbdf529415ec4750f80d18918f2c6f13c6c"
+        }
+      ]
+    },
+    "isaac_supermimic_full_episode": {
+      "directory": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-full-episode",
+      "source_git_head": "ba3c80407f42fc4974e089155195641920504e00",
+      "files": [
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-full-episode/training_result.json",
+          "bytes": 17735,
+          "sha256": "a972cf266778a941957455699a013f043d3d9d8ff728f19def9338eba8b99401"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-full-episode/runtime_contract.json",
+          "bytes": 3205,
+          "sha256": "2fbef2c020b9b978a05b0915c11f015b535cf781c325deb91f2713853ea55230"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-full-episode/resolved_config.yaml",
+          "bytes": 15320,
+          "sha256": "79cbdc4816d1e582eb8c23d4df547a8c87b5879993e752c73348db21e86e7392"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-full-episode/config_manifest.json",
+          "bytes": 19365,
+          "sha256": "b13ad8f3bad084aa42c791da16f97b19c0305a13de194011ae1212da34f5e31a"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-full-episode/metrics.jsonl",
+          "bytes": 13923,
+          "sha256": "672d7766ca6d7a993cdff8bf4c08e77dc65e8f800b8fdcae5b8283201910072f"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-full-episode/policy_interface.json",
+          "bytes": 14028,
+          "sha256": "0f540edb0532b50c5a4060a2aa035bfdf3ce90babee2ac9c1ac45e16d879118f"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-full-episode/actor.pt",
+          "bytes": 28796,
+          "sha256": "ee5741226d06850b7dbd498e9e6f1dc2151559b514bccdbed6f12ee6b509c895"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-full-episode/checkpoint_1.pt",
+          "bytes": 879047,
+          "sha256": "277b7a42adfe3de54cd16fabf159c21e55bbc99de1c98fd7ce03d329869c4912"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-full-episode/tensorboard/events.out.tfevents.1796022132.donquiheto-Legion-Y9000P-IRX9.70695.0",
+          "bytes": 18359,
+          "sha256": "a9d620cdfc166f354d298c5f1e2c98b0b51e1724b55445c6c8496f725a2d3f8f"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-full-episode/tensorboard/events.out.tfevents.1796022198.donquiheto-Legion-Y9000P-IRX9.72112.0.evaluation",
+          "bytes": 2913,
+          "sha256": "9cfa6ad85e8223ea3a4db73fb8dd7c0662825f7b2128e2e409c50474855667e0"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/a48-isaac-supermimic-full-episode.log",
+          "bytes": 326558,
+          "sha256": "66a893e30a749c4bbe4114bd6bced92b01be71a5adec87458c8c551e976cc649"
+        }
+      ]
+    },
+    "isaac_supermimic_randomization_projection_initial": {
+      "directory": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-initial",
+      "source_git_head": "832bfeb894ed6ade4c45514eb94b0492e3483f66",
+      "files": [
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-initial/training_result.json",
+          "bytes": 18032,
+          "sha256": "bae54334818c99cdbe101778bb083538e748400793f04c74baa76aea7fcbc443"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-initial/runtime_contract.json",
+          "bytes": 3205,
+          "sha256": "cd4c0632ab2a4ac501bc182eadd9842200000b6c87383611ba1e52141ea2af0b"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-initial/resolved_config.yaml",
+          "bytes": 15326,
+          "sha256": "644cdf7949a1b8e69b4f9ad101ba00eeb17bbad5ec5da0b6d81f34afc0b04546"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-initial/config_manifest.json",
+          "bytes": 20170,
+          "sha256": "eb93fe3319c8f359c7c66495dd99afd0d5be0bacac058371be9419e4758f2cf2"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-initial/metrics.jsonl",
+          "bytes": 14189,
+          "sha256": "5c15d80f1a2193dec3695c92a86215f84e8a00528d7426b91d9811e776d92fcc"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-initial/policy_interface.json",
+          "bytes": 14028,
+          "sha256": "0f540edb0532b50c5a4060a2aa035bfdf3ce90babee2ac9c1ac45e16d879118f"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-initial/actor.pt",
+          "bytes": 28796,
+          "sha256": "18d391e758ff64736276943798cb80327d855969caed949aac4df699d30a48fa"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-initial/checkpoint_1.pt",
+          "bytes": 879111,
+          "sha256": "bdf747ed533c917defa4d81abb3306909b5c4d62bb100eb73be938e8edeb10ef"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-initial/tensorboard/events.out.tfevents.1796022820.donquiheto-Legion-Y9000P-IRX9.82792.0",
+          "bytes": 18622,
+          "sha256": "96b60815c2ee0f2efec325752817fa7639d1ecabb42de74ddaba4a808e6d934b"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-initial/tensorboard/events.out.tfevents.1796022857.donquiheto-Legion-Y9000P-IRX9.83684.0.evaluation",
+          "bytes": 2878,
+          "sha256": "7be827fe262a248979dfb01756fd5754601de9652f2fbea6b08b682b9c773c79"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/a48-isaac-supermimic-projection-initial.log",
+          "bytes": 333498,
+          "sha256": "4a94ba1558916685a316493c64d5a599f55fdf4e487f4411f214ad6fca85df0e"
+        }
+      ]
+    },
+    "isaac_supermimic_randomization_projection_restore": {
+      "directory": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-restore",
+      "source_git_head": "832bfeb894ed6ade4c45514eb94b0492e3483f66",
+      "files": [
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-restore/training_result.json",
+          "bytes": 17168,
+          "sha256": "9f60e0407f8b4a911dc32274ca86da02f32cd41e18d0ee13933a1c906e623fe9"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-restore/runtime_contract.json",
+          "bytes": 3205,
+          "sha256": "cd4c0632ab2a4ac501bc182eadd9842200000b6c87383611ba1e52141ea2af0b"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-restore/resolved_config.yaml",
+          "bytes": 15469,
+          "sha256": "b5908ce4b9d944e1dfe40423d883c91b7e5d6b5566552f7844ede75dfbea43ca"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-restore/config_manifest.json",
+          "bytes": 20487,
+          "sha256": "fea9c22c17106661265cf5e21af6bb606f34fa69dfe74066831351ff3daea1b3"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-restore/metrics.jsonl",
+          "bytes": 13397,
+          "sha256": "aed9911763cf65751914cdfd25e6960db498148942baccebda5930723521c152"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-restore/policy_interface.json",
+          "bytes": 14028,
+          "sha256": "0f540edb0532b50c5a4060a2aa035bfdf3ce90babee2ac9c1ac45e16d879118f"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-restore/actor.pt",
+          "bytes": 28796,
+          "sha256": "d2116214b3538b2de0f58c4e5e35d7e299fbacf6435aef706320488f95b03afb"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-restore/checkpoint_2.pt",
+          "bytes": 879559,
+          "sha256": "61f1365483492de968ef15baff420823cf7c94eba8d9709ea406d6b31c34689e"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-restore/tensorboard/events.out.tfevents.1796022835.donquiheto-Legion-Y9000P-IRX9.83227.0",
+          "bytes": 17427,
+          "sha256": "d5cd6b019e58ea99eb3588ad2093a3a3f3ac8496b9ea0b64a1fd356a47c75ac9"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-restore/tensorboard/events.out.tfevents.1796022873.donquiheto-Legion-Y9000P-IRX9.84204.0.evaluation",
+          "bytes": 2878,
+          "sha256": "1a69937253f56a6cabcb3f672b23ac091df1ad0351250a37dab2b6c5483414ae"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/a48-isaac-supermimic-projection-restore.log",
+          "bytes": 333616,
+          "sha256": "fe47881300e9f57aeab0fcfa4f5fa79124798201b3496f6ee32434d6e979532e"
+        }
+      ]
+    },
+    "warp_supermimic_randomization_projection_initial": {
+      "directory": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-initial",
+      "source_git_head": "832bfeb894ed6ade4c45514eb94b0492e3483f66",
+      "files": [
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-initial/training_result.json",
+          "bytes": 13190,
+          "sha256": "1de8da43bcf7cec2da50bb2c2ce5971d628353ff923f6d29310d26d981c7036c"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-initial/runtime_contract.json",
+          "bytes": 4023,
+          "sha256": "d0543831874294e6df685f3cf57a5bc2fe7c88f998c2688ffcff4f6b4e4b68d8"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-initial/resolved_config.yaml",
+          "bytes": 15389,
+          "sha256": "2a729ef4c2504b562d1ac5c9869940b94db41cf5913d9a8a58874dc9f5a61831"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-initial/config_manifest.json",
+          "bytes": 20295,
+          "sha256": "461ecb671903befc0215e08d393199136128ad57d61eaa464e3310e925ef3c04"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-initial/metrics.jsonl",
+          "bytes": 10240,
+          "sha256": "b2b799821db323cb876dc6d3cb650eb8c5d22c3852a5f5fd2d33adc8dee4e357"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-initial/policy_interface.json",
+          "bytes": 13907,
+          "sha256": "4361f06b8d3bc85396eca93e32a9fc67466f4ca93c47ec9d8a27cf1c64ba9637"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-initial/actor.pt",
+          "bytes": 29052,
+          "sha256": "65de21381d8b8f7ced3f71ba1bc05b997a7eeaffda5f6a119d40020ef3c16d37"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-initial/checkpoint_1.pt",
+          "bytes": 825992,
+          "sha256": "c072da7f6f9fca2213bfbe19a3a2514ba5d3a1c3a4b9c2efa4f55116b17dc904"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-initial/tensorboard/events.out.tfevents.1796022871.donquiheto-Legion-Y9000P-IRX9.84343.0",
+          "bytes": 13224,
+          "sha256": "e0c929609ffabef1d938941fd91f18d3f13e69e1a65bf2521adea2661b2c90dc"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/a48-warp-supermimic-projection-initial.log",
+          "bytes": 7825,
+          "sha256": "fd98e61b4969ae6374a1d9a2523182151a74ab387cb858c8ff38d172fc86eac6"
+        }
+      ]
+    },
+    "warp_supermimic_randomization_projection_restore": {
+      "directory": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-restore",
+      "source_git_head": "832bfeb894ed6ade4c45514eb94b0492e3483f66",
+      "files": [
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-restore/training_result.json",
+          "bytes": 12452,
+          "sha256": "568a3358ce4e00afed1ad6a7d859ad3bff917a89201ff6908f1c8b5dd5f281c9"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-restore/runtime_contract.json",
+          "bytes": 4023,
+          "sha256": "d0543831874294e6df685f3cf57a5bc2fe7c88f998c2688ffcff4f6b4e4b68d8"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-restore/resolved_config.yaml",
+          "bytes": 15536,
+          "sha256": "d03c7a425c7a6b48a3f6759085675620d5bbf21922090bf3b46eb1a58499ff92"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-restore/config_manifest.json",
+          "bytes": 20620,
+          "sha256": "11e7bc8b8ef9e9abca61c229bbc6c0577d07c42b86b3c107078592a4ba4fe10e"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-restore/metrics.jsonl",
+          "bytes": 9545,
+          "sha256": "de774ad1a1a2e4fc54324d43189ed9f9f5a19f7e52e6169fc80c6e26aaf391f3"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-restore/policy_interface.json",
+          "bytes": 13907,
+          "sha256": "4361f06b8d3bc85396eca93e32a9fc67466f4ca93c47ec9d8a27cf1c64ba9637"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-restore/actor.pt",
+          "bytes": 29052,
+          "sha256": "442fbc223f8cf4258df5008e6f6e2906426b265eedcae2f6e4cae3e907c2457c"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-restore/checkpoint_2.pt",
+          "bytes": 826440,
+          "sha256": "6e748669fa9f3bb5df0760064d8e6f4df48aaed35f7da6afab8c1c4bd4de76e1"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-restore/tensorboard/events.out.tfevents.1796022883.donquiheto-Legion-Y9000P-IRX9.84774.0",
+          "bytes": 12180,
+          "sha256": "abad3f624dc9a4d945fed048e891c5a7555637d93ee2de232e28f63ec3a4b744"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/a48-warp-supermimic-projection-restore.log",
+          "bytes": 7950,
+          "sha256": "f12afbf8ffbc9001cca1b152420348f7236ec140c684fde2fc0a2fdde150991c"
+        }
+      ]
+    },
+    "warp_supermimic_randomization_projection_500_steps": {
+      "directory": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-500",
+      "source_git_head": "832bfeb894ed6ade4c45514eb94b0492e3483f66",
+      "files": [
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-500/training_result.json",
+          "bytes": 12742,
+          "sha256": "6eb9db9b32b51f589303a8918c8c0791d1d9d6f3c96292d25d400af3fa1ee7f8"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-500/runtime_contract.json",
+          "bytes": 4023,
+          "sha256": "9f1a873c8b597c0b85b5c71877acd35e2a4948d47fb707c90d64eea8bdeebff2"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-500/resolved_config.yaml",
+          "bytes": 15395,
+          "sha256": "bb27f6b6de21611b780c857ad613ec4444c57b9ed0b143c5e238fc3ae910a1d7"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-500/config_manifest.json",
+          "bytes": 20336,
+          "sha256": "bc36ebe534fd0b4fa736c6c611b67811ca7eeecd82f9f555a1c9f6466122044b"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-500/metrics.jsonl",
+          "bytes": 9829,
+          "sha256": "6b59b691870a325463180a984a32fa2f84c2dba319c9d3e291f1fa56266d6de7"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-500/policy_interface.json",
+          "bytes": 13862,
+          "sha256": "5f933a3b084683d223b972649cc24d6c7992edb3051d56e0a382523f22feb1a0"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-500/actor.pt",
+          "bytes": 29052,
+          "sha256": "89bc0c65bbcc40d11b4d9a3c3be81afcf1f9bfa497321e4e9040132acf5729af"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-500/checkpoint_1.pt",
+          "bytes": 825800,
+          "sha256": "127b774a5ca03089a8d8b510dc558b45fd2db7b5848192cbc78d3787fab31386"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-500/tensorboard/events.out.tfevents.1796022938.donquiheto-Legion-Y9000P-IRX9.85650.0",
+          "bytes": 12692,
+          "sha256": "25eed0b2ef9d03167a1e6e5408e1c7c2f36de83e38dcaae476d7634c1fa4e84a"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/a48-warp-supermimic-projection-500.log",
+          "bytes": 7871,
+          "sha256": "d9bd9dd063daf645493f27ab28e057abbcb5746e7b340181c1476b4cbb1c81a0"
+        }
+      ]
+    },
+    "warp_ppo_full_episode_attempt": {
+      "directory": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-a48-warp-ppo-full-episode",
+      "source_git_head": "832bfeb894ed6ade4c45514eb94b0492e3483f66",
+      "files": [
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-a48-warp-ppo-full-episode/training_result.json",
+          "bytes": 10283,
+          "sha256": "3f1ba5fd16ff6c9318fea0c9a650b7130e32f525ca17ac67517164e3d2c48f3f"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-a48-warp-ppo-full-episode/runtime_contract.json",
+          "bytes": 4022,
+          "sha256": "43c08bfb203c90b25ac475f3336794070504327f8169a2c5fb3b8430e7ea0a6a"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-a48-warp-ppo-full-episode/resolved_config.yaml",
+          "bytes": 15184,
+          "sha256": "9eb9c75d18cc38bfa0f4119fdebb5890fb9b2fe80c094758157469e3967db62e"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-a48-warp-ppo-full-episode/config_manifest.json",
+          "bytes": 19363,
+          "sha256": "f7c9d2c76615c01a4582e3190a642b7e7c1d91d888b6f539f37f99ac47f43da1"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-a48-warp-ppo-full-episode/metrics.jsonl",
+          "bytes": 8592,
+          "sha256": "80b69441c963670ec6709cf8375af55b7e205615e5ebf9130e9c7c391eb297d7"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-a48-warp-ppo-full-episode/policy_interface.json",
+          "bytes": 13907,
+          "sha256": "4361f06b8d3bc85396eca93e32a9fc67466f4ca93c47ec9d8a27cf1c64ba9637"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-a48-warp-ppo-full-episode/actor.pt",
+          "bytes": 29052,
+          "sha256": "4425da78506291418a2f3db1adde158b6e17369ea3aa766e05292ae64e60a58c"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-a48-warp-ppo-full-episode/checkpoint_1.pt",
+          "bytes": 213301,
+          "sha256": "b9ab8f97b07de90b5356b3e703f586a29e97184737d8807b1a4eb7d691dc54dc"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared_warp/issue10-a48-warp-ppo-full-episode/tensorboard/events.out.tfevents.1796023095.donquiheto-Legion-Y9000P-IRX9.87014.0",
+          "bytes": 11438,
+          "sha256": "76b4c16385c7aa1a27e680e7102dc411a8108536ee54d94c145632d540159232"
+        },
+        {
+          "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/logs/a48-warp-ppo-full-episode.log",
+          "bytes": 6677,
+          "sha256": "3e9f7d7eaf91b9bf1961ab072f16cd4439907bc08fbc795492e569c6b78238eb"
+        }
+      ]
+    }
+  },
+  "reused_inputs": [
+    {
+      "label": "isaac_ppo_initial_checkpoint_reused",
+      "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-fix-isaac-ppo-rerun/checkpoint_1.pt",
+      "sha256": "b8d8ba71971ce9af3e9abe729ccc4a80d8f457f7aa6b22df25a06518babe39ee",
+      "original_source_commit": "b94ea18b83715f607d566990a7e42b4e5205d106",
+      "randomization_enabled": false
+    }
+  ],
+  "superseded_by_current_projection": [
+    {
+      "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-randomization-fixed",
+      "reason": "pre-shared-projection run; superseded by merged-source projection initial/restore runs"
+    },
+    {
+      "path": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-randomization-restore",
+      "reason": "pre-shared-projection restore; superseded by merged-source projection initial/restore runs"
+    }
+  ],
+  "resume_pairs": [
+    {
+      "pair": "isaac_ppo_reused_initial_to_independent_restore",
+      "start_checkpoint": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-fix-isaac-ppo-rerun/checkpoint_1.pt",
+      "start_sha256": "b8d8ba71971ce9af3e9abe729ccc4a80d8f457f7aa6b22df25a06518babe39ee",
+      "end_checkpoint": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/ppo_go2_shared/issue10-a48-isaac-ppo-restore/checkpoint_2.pt",
+      "end_sha256": "1ddb5e0132eb4d4a4154fdd2234686bc3a6874e9b1a0b347e9bbffa2abbe19da",
+      "start_counters": {
+        "world_updates": 0,
+        "actor_updates": 1,
+        "critic_updates": 1,
+        "real_vector_steps": 2
+      },
+      "end_counters": {
+        "world_updates": 0,
+        "actor_updates": 2,
+        "critic_updates": 2,
+        "real_vector_steps": 4
+      },
+      "checkpoint_format": "go2-shared-v2",
+      "task_semantics_version": "go2_reference_tracking_v1",
+      "trainable_tensor_changes": {
+        "actor": {
+          "changed": 6,
+          "total": 6
+        },
+        "critic": {
+          "changed": 6,
+          "total": 6
+        },
+        "world": {
+          "changed": 0,
+          "total": 0
+        }
+      }
+    },
+    {
+      "pair": "isaac_supermimic_independent_restore",
+      "start_checkpoint": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-initial/checkpoint_1.pt",
+      "start_sha256": "114b3a2fd96f782828b5179d23ce0915d0620890830ad06046f0494860ffed2b",
+      "end_checkpoint": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-restore/checkpoint_2.pt",
+      "end_sha256": "c025611810a2cf19c7c10b04237be0a0240180f3020521cab9cb62b24da6f1d8",
+      "start_counters": {
+        "world_updates": 4,
+        "actor_updates": 4,
+        "critic_updates": 4,
+        "real_vector_steps": 4
+      },
+      "end_counters": {
+        "world_updates": 8,
+        "actor_updates": 8,
+        "critic_updates": 8,
+        "real_vector_steps": 8
+      },
+      "checkpoint_format": "go2-shared-v2",
+      "task_semantics_version": "go2_reference_tracking_v1",
+      "trainable_tensor_changes": {
+        "actor": {
+          "changed": 6,
+          "total": 6
+        },
+        "critic": {
+          "changed": 6,
+          "total": 6
+        },
+        "world": {
+          "changed": 10,
+          "total": 10
+        }
+      }
+    },
+    {
+      "pair": "isaac_supermimic_randomization_projection_restore",
+      "start_checkpoint": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-initial/checkpoint_1.pt",
+      "start_sha256": "bdf747ed533c917defa4d81abb3306909b5c4d62bb100eb73be938e8edeb10ef",
+      "end_checkpoint": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2/issue10-a48-isaac-supermimic-projection-restore/checkpoint_2.pt",
+      "end_sha256": "61f1365483492de968ef15baff420823cf7c94eba8d9709ea406d6b31c34689e",
+      "start_counters": {
+        "world_updates": 4,
+        "actor_updates": 4,
+        "critic_updates": 4,
+        "real_vector_steps": 4
+      },
+      "end_counters": {
+        "world_updates": 8,
+        "actor_updates": 8,
+        "critic_updates": 8,
+        "real_vector_steps": 8
+      },
+      "checkpoint_format": "go2-shared-v2",
+      "task_semantics_version": "go2_reference_tracking_v1",
+      "trainable_tensor_changes": {
+        "actor": {
+          "changed": 6,
+          "total": 6
+        },
+        "critic": {
+          "changed": 6,
+          "total": 6
+        },
+        "world": {
+          "changed": 10,
+          "total": 10
+        }
+      }
+    },
+    {
+      "pair": "warp_supermimic_randomization_projection_restore",
+      "start_checkpoint": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-initial/checkpoint_1.pt",
+      "start_sha256": "c072da7f6f9fca2213bfbe19a3a2514ba5d3a1c3a4b9c2efa4f55116b17dc904",
+      "end_checkpoint": "/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/supermimic_go2_warp/issue10-a48-warp-supermimic-projection-restore/checkpoint_2.pt",
+      "end_sha256": "6e748669fa9f3bb5df0760064d8e6f4df48aaed35f7da6afab8c1c4bd4de76e1",
+      "start_counters": {
+        "world_updates": 4,
+        "actor_updates": 4,
+        "critic_updates": 4,
+        "real_vector_steps": 4
+      },
+      "end_counters": {
+        "world_updates": 8,
+        "actor_updates": 8,
+        "critic_updates": 8,
+        "real_vector_steps": 8
+      },
+      "checkpoint_format": "go2-shared-v2",
+      "task_semantics_version": "go2_reference_tracking_v1",
+      "trainable_tensor_changes": {
+        "actor": {
+          "changed": 6,
+          "total": 6
+        },
+        "critic": {
+          "changed": 6,
+          "total": 6
+        },
+        "world": {
+          "changed": 10,
+          "total": 10
+        }
+      }
+    }
+  ]
+}

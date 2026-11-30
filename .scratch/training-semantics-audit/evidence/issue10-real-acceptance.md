@@ -64,3 +64,32 @@
 - 可复核细节见 [SuperMimic event/JSONL comparison](issue10-warp-supermimic-event-check.json)、[SuperMimic/PPO/Isaac artifact hashes](issue10-warp-supermimic-artifact-manifest.json)、[machine-readable summary](issue10-real-acceptance.json)。
 - 尚缺：四组合完整正常 episode 与逐 episode 记录；四组合实际 events/raw transition 对照；Isaac Lab PPO/SuperMimic 更新和恢复；randomization 全项 readback 与异常 mass/inertia 解释；跨后端任务数值 parity。保持 issue open。
 - 合并后的本地回归：`env -u TRACKING_GPU_TESTS -u TRACKING_ISAAC_TESTS CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=. <env_isaaclab>/bin/python -m pytest -q tests/tracking tests/learning/test_physical_randomization.py tests/learning/test_material_randomization.py tests/learning/test_disturbance_pulses.py tests/backends/test_cpu_public_tracking.py` — **315 passed, 14 skipped**。GPU/Isaac-gated tests未在本次 CPU 回归中运行；真实 Warp CLI 证据如上单独记录。
+
+## 2026-11-30 bounded continuation after latest integration merge
+
+**Status remains partial, not accepted.** `3052344` is an ancestor of the starting worktree. The latest local integration tip `8aa9e78559adc010bd2931bab0e759dda7b60919` was merged as `832bfeb894ed6ade4c45514eb94b0492e3483f66`. The merge includes the shared randomization-metric projection refactor; its code paths overlap the Isaac/Warp DR adapters, so I reran randomized SuperMimic initial/restore and a 500-step Warp randomized run on the merged source. The new source fingerprint is `0d94eea7d8bbd0cf924afcb25b191e9a5ae8ba1518a929d0e78bf0d5a5c8fd01` ([manifest](issue10-a48-source-manifest.json)).
+
+### Completion matrix
+
+| Combination | Update + independent v2 restore | Normal full episode | Early failure / RSI | Randomization readback |
+| --- | --- | --- | --- | --- |
+| Warp PPO | Reused verified 4→8 transition run; actor/critic updates 1/1→2/2 | Not observed; current bounded 500-step stand attempt ended 40 episodes, all failures | Early failures; RSI is aggregate | No DR enabled |
+| Warp SuperMimic | Reused long 1000→2000 run; current-source randomized short initial/restore 8→16 transitions, updates 4/4/4→8/8/8; current 500-step run 1000 transitions, 500/500/500 updates | Not independently established; current long aggregate has 239 ended episodes, 97.91% failure and 2.09% truncation, but no per-episode trace | Early failures and aggregate RSI score/bins | Current 500-step mass/inertia mean 0.999953; CoM x -0.000139 m, stiffness 1.000311, damping 0.999978. Historical ~0.765 is not reproduced |
+| Isaac PPO | Reused valid 4-transition update; independent restore to 8, actor/critic 1/1→2/2 | Observed: two 500-step / 10s non-failure truncated episodes at exploration std 0.0001 | Separate standard-noise run: 18 early-failure episodes; aggregate RSI | No DR enabled |
+| Isaac SuperMimic | 8→16 transitions; world/actor/critic updates 4/4/4→8/8/8; randomization-projection pair also restores independently | Not observed; 500-step run produced 308 episodes, all early failures | Early failures and aggregate RSI score/bins | Current randomized initial/restore mass/inertia, CoM and gains means lie in configured ranges; not all items enabled |
+
+In all four combinations, independent restore continuity and algorithm update paths now have executable evidence. The remaining full-normal-episode requirement is not met across all four: only Isaac PPO observed normal time-limit completion; Warp SuperMimic’s truncations are aggregate-only and cannot be attributed episode-by-episode.
+
+### Updated blocker fix and readback
+
+The first randomized Isaac SuperMimic reset failed with `Key 'robot' not in 'Randomization'`: `DomainRandomization.reset()` read `c.robot.joint_names` while `c` referred to the randomization block. Commit `ba3c80407f42fc4974e089155195641920504e00` now obtains the joint count from `env.project_config.robot.joint_names`. A bounded public CLI randomized SuperMimic run and an independent full restore passed with real world and imagined actor/critic updates.
+
+An opt-in PhysX readback test now exercises `env.reset()` and reaches its inertia-ratio check, but that existing assertion fails: maximum relative error `1.5596e-5` against `rtol=1e-5`. The tolerance was not widened; the failure is retained as open evidence in [JSON](issue10-a48-isaac-randomization-test-failure.json). The CPU-focused suite passes **318 passed, 16 skipped**; skipped opt-in simulator checks are not counted as passing.
+
+The historical Warp mass/inertia average near `0.765` came from source hash `b94ea18` (the pre-`3052344` `go2.py` hash). Commit `3052344` excludes undefined ratios for zero-nominal/massless bodies; on current merged source a 500-step public CLI run reports both means as `0.999953`. This fixes the historical aggregate anomaly, but per-body raw readbacks were not retained, so it does not establish that every sample/item passed.
+
+### Logging and remaining evidence
+
+The current training TensorBoard event scalars match every corresponding `metrics.jsonl` aggregate value at `vector_steps` for the newly checked runs (rtol `1e-5`, atol `1e-6`); parallel Evaluation event tags are checked separately and excluded from the training JSONL comparison. There is still only one JSONL aggregate row per iteration—no raw per-transition or per-episode trace was captured. Same-state cross-backend reward, hard-termination and RSI parity also remain unmeasured. Randomization items beyond mass/inertia, CoM and gains, plus PPO randomization, remain open.
+
+Machine-readable matrix and exact run counters: [continuation](issue10-a48-continuation.json). Training events/checkpoints: [event comparison](issue10-a48-isaac-event-check.json). Raw artifact hashes: [artifact manifest](issue10-a48-artifact-manifest.json). All runtime files are under `/home/donquiheto/work/rl-infra/runs/issue10-real-acceptance-20261130/`; they remain outside the repository.
