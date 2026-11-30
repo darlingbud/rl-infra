@@ -1,5 +1,64 @@
-"""Validation of the current, ungrouped DR contract."""
+"""Validation and capability selection for the domain-randomization contract."""
 import math
+
+
+def _value(config, name, default=None):
+    if config is None:
+        return default
+    if isinstance(config, dict):
+        return config.get(name, default)
+    return getattr(config, name, default)
+
+
+def _varies(bounds):
+    return bounds is not None and len(bounds) == 2 and float(bounds[0]) != float(bounds[1])
+
+
+def _non_nominal(bounds, nominal):
+    return bounds is not None and len(bounds) == 2 and any(
+        float(value) != nominal for value in bounds
+    )
+
+
+def selected_randomization_items(config):
+    """Return the DR items whose configured reset/step behavior is nontrivial."""
+    if not _value(config, "enabled", False):
+        return frozenset()
+
+    selected = set()
+    dynamics = _value(config, "dynamics")
+    if _non_nominal(_value(dynamics, "mass_scale"), 1.0):
+        selected.add("mass_inertia")
+    if any(_varies(_value(dynamics, name)) for name in (
+        "static_friction", "dynamic_friction", "restitution",
+    )):
+        selected.add("material")
+
+    com = _value(config, "base_com_offset")
+    if any(_non_nominal(_value(com, axis), 0.0) for axis in ("x", "y", "z")):
+        selected.add("center_of_mass")
+    actuator = _value(config, "actuator")
+    if any(_non_nominal(_value(actuator, name), 1.0) for name in (
+        "stiffness_scale", "damping_scale",
+    )):
+        selected.add("pd_gains")
+
+    disturbance = _value(config, "external_disturbance")
+    if float(_value(disturbance, "vxy_m_s", 0.0) or 0.0) > 0:
+        selected.add("planar_velocity_impulse")
+    foot = _value(config, "foot_force")
+    if (_value(foot, "enabled", False)
+            and max(_value(foot, "magnitude_n", [0.0, 0.0])) > 0):
+        selected.add("foot_force")
+    torque = _value(config, "base_torque")
+    if (_value(torque, "enabled", False)
+            and max(_value(torque, "magnitude_nm", [0.0, 0.0])) > 0):
+        selected.add("base_torque")
+    noise = _value(config, "observation_noise")
+    if (_value(noise, "enabled", False)
+            and any(float(value) > 0 for value in (_value(noise, "std", {}) or {}).values())):
+        selected.add("observation_noise")
+    return frozenset(selected)
 
 
 def validate_randomization(c, actor_terms):

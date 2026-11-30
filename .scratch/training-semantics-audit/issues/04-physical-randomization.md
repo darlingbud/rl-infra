@@ -12,3 +12,11 @@
 - [ ] 记录实际参数证据；通过真实入口和独立恢复检查新回合重采样规则、必要 RNG/采样状态，容差依据明确。
 
 实施授权：用户已调用 implement-spec 并指定 OpenCode 子智能体；按依赖图实施。真实训练仅限验收所需的独立 bounded 运行，不重启既有训练。
+
+## Comments
+
+- 已加入共同 reset 样本契约：质量/惯量按规范 body 名称使用同一标称倍率，CoM 为 base-local 米偏移，PD 刚度/阻尼使用规范关节顺序的标称倍率。两后端均在 reset 消费样本、从标称值计算，暴露物理参数读回；禁用随机化时共同采样器不消耗 RNG。
+- preflight 改为逐项能力检查。Warp 声明并应用质量/惯量、CoM、PD 增益；材料、速度冲量、足端力、基座力矩、观测噪声仍逐项明确拒绝，未用整体 DR 拒绝掩盖可用项。Warp 启动时核实所选模型字段具备 per-env batch 维度，写入后核对读回值。
+- 验证：`conda run -n env_isaaclab env PYTHONPATH=. pytest -q tests/learning/test_physical_randomization.py tests/tracking/test_composable_entry.py tests/tracking/test_mujoco_warp_go2.py tests/backends/test_isaaclab_physical_randomization.py` 为 **21 passed、5 skipped**。独立真实 Warp CUDA 参数施加/读回/跨 env 隔离/reset 重采样测试（`TRACKING_GPU_TESTS=1 ... -k physical_sample`）为 **1 passed**。`compileall` 与 `git diff --check` 通过；未启动训练。
+- Isaac Lab/PhysX 真实入口验收尚未完成：本机 AppLauncher 子进程在 Kit/GPU 初始化后以 signal 9 退出，未产出参数读回证据，因此不计为通过。不得据此宣称 Isaac 实际施加已验收。
+- 尚余验收（保持未勾选）：在可用 Isaac Lab 资源上用相同显式样本完成质量/惯量、CoM、PD 增益的真实读回及 env 隔离/reset 检查；核实 Isaac 与 Warp 的规范 body 映射和物理容差；独立恢复后验证必要 RNG/采样状态及从新回合重采样。此票未启动或重启任何训练。
