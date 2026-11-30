@@ -304,10 +304,12 @@ def _isaac_inputs(config, *, env=None, observations=None, **_):
         raise ValueError("Isaac Lab composition requires an initialized environment")
 
 
-def _warp_inputs(config, *, motion=None, output_dir=None, **_):
+def _warp_inputs(config, *, motion=None, output_dir=None, kinematics_urdf=None, **_):
     del config
     if motion is None or output_dir is None:
         raise ValueError("MuJoCo Warp composition requires motion and an output directory")
+    if kinematics_urdf is None:
+        raise ValueError("MuJoCo Warp composition requires the validated shared URDF")
 
 
 def _build_isaac(config, *, env=None, asset_path=None, observations=None, **_):
@@ -321,11 +323,12 @@ def _build_isaac(config, *, env=None, asset_path=None, observations=None, **_):
 
 
 def _build_warp(config, *, motion=None, asset_path=None, output_dir=None,
-                robot_asset=None, **_):
+                robot_asset=None, kinematics_urdf=None, **_):
     from rl_infra.backends.mujoco_warp.go2 import MujocoWarpGo2Adapter
 
     backend = MujocoWarpGo2Adapter(
-        config, motion, asset_path, output_dir, robot_asset=robot_asset)
+        config, motion, asset_path, output_dir, robot_asset=robot_asset,
+        kinematics_urdf=kinematics_urdf)
     observations = backend.reset()
     return backend, backend, observations
 
@@ -455,6 +458,7 @@ def preflight_training(config, *, registry=DEFAULT_COMPOSITION_REGISTRY,
 
 def compose_training(config, env=None, asset_path=None, observations=None, *,
                      motion=None, output_dir=None, robot_asset=None,
+                     kinematics_urdf=None,
                      reward_extensions=(),
                      registry=DEFAULT_COMPOSITION_REGISTRY) -> TrainingComposition:
     """Build one preflighted composition; never choose a fallback implementation."""
@@ -466,6 +470,7 @@ def compose_training(config, env=None, asset_path=None, observations=None, *,
         motion=motion,
         output_dir=output_dir,
         robot_asset=robot_asset,
+        kinematics_urdf=kinematics_urdf,
     )
     plan.backend.validate_inputs(config, **inputs)
     backend, observer, observations = plan.backend.build(config, **inputs)

@@ -17,12 +17,14 @@ from rl_infra.learning.observation.assembler import (
 )
 from rl_infra.learning.observation.spec import widths
 from rl_infra.learning.reward.tracking import evaluate
+from rl_infra.environment.robot.foot_kinematics import FootKinematics
 
 
 class MujocoWarpGo2Adapter:
     """Batched physical adapter implementing the shared Go2 task seam."""
 
-    def __init__(self, config, motion, model_manifest, output_dir, *, robot_asset=None):
+    def __init__(self, config, motion, model_manifest, output_dir, *,
+                 robot_asset=None, kinematics_urdf=None):
         self.c = config
         self.motion = motion
         self.device = torch.device(config.machine.device)
@@ -34,6 +36,9 @@ class MujocoWarpGo2Adapter:
         self.output_dir = Path(output_dir)
         self.model_manifest = Path(model_manifest)
         self.robot_asset = robot_asset
+        if kinematics_urdf is None:
+            raise ValueError("Warp adapter requires the validated shared URDF for predicted FK")
+        self.fk = FootKinematics(kinematics_urdf, self.c.robot.joint_names)
         self._validate_capabilities()
 
         if self.device.type != "cuda" or not torch.cuda.is_available():
@@ -411,11 +416,30 @@ class MujocoWarpGo2Adapter:
         return self.xpos[:, self.keybody_ids].clone()
 
     def bodies(self, state=None):
-        return (
-            self._keybody_positions(),
-            self.xquat[:, self.keybody_ids].clone(),
-            self._foot_velocity.clone(),
+        if state is None:
+            return (
+                self._keybody_positions(),
+                self.xquat[:, self.keybody_ids].clone(),
+                self._foot_velocity.clone(),
+            )
+        from rl_infra.environment.task.reference_tracking.rotations import (
+            mat_to_quat,
+            quat_to_mat,
         )
+
+        p, q, v, w, joint_position, joint_velocity, *_ = self.unpack(state)
+        local_position, local_rotation, local_velocity, _ = self.fk.torch(
+            joint_position, joint_velocity, full=True)
+        rotation = quat_to_mat(q)
+        offset = (rotation[:, None] @ local_position[..., None])[..., 0]
+        position = p[:, None] + offset
+        orientation = mat_to_quat(rotation[:, None] @ local_rotation)
+        velocity = (
+            v[:, None]
+            + torch.cross(w[:, None].expand_as(offset), offset, dim=-1)
+            + (rotation[:, None] @ local_velocity[..., None])[..., 0]
+        )
+        return position, orientation, velocity
 
     def terms(self, state, clock):
         named = self.named_state(state)
@@ -489,7 +513,16 @@ class MujocoWarpGo2Adapter:
         return reward, tracking, failed, {}
 
     def survival(self, state, clock):
-        return (~self.terms(state, clock)[3]).to(state.dtype)
+        from rl_infra.learning.algorithm.supermimic.survival import soft_survival
+
+        current, reference, _, _, errors = self.terms(state, clock)
+        named = self.named_state(state)
+        return soft_survival(
+            named, current, reference, errors,
+            self.c.task, self.c.termination,
+            self.c.algorithm.model.termination_temperature,
+            termination_kind=self.c.termination.kind,
+        )
 
     def truncated(self, clock):
         from rl_infra.environment.motion.sampling import (
@@ -510,22 +543,9 @@ class MujocoWarpGo2Adapter:
         )
         return (clock[:, 2] >= self.max_episode_steps) | end
 
-    def _task_observations(self, state, clock, last_action, tracking, *, advance_history=False):
-        named = self.named_state(state)
-        reference = self._references(clock, observation=True)
-        positions, _, velocities = self.bodies(state)
-        phase = (
-            (clock[:, 1] + clock[:, 2] * self.step_dt)
-            .remainder(self.clip_period_s[clock[:, 0].long()])
-            / self.clip_period_s[clock[:, 0].long()]
-        )[:, None]
-        fields = self.shared_task.observations(
-            named, reference, history_value(last_action, self.c.action),
-            positions, velocities, named.base_contact_force_w,
-            named.foot_contact_force_w.reshape(
-                self.N, len(self.c.robot.keybody_names), 3),
-            tracking, phase, self.context,
-        )
+    def _task_observations(self, state, clock, last_action, context, tracking,
+                           *, advance_history=False):
+        fields = self._observation_fields(state, clock, last_action, context, tracking)
         organized = self.observation_assembler.assemble(
             {"actor": fields, "critic": fields}, self.common_step_counter)
         return {"policy": organized["actor"], "critic": organized["critic"]}
@@ -573,8 +593,15 @@ class MujocoWarpGo2Adapter:
             if return_history:
                 return organized["actor"], organized["critic"], updated_history
             return organized["actor"], organized["critic"]
+        if not self.observation_assembler.histories:
+            fields = self._observation_fields(state, clock, last, context, tracking)
+            organized, _ = self.observation_assembler.assemble_with_history(
+                {"actor": fields, "critic": fields})
+            if return_history:
+                return organized["actor"], organized["critic"], {}
+            return organized["actor"], organized["critic"]
         obs = self._task_observations(
-            state, clock, last, tracking, advance_history=advance_history)
+            state, clock, last, context, tracking, advance_history=advance_history)
         if return_history:
             return obs["policy"], obs["critic"], self.observation_assembler.snapshot()
         return obs["policy"], obs["critic"]
@@ -654,7 +681,8 @@ class MujocoWarpGo2Adapter:
     def reset(self):
         self._reset_ids(torch.arange(self.N, device=self.device))
         self._cached_obs = self._task_observations(
-            self.capture(), self.clock(), self.raw, self.tracking_rewards)
+            self.capture(), self.clock(), self.raw, self.context_tensor(),
+            self.tracking_rewards)
         return self._cached_obs
 
     def _record_adaptive_returns(self, ids, components):
@@ -698,7 +726,8 @@ class MujocoWarpGo2Adapter:
         self.rsi_similarity_sum += self.tracking_similarity(components)
 
         self.common_step_counter += 1
-        terminal_obs = self._task_observations(state, clock, action, tracking)
+        terminal_obs = self._task_observations(
+            state, clock, action, self.context_tensor(), tracking)
         next_critic = terminal_obs["critic"].clone()
         ids = ended.nonzero().flatten()
         self._record_adaptive_returns(ids, components)
@@ -706,7 +735,8 @@ class MujocoWarpGo2Adapter:
         self.observation_assembler.reset(ids)
         self._reset_ids(ids)
         self._cached_obs = self._task_observations(
-            self.capture(), self.clock(), self.raw, self.tracking_rewards)
+            self.capture(), self.clock(), self.raw, self.context_tensor(),
+            self.tracking_rewards)
         extras = {
             "next_critic": next_critic,
             "ended": ended.clone(),

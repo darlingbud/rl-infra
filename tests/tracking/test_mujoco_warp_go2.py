@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -6,6 +7,14 @@ import torch
 
 from rl_infra.environment.robot.state import RobotState
 from rl_infra.environment.task.reference_tracking.task import ReferenceTrackingTask
+from rl_infra.backends.mujoco_warp.go2 import MujocoWarpGo2Adapter
+
+
+def _kinematics_urdf(experiment, robot_asset):
+    from rl_infra.environment.robot.robot_asset import contained
+
+    manifest = Path(experiment.paths()["sim.robot.models.isaaclab.asset_manifest"])
+    return contained(manifest.parent, robot_asset["entrypoint"])
 
 
 def _named_state():
@@ -69,6 +78,54 @@ def test_same_named_state_has_identical_shared_task_results_for_physical_and_pre
         torch.testing.assert_close(physical.errors[name], predicted.errors[name])
 
 
+def test_warp_keybody_kinematics_uses_the_supplied_predicted_state():
+    from rl_infra.environment.robot.foot_kinematics import FootKinematics
+
+    adapter = object.__new__(MujocoWarpGo2Adapter)
+    adapter.fk = FootKinematics(
+        "assets/robots/go2/isaaclab/urdf/go2_description.urdf",
+        [f"{leg}_{joint}_joint" for leg in ("FR", "FL", "RR", "RL")
+         for joint in ("hip", "thigh", "calf")],
+    )
+    adapter.unpack = lambda state: tuple(state.split(
+        (3, 4, 3, 3, 12, 12, 12, 12, 3, 12), -1))
+    adapter.keybody_ids = (1, 2, 3, 4)
+    adapter.xpos = torch.full((1, 5, 3), 123.)
+    adapter.xquat = torch.full((1, 5, 4), 456.)
+    adapter._foot_velocity = torch.full((1, 4, 3), 789.)
+
+    state = torch.cat((
+        torch.tensor([[0.1, -0.2, 0.35]]),
+        torch.tensor([[1., 0., 0., 0.]]),
+        torch.tensor([[0.2, 0.1, 0.]]),
+        torch.zeros(1, 3),
+        torch.zeros(1, 12),
+        torch.zeros(1, 12),
+        torch.zeros(1, 12),
+        torch.zeros(1, 12),
+        torch.zeros(1, 3),
+        torch.zeros(1, 12),
+    ), -1).requires_grad_()
+
+    positions, orientations, velocities = adapter.bodies(state)
+    shifted_root = state.detach().clone()
+    shifted_root[:, 0] += 1.0
+    changed_root_positions, _, _ = adapter.bodies(shifted_root)
+    shifted_joint = state.detach().clone()
+    shifted_joint[:, 13] = 0.2
+    changed_joint_positions, _, _ = adapter.bodies(shifted_joint)
+
+    assert not torch.equal(positions, changed_joint_positions)
+    torch.testing.assert_close(changed_root_positions - positions.detach(),
+                               torch.tensor([[[1., 0., 0.]]]).expand_as(positions))
+    assert not torch.equal(positions, adapter.xpos[:, 1:])
+    assert not torch.equal(orientations, adapter.xquat[:, 1:])
+    assert not torch.equal(velocities, adapter._foot_velocity)
+    gradient = torch.autograd.grad(positions.square().sum(), state)[0]
+    assert torch.isfinite(gradient).all()
+    assert gradient[:, 13:25].abs().sum() > 0
+
+
 @pytest.mark.skipif(
     os.environ.get("TRACKING_GPU_TESTS") != "1",
     reason="explicit CUDA/MuJoCo Warp acceptance test",
@@ -104,6 +161,7 @@ def test_real_warp_composition_uses_shared_ppo_and_reset_contract(tmp_path, para
         motion=motion,
         output_dir=tmp_path,
         robot_asset=robot_asset,
+        kinematics_urdf=_kinematics_urdf(experiment, robot_asset),
     )
     backend, learner = composition.backend, composition.learner
     try:
@@ -226,6 +284,7 @@ def test_real_warp_partial_reset_indexes_subset_local_action_targets(tmp_path):
         motion=motion,
         output_dir=tmp_path,
         robot_asset=robot_asset,
+        kinematics_urdf=_kinematics_urdf(experiment, robot_asset),
     )
     backend = composition.backend
     try:
@@ -240,5 +299,115 @@ def test_real_warp_partial_reset_indexes_subset_local_action_targets(tmp_path):
             backend.ctrl[ids[:, None], backend.ai], expected_target)
         torch.testing.assert_close(
             backend.raw[ids], torch.zeros_like(backend.raw[ids]))
+    finally:
+        backend.close()
+
+
+@pytest.mark.skipif(
+    os.environ.get("TRACKING_GPU_TESTS") != "1",
+    reason="explicit bounded CUDA/MuJoCo Warp SuperMimic acceptance test",
+)
+def test_real_warp_supermimic_imagined_update_uses_predicted_state(tmp_path):
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.preflight import preflight
+    from rl_infra.learning.runtime.composition import compose_training
+
+    experiment = compose_experiment(".", [
+        "experiment=ppo_go2_shared_warp",
+        "algorithm=go2_supermimic",
+        "motion.bundle=assets/motions/go2_stand_10s",
+        "train.num_envs=1",
+        "train.steps_per_env=1",
+        "algorithm.num_mini_batches=1",
+        "algorithm.model.warmup_steps=1",
+        "algorithm.model.world_window=1",
+        "algorithm.model.world_batch=1",
+        "algorithm.model.imagination_batch=1",
+        "algorithm.model.imagination_horizon=1",
+        "algorithm.model.world_only_updates=0",
+        "network.actor_hidden_dims=[16,16]",
+        "network.critic_hidden_dims=[16,16]",
+        "network.world_hidden_dims=[16,16]",
+    ])
+    motion, robot_asset, _, _ = preflight(experiment)
+    composition = compose_training(
+        experiment.config,
+        asset_path=experiment.paths()["sim.robot.mjcf_manifest"],
+        motion=motion,
+        output_dir=tmp_path,
+        robot_asset=robot_asset,
+        kinematics_urdf=_kinematics_urdf(experiment, robot_asset),
+    )
+    backend, learner = composition.backend, composition.learner
+    try:
+        state = backend.capture()
+        clock = backend.clock()
+        context = backend.context_tensor().clone()
+        previous = backend.previous.clone()
+        action = torch.zeros_like(backend.raw)
+        _, tracking, _, _ = backend.reward(
+            state, clock, action, previous,
+            previous_joint_velocity=backend.unpack(state)[5],
+        )
+        predicted = state.clone()
+        predicted[:, 13] += 0.1
+        predicted[:, 0] += 0.1
+        predicted_reward, predicted_tracking, _, _ = backend.reward(
+            predicted, clock, action, previous,
+            previous_joint_velocity=backend.unpack(predicted)[5],
+        )
+        assert not torch.equal(tracking, predicted_tracking)
+        actor, critic = backend.observations(
+            state, clock, action, context, tracking)
+        _, predicted_critic = backend.observations(
+            predicted, clock, action, context, predicted_tracking)
+        assert not torch.equal(critic, predicted_critic)
+        changed_context = context.clone()
+        changed_context[:, 0] += 0.1
+        _, context_critic = backend.observations(
+            state, clock, action, changed_context, tracking)
+        assert not torch.equal(critic, context_critic)
+        assert torch.isfinite(predicted_reward).all()
+
+        action, logp = learner.act(actor)
+        _, reward, terminated, truncated, extras = backend.step(action)
+        transition = {
+            "s0": state,
+            "s1": extras["state"],
+            "clock": clock,
+            "previous": previous,
+            "tracking0": tracking,
+            "context": context,
+            "actor": actor,
+            "critic": critic,
+            "action": action,
+            "logp": logp,
+            "reward": reward,
+            "next_critic": extras["next_critic"],
+            "terminated": terminated,
+            "ended": terminated | truncated,
+        }
+        actor_before = {
+            name: value.detach().clone()
+            for name, value in learner.actor.named_parameters()
+        }
+        world_before = {
+            name: value.detach().clone()
+            for name, value in learner.world.named_parameters()
+        }
+
+        metrics = learner.observe_real_transition(transition, vector_steps=1)
+
+        assert learner.world_updates > 0
+        assert learner.actor_updates > 0 and learner.critic_updates > 0
+        assert metrics["actor_grad"] > 0 and metrics["critic_grad"] > 0
+        assert any(
+            not torch.equal(actor_before[name], value)
+            for name, value in learner.actor.named_parameters()
+        )
+        assert any(
+            not torch.equal(world_before[name], value)
+            for name, value in learner.world.named_parameters()
+        )
     finally:
         backend.close()
