@@ -35,6 +35,7 @@ class MujocoWarpGo2Adapter:
         self.warp_device = str(self.device)
         self.N = int(config.train.num_envs)
         self.n = len(config.robot.joint_names)
+        self.diagnostics_enabled = any(output.enabled for output in config.logging.values())
         self.step_dt = float(config.sim.dt * config.sim.decimation)
         self.sample_dt = 1.0 / float(motion.arrays["fps"])
         self.output_dir = Path(output_dir)
@@ -445,12 +446,19 @@ class MujocoWarpGo2Adapter:
         )
         return position, orientation, velocity
 
-    def terms(self, state, clock):
+    def _task_evaluation(self, state, clock):
         named = self.named_state(state)
         position, orientation, foot_velocity = self.bodies(state)
         reference = self._references(clock)
         evaluation = self.shared_task.evaluate(
             named, reference, position, orientation, named.base_contact_force_w)
+        return evaluation, foot_velocity
+
+    def task_evaluation(self, state, clock):
+        return self._task_evaluation(state, clock)[0]
+
+    def terms(self, state, clock):
+        evaluation, foot_velocity = self._task_evaluation(state, clock)
         return (
             evaluation.current, evaluation.reference, foot_velocity,
             evaluation.failed, evaluation.errors,
@@ -482,8 +490,12 @@ class MujocoWarpGo2Adapter:
             self.lower, self.upper, scale=self.action_scale,
         )
 
-    def _reward(self, state, clock, action, previous, *, previous_joint_velocity=None):
-        current, reference, foot_velocity, failed, _ = self.terms(state, clock)
+    def _reward(self, state, clock, action, previous, *, previous_joint_velocity=None,
+                evaluation=None, foot_velocity=None):
+        if evaluation is None or foot_velocity is None:
+            evaluation, foot_velocity = self._task_evaluation(state, clock)
+        current, reference = evaluation.current, evaluation.reference
+        failed = evaluation.failed
         named = self.named_state(state)
         foot_force = named.foot_contact_force_w.reshape(
             self.N, len(self.c.robot.keybody_names), 3)
@@ -690,7 +702,7 @@ class MujocoWarpGo2Adapter:
 
     def _record_adaptive_returns(self, ids):
         if self.adaptive_sampler is None or len(ids) == 0:
-            return
+            return None
         elapsed = self.episode_steps[ids]
         motion_steps = episode_motion_horizon_steps(
             self.start_frames[ids], self.clip_ids[ids],
@@ -699,7 +711,7 @@ class MujocoWarpGo2Adapter:
             sample_dt=self.sample_dt, control_dt=self.step_dt,
             terminate_at_motion_end=self.c.task.terminate_at_motion_end,
         )
-        self.adaptive_sampler.record_episode(
+        return self.adaptive_sampler.record_episode(
             self.clip_starts[self.clip_ids[ids]] + self.start_frames[ids],
             self.rsi_similarity_sum[ids], elapsed, elapsed,
             self.max_episode_steps, motion_steps=motion_steps,
@@ -728,33 +740,51 @@ class MujocoWarpGo2Adapter:
         self.episode_steps += 1
         state = self.capture()
         clock = self.clock()
+        evaluation, foot_velocity = self._task_evaluation(state, clock)
         previous_qd = previous_state.joint_velocity
         reward, tracking, terminated, components = self._reward(
             state, clock, action, self.previous,
             previous_joint_velocity=previous_qd,
+            evaluation=evaluation,
+            foot_velocity=foot_velocity,
         )
         truncated = self.truncated(clock)
         ended = terminated | truncated
         self.tracking_rewards = tracking
-        self.rsi_similarity_sum += self.tracking_similarity(components)
+        step_similarity = self.tracking_similarity(components)
+        self.rsi_similarity_sum += step_similarity
 
         self.common_step_counter += 1
         terminal_obs = self._task_observations(
             state, clock, action, self.context_tensor(), tracking)
         next_critic = terminal_obs["critic"].clone()
         ids = ended.nonzero().flatten()
-        self._record_adaptive_returns(ids)
+        rsi_scores = self._record_adaptive_returns(ids)
+        public_rsi_scores = None
+        if rsi_scores is not None:
+            public_rsi_scores = torch.zeros(self.N, device=self.device)
+            public_rsi_scores[ids] = rsi_scores
         self.previous = history_value(action, self.c.action).clone()
         self._reset_ids(ids)
         self._cached_obs = self._task_observations(
             self.capture(), self.clock(), self.raw, self.context_tensor(),
             self.tracking_rewards)
+        public_metrics = {}
+        if self.diagnostics_enabled:
+            from rl_infra.learning.metrics.physical_tracking import errors
+            public_metrics = {
+                "tracking_errors": errors(evaluation.current, evaluation.reference),
+                "failure_reasons": evaluation.failure_reasons,
+                "rsi_scores": public_rsi_scores,
+                "rsi_ended": ended if public_rsi_scores is not None else None,
+            }
         extras = {
             "next_critic": next_critic,
             "ended": ended.clone(),
             "components": components,
             "state": state,
             "clock": clock,
+            "public_metrics": public_metrics,
         }
         return self._cached_obs, reward, terminated, truncated, extras
 

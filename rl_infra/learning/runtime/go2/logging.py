@@ -4,7 +4,13 @@ import math
 from pathlib import Path
 import torch
 from rl_infra.infrastructure.logging import groups
-from rl_infra.learning.metrics.tracking import RolloutMetrics, TrackingRewardPercent
+from rl_infra.learning.metrics.tracking import (
+    RolloutMetrics,
+    TrackingRewardPercent,
+    canonicalize_public_metrics,
+    record_public_sampler_metrics,
+    record_public_task_transition,
+)
 
 ALIASES = dict(actor_loss='Loss/actor',value_loss='Loss/value',world_loss='WorldModel/loss',
                actor_grad='Policy/actor_grad_norm',critic_grad='Policy/critic_grad_norm',
@@ -52,6 +58,7 @@ class RunLogger:
         scalars=env.metrics.drain()
         scalars.update(self.reward_percent(scalars))
         scalars.update(self.interval.drain())
+        scalars = canonicalize_public_metrics(scalars)
         # No completed episodes means no episode averages, not stale last-round values.
         scalars.setdefault('Episode/completed_count',0.)
         scalars.update({'Train/real_vector_steps':vector_steps,
@@ -100,6 +107,7 @@ class RunLogger:
 
     def write(self,scalars,*,iteration,vector_steps,metadata=None):
         if not self.enabled: return
+        scalars=canonicalize_public_metrics(scalars)
         if groups.unknown_groups(scalars): raise ValueError('Unregistered Go2 metric group')
         if not all(math.isfinite(float(v)) for v in scalars.values()):
             raise FloatingPointError('Nonfinite Go2 logging metric')
@@ -138,46 +146,59 @@ def evaluation_scalars(result,control_dt):
 
 class TransitionLogger:
     """Native backend diagnostics using only the shared transition contract."""
-    def __init__(self, config, directory):
+    def __init__(self, config, directory, sampler=None):
         from torch.utils.tensorboard import SummaryWriter
         self.writer = SummaryWriter(str(Path(directory)/'tensorboard')) if config.logging.tensorboard.enabled else None
         self.logger = RunLogger(config, directory, self.writer)
         self.returns = torch.zeros(config.train.num_envs, device=config.machine.device)
         self.lengths = torch.zeros_like(self.returns)
-        self.rewards = []
-        self.completed_returns = []
-        self.completed_lengths = []
+        self.sampler = sampler
+        self.transitions = 0
 
     def transition(self, transition, *, components=None):
+        if not self.logger.enabled:
+            return
         reward = transition['reward'].detach().reshape(-1)
         ended = transition['ended'].bool().reshape(-1)
-        self.logger.interval.add('Reward/total_per_step', reward)
-        for name, value in (components or {}).items():
-            self.logger.interval.add(f'Reward/{self.logger.c.reward.kind}/{name}', value.detach())
         self.returns += reward
         self.lengths += 1
-        self.rewards.append(reward.mean())
-        self.completed_returns.extend(self.returns[ended].tolist())
-        self.completed_lengths.extend(self.lengths[ended].tolist())
+        self.transitions += 1
+        public = transition.get('public_metrics', {})
+        record_public_task_transition(
+            self.logger.interval,
+            reward=reward,
+            reward_kind=self.logger.c.reward.kind,
+            reward_terms=components or {},
+            tracking_errors=public.get('tracking_errors', {}),
+            failure_reasons=public.get('failure_reasons', {}),
+            terminated=transition.get('terminated', torch.zeros_like(ended)),
+            truncated=transition.get(
+                'truncated',
+                ended & ~transition.get('terminated', torch.zeros_like(ended))),
+            ended=ended,
+            episode_returns=self.returns,
+            episode_lengths=self.lengths,
+            control_dt=self.logger.c.sim.dt*self.logger.c.sim.decimation,
+            rsi_scores=public.get('rsi_scores'),
+            rsi_ended=public.get('rsi_ended'),
+        )
         self.returns[ended] = 0
         self.lengths[ended] = 0
 
     def emit(self, iteration, vector_steps, metrics, elapsed):
+        if not self.logger.enabled:
+            return {}
+        record_public_sampler_metrics(self.logger.interval, self.sampler)
         scalars = self.logger.interval.drain()
         scalars.update(self.logger.reward_percent(scalars))
-        scalars.update({'Reward/mean':float(torch.stack(self.rewards).mean()),
-            'Episode/completed_count':len(self.completed_lengths),
-            'Perf/transitions_per_s':len(self.rewards)*self.returns.numel()/elapsed,
+        scalars.update({'Episode/completed_count':scalars.get('Episode/completed_count',0.),
+            'Train/real_vector_steps':vector_steps,
+            'Train/real_transitions':vector_steps*self.logger.c.train.num_envs,
+            'Perf/transitions_per_s':self.transitions*self.returns.numel()/elapsed,
             'Perf/iteration_s':elapsed})
-        if self.completed_lengths:
-            scalars['Episode/length_mean'] = sum(self.completed_lengths)/len(self.completed_lengths)
-            scalars['Episode/return_mean'] = sum(self.completed_returns)/len(self.completed_returns)
-            scalars['Episode/duration_s'] = scalars['Episode/length_mean'] * self.logger.c.sim.dt * self.logger.c.sim.decimation
         self.logger.write(scalars, iteration=iteration, vector_steps=vector_steps)
-        self.rewards.clear()
-        self.completed_lengths.clear()
-        self.completed_returns.clear()
-        return {}
+        self.transitions = 0
+        return canonicalize_public_metrics(scalars)
 
     def close(self):
         if self.writer is not None:

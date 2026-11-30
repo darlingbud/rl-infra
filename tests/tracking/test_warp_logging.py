@@ -21,7 +21,16 @@ def test_public_warp_run_records_scalars(tmp_path):
     train(e, SimpleNamespace(run_name='logging'), preflight(e))
     directory = tmp_path/e.config.name/'logging'/'tensorboard'
     events = EventAccumulator(str(directory)).Reload()
-    assert {'Reward/mean', 'Perf/transitions_per_s', 'Episode/completed_count'} <= set(events.Tags()['scalars'])
+    assert {'Reward/total_per_step', 'Perf/transitions_per_s', 'Episode/completed_count'} <= set(events.Tags()['scalars'])
+    assert 'Tracking/physical_tracking_v1/mean_root_position_error_mm' in events.Tags()['scalars']
+    completed = events.Scalars('Episode/completed_count')[-1].value
+    if completed:
+        assert {
+            'Termination/failure_episode_fraction',
+            'Episode/return_mean',
+            'Episode/length_mean_steps',
+            'Episode/duration_mean_s',
+        } <= set(events.Tags()['scalars'])
     assert {'Reward/total_per_step', 'Reward/zest/joint_position',
             'RewardPercent/joint_position'} <= set(events.Tags()['scalars'])
 
