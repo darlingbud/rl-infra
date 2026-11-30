@@ -16,7 +16,11 @@ from isaaclab.utils import configclass
 from rl_infra.environment.robot.robot_asset import contained
 from rl_infra.learning.action.tensor import action_target
 from rl_infra.learning.action.residual import standing_pose, history_value
-from rl_infra.learning.observation.assembler import ObservationAssembler, reference_state
+from rl_infra.learning.observation.assembler import (
+    ObservationAssembler,
+    reference_state,
+    reset_episode_histories,
+)
 from rl_infra.learning.observation.spec import widths, layout
 from rl_infra.environment.motion.sampling import reference_times, sample_motion_state, clip_batches, merge_clip_batches, motion_end_mask
 from rl_infra.environment.motion.transform import align_yaw_offset, apply_transform, identity_yaw_offset
@@ -27,7 +31,9 @@ from rl_infra.environment.robot.quaternion import orientation_error_squared
 from rl_infra.environment.robot.auxiliary import episode_measurement
 from rl_infra.environment.robot.state import RobotState
 from rl_infra.config.reward import tracking_names
-from rl_infra.learning.initialization.sampling import episode_similarity
+from rl_infra.learning.initialization.sampling import (
+    episode_motion_horizon_steps,
+)
 
 
 @configclass
@@ -507,23 +513,18 @@ class JointReferenceEnv(DirectRLEnv):
         ids = segment_end.nonzero().flatten()
         if self.adaptive_sampler is not None:
             self.rsi_similarity_sum += self.tracking_similarity(components)
-            motion_steps = None
-            clip_frames = self.clip_frame_counts[self.clip_ids[ids]]
-            clip_periodic = self.clip_periodic[self.clip_ids[ids]]
-            if not bool(clip_periodic.all()) or self.project_config.task.terminate_at_motion_end:
-                remaining_frames = clip_frames-1-self.rsi_start_frames[ids]
-                # Starting on the last frame wraps on the first action;
-                # the next terminal last frame is one full cycle away (闭合轨迹才有环绕).
-                remaining_frames = torch.where(clip_periodic & (remaining_frames == 0),
-                                               clip_frames, remaining_frames)
-                motion_steps = torch.ceil(remaining_frames
-                                         * (self.sample_dt/self.step_dt)).long()
-            similarity = episode_similarity(
-                self.rsi_similarity_sum[ids], self.metric_steps[ids],
-                self.episode_length_buf[ids], self.max_episode_length,
+            motion_steps = episode_motion_horizon_steps(
+                self.rsi_start_frames[ids], self.clip_ids[ids],
+                self.clip_frame_counts, self.clip_periodic,
+                max_steps=self.max_episode_length,
+                sample_dt=self.sample_dt, control_dt=self.step_dt,
+                terminate_at_motion_end=self.project_config.task.terminate_at_motion_end,
+            )
+            similarity = self.adaptive_sampler.record_episode(
+                self.rsi_start_global[ids], self.rsi_similarity_sum[ids],
+                self.metric_steps[ids], self.episode_length_buf[ids],
+                self.max_episode_length,
                 motion_steps=motion_steps)
-            # 记录的是联合帧号：分桶是按"所有轨迹拼起来的帧空间"划分的。
-            self.adaptive_sampler.record(self.rsi_start_global[ids],similarity)
             if self.diagnostics_enabled:
                 self.metrics.add('Sampling/episode_similarity',similarity)
         if self.chain != 'none':
@@ -727,7 +728,8 @@ class JointReferenceEnv(DirectRLEnv):
         self.robot.write_root_link_velocity_to_sim(root[:,7:], env_ids=env_ids)
         self.robot.write_joint_state_to_sim(q,dq,env_ids=env_ids)
         self._fill_amp_disc_history(env_ids)
-        self.raw[env_ids], self.previous[env_ids] = 0, 0
+        reset_episode_histories(
+            env_ids, self.observation_assembler, self.raw, self.previous)
         baseline = (standing_pose(self.project_config.robot,self.robot.data.default_joint_pos[env_ids][:,self.joint_ids])
                     if self.project_config.action.kind == 'default_pose_residual' else r['joint_pos'][index])
         self.target[env_ids] = action_target(self.raw[env_ids], baseline,
@@ -744,7 +746,6 @@ class JointReferenceEnv(DirectRLEnv):
         if self.assistance is not None:
             self.assistance.reset(env_ids)
         self.tracking_rewards[env_ids] = 1.
-        self.observation_assembler.reset(env_ids)
         self._observation_step = -1
 
     def _reset_yaw_command(self,env_ids,root_pos=None,root_quat=None):

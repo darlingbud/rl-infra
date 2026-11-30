@@ -14,8 +14,12 @@ from rl_infra.learning.action.residual import history_value
 from rl_infra.learning.observation.assembler import (
     ObservationAssembler,
     reference_state,
+    reset_episode_histories,
 )
 from rl_infra.learning.observation.spec import widths
+from rl_infra.learning.initialization.sampling import (
+    episode_motion_horizon_steps,
+)
 from rl_infra.learning.reward.tracking import evaluate
 
 
@@ -640,11 +644,10 @@ class MujocoWarpGo2Adapter:
         self.qvel[ids, :3] = velocity
         self.qvel[ids, 3:6] = angular_local
         self.qvel[ids[:, None], self.vi] = qd
-        self.raw[ids] = 0
-        self.previous[ids] = 0
+        reset_episode_histories(
+            ids, self.observation_assembler, self.raw, self.previous)
         target = self._reset_action_target(q)
         self.ctrl[ids[:, None], self.ai] = target
-        self.observation_assembler.reset(ids)
         self.tracking_rewards[ids] = 1.
         self._foot_velocity[ids] = 0
         with self.wp.ScopedDevice(self.warp_device), self.wp.ScopedStream(self.stream):
@@ -657,12 +660,22 @@ class MujocoWarpGo2Adapter:
             self.capture(), self.clock(), self.raw, self.tracking_rewards)
         return self._cached_obs
 
-    def _record_adaptive_returns(self, ids, components):
+    def _record_adaptive_returns(self, ids):
         if self.adaptive_sampler is None or len(ids) == 0:
             return
-        score = (self.rsi_similarity_sum[ids] / self.max_episode_steps).clamp(0, 1)
-        self.adaptive_sampler.record(
-            self.clip_starts[self.clip_ids[ids]] + self.start_frames[ids], score)
+        elapsed = self.episode_steps[ids]
+        motion_steps = episode_motion_horizon_steps(
+            self.start_frames[ids], self.clip_ids[ids],
+            self.clip_frame_counts, self.clip_periodic,
+            max_steps=self.max_episode_steps,
+            sample_dt=self.sample_dt, control_dt=self.step_dt,
+            terminate_at_motion_end=self.c.task.terminate_at_motion_end,
+        )
+        self.adaptive_sampler.record_episode(
+            self.clip_starts[self.clip_ids[ids]] + self.start_frames[ids],
+            self.rsi_similarity_sum[ids], elapsed, elapsed,
+            self.max_episode_steps, motion_steps=motion_steps,
+        )
 
     @torch.no_grad()
     def step(self, action):
@@ -701,9 +714,8 @@ class MujocoWarpGo2Adapter:
         terminal_obs = self._task_observations(state, clock, action, tracking)
         next_critic = terminal_obs["critic"].clone()
         ids = ended.nonzero().flatten()
-        self._record_adaptive_returns(ids, components)
+        self._record_adaptive_returns(ids)
         self.previous = history_value(action, self.c.action).clone()
-        self.observation_assembler.reset(ids)
         self._reset_ids(ids)
         self._cached_obs = self._task_observations(
             self.capture(), self.clock(), self.raw, self.tracking_rewards)
