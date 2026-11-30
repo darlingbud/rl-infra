@@ -30,6 +30,22 @@ def check_resume_files(config, checkpoint_path):
                     'history/goal policy and cannot be resumed by go2_shared. Start a new '
                     'go2_shared run with the desired observation terms and temporal windows.'
                 )
+        runtime_contract = path.parent/'runtime_contract.json'
+        if runtime_contract.is_file():
+            saved_runtime = json.loads(runtime_contract.read_text())
+            from rl_infra.learning.runtime.composition import training_capability_identity
+            from rl_infra.learning.runtime.go2.checkpoint_contract import (
+                TASK_SEMANTICS_VERSION,
+            )
+            if saved_runtime.get('task_semantics_version') != TASK_SEMANTICS_VERSION:
+                raise ValueError(
+                    'Go2 checkpoint has no compatible task-semantics version; '
+                    'legacy checkpoints require a new run (no implicit migration).'
+                )
+            if saved_runtime.get('capability_identity') != training_capability_identity(config):
+                raise ValueError(
+                    'Go2 checkpoint task/backend capability identity mismatch'
+                )
     if config.train.resume_mode == 'finetune':
         from rl_infra.policy.contract import validate_interface
         saved_path = path.parent/'policy_interface.json'

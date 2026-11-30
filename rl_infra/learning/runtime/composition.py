@@ -1,5 +1,7 @@
 """Explicit task, learning-route, backend, and reward-extension registration."""
 from dataclasses import dataclass, field
+import hashlib
+import json
 from typing import Callable
 
 
@@ -531,6 +533,38 @@ def preflight_training(config, *, registry=DEFAULT_COMPOSITION_REGISTRY,
                        reward_extensions=()):
     """Validate a composition before resource, model, or simulator startup."""
     return registry.plan(config, reward_extensions=reward_extensions)
+
+
+def training_capability_identity(config, *, registry=DEFAULT_COMPOSITION_REGISTRY,
+                                 reward_extensions=()):
+    """Stable identity for the declared task/route/backend capability contract."""
+    plan = registry.plan(config, reward_extensions=reward_extensions)
+    selected_task, selected_backend = _selected_capabilities(config)
+    identity = {
+        "task": {
+            "name": plan.task.name,
+            "capabilities": sorted(plan.task.capabilities),
+            "selected": sorted(selected_task),
+            "predicted_reward_inputs": sorted(plan.task.predicted_reward_inputs),
+        },
+        "route": {
+            "name": plan.route.name,
+            "requires_task": sorted(plan.route.requires_task),
+            "requires_backend": sorted(plan.route.requires_backend),
+        },
+        "backend": {
+            "name": plan.backend.name,
+            "capabilities": sorted(plan.backend.capabilities),
+            "selected": sorted(selected_backend),
+            "sim_routes": sorted(sorted(route) for route in plan.backend.sim_routes),
+            "real_reward_inputs": sorted(plan.backend.real_reward_inputs),
+            "predicted_reward_inputs": sorted(plan.backend.predicted_reward_inputs),
+        },
+        "reward_extensions": sorted(extension.name for extension in plan.rewards),
+    }
+    return hashlib.sha256(
+        json.dumps(identity, sort_keys=True, allow_nan=False).encode()
+    ).hexdigest()
 
 
 def compose_training(config, env=None, asset_path=None, observations=None, *,

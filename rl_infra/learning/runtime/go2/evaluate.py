@@ -112,6 +112,12 @@ def main(argv=None):
         policy=json.loads((args.run/'policy_interface.json').read_text())
         if motion.hashes != policy['motion_hashes']:raise ValueError('Evaluation motion hashes differ from training')
         expected=contract_digest(original,policy)
+        from rl_infra.learning.runtime.composition import training_capability_identity
+        from rl_infra.learning.runtime.go2.checkpoint_contract import (
+            CHECKPOINT_FORMAT,
+            TASK_SEMANTICS_VERSION,
+        )
+        expected_capabilities=training_capability_identity(original)
         checkpoint=args.checkpoint
         if checkpoint is None:
             candidates=list(args.run.glob('checkpoint_*.pt'))
@@ -119,7 +125,10 @@ def main(argv=None):
         random.seed(seed);np.random.seed(seed);torch.manual_seed(seed)
         if checkpoint is not None:
             saved=torch.load(checkpoint,map_location='cpu',weights_only=False,mmap=True)
-            if saved.get('format') != 'go2-shared-v1' or saved['contract_sha256'] != expected:
+            if (saved.get('format') != CHECKPOINT_FORMAT
+                    or saved.get('task_semantics_version') != TASK_SEMANTICS_VERSION
+                    or saved.get('capability_identity') != expected_capabilities
+                    or saved['contract_sha256'] != expected):
                 raise ValueError('Checkpoint evaluation contract mismatch')
             runtime=json.loads((args.run/'runtime_contract.json').read_text())
             actor=ScalarNet(runtime['actor_dimension'],

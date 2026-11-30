@@ -146,6 +146,7 @@ class DomainRandomization:
             ):
                 raise RuntimeError(
                     f"Isaac Lab did not apply/read back randomized {key}")
+            self.physical[key][cpu_ids] = actual[cpu_ids]
 
         self.privileged["dr_link_masses"][ids] = masses.to(env.device)
         if "center_of_mass" in self.items:
@@ -212,6 +213,93 @@ class DomainRandomization:
             len(ids), -1, 3)
         return properties.to(self.env.device)
 
+    def randomization_metrics(self):
+        """Return only actual reset/step measurements for shared public logging."""
+        values = {}
+        if "mass_inertia" in self.items:
+            mapped = [
+                (canonical_index, body_index)
+                for body_index, canonical_index in enumerate(self.body_scale_indices)
+                if canonical_index >= 0
+            ]
+            mapped.sort()
+            body_ids = torch.tensor(
+                [body_index for _, body_index in mapped], dtype=torch.long)
+            actual_mass = self.physical["masses"][:, body_ids]
+            nominal_mass = self.nominal["masses"][:, body_ids]
+            values["mass_scale"] = actual_mass / nominal_mass.clamp_min(1e-12)
+            actual_inertia = self.physical["inertias"][:, body_ids]
+            nominal_inertia = self.nominal["inertias"][:, body_ids]
+            if actual_inertia.shape[-1] == 9:
+                actual_trace = actual_inertia.reshape(
+                    *actual_inertia.shape[:-1], 3, 3).diagonal(
+                        dim1=-2, dim2=-1).sum(-1)
+                nominal_trace = nominal_inertia.reshape(
+                    *nominal_inertia.shape[:-1], 3, 3).diagonal(
+                        dim1=-2, dim2=-1).sum(-1)
+            else:
+                actual_trace = actual_inertia.sum(-1)
+                nominal_trace = nominal_inertia.sum(-1)
+            values["inertia_scale"] = (
+                actual_trace / nominal_trace.clamp_min(1e-12))
+        if "center_of_mass" in self.items:
+            offsets = self.privileged["dr_base_com_offset_b"]
+            for axis, index in zip(("x", "y", "z"), range(3), strict=True):
+                values[f"center_of_mass_offset_{axis}_m"] = offsets[:, index]
+        if "pd_gains" in self.items:
+            nominal_stiffness = torch.zeros_like(
+                self.privileged["dr_joint_stiffness"])
+            nominal_damping = torch.zeros_like(
+                self.privileged["dr_joint_damping"])
+            for name, actuator in self.robot.actuators.items():
+                nominal_stiffness[:, actuator.joint_indices] = self.gains[name][
+                    "stiffness"]
+                nominal_damping[:, actuator.joint_indices] = self.gains[name][
+                    "damping"]
+            joints = self.env.joint_ids
+            values["stiffness_scale"] = (
+                self.privileged["dr_joint_stiffness"][:, joints]
+                / nominal_stiffness[:, joints].clamp_min(1e-12)
+            )
+            values["damping_scale"] = (
+                self.privileged["dr_joint_damping"][:, joints]
+                / nominal_damping[:, joints].clamp_min(1e-12)
+            )
+        if "material" in self.items:
+            materials = self.physical["material_properties"].reshape(
+                self.env.num_envs, -1, 3)
+            values.update(
+                static_friction=materials[..., 0],
+                dynamic_friction=materials[..., 1],
+                restitution=materials[..., 2],
+            )
+        if "observation_noise" in self.items:
+            suffixes = (
+                "torso_ang_vel_rad_s",
+                "torso_gravity_unit_g",
+                "joint_pos_rad",
+                "joint_vel_rad_s",
+            )
+            for index, suffix in enumerate(suffixes):
+                values[f"actor_noise_std_{suffix}"] = self.actual_noise_std[:, index]
+        if "planar_velocity_impulse" in self.items:
+            values["velocity_impulse_m_s"] = (
+                self.disturbances.velocity_delta_xy_w.norm(dim=-1))
+            values["velocity_event_wait_s"] = self.disturbances.velocity_wait
+        if "foot_force" in self.items:
+            values["foot_force_magnitude_n"] = (
+                self.disturbances.force.norm(dim=-1))
+            values["foot_force_event_wait_s"] = self.disturbances.foot_wait
+            values["foot_force_remaining_steps"] = self.disturbances.foot_steps
+        if "base_torque" in self.items:
+            values["base_torque_magnitude_nm"] = (
+                self.disturbances.torque.norm(dim=-1))
+            values["base_torque_event_wait_s"] = self.disturbances.torque_wait
+            values["base_torque_remaining_steps"] = self.disturbances.torque_steps
+        return {
+            name: value.detach().clone() for name, value in values.items()
+        }
+
     def apply_material_randomization(self, ids, material_properties):
         """Apply and read back explicit per-environment, per-shape material values."""
         ids = torch.as_tensor(ids, device=self.env.device, dtype=torch.long)
@@ -235,6 +323,8 @@ class DomainRandomization:
         ):
             raise RuntimeError(
                 "Isaac Lab did not apply/read back randomized material_properties")
+        self.physical["material_properties"][cpu_ids] = actual.to(
+            device="cpu").reshape_as(self.physical["material_properties"][cpu_ids])
         self.privileged["dr_shape_materials"][ids] = actual.flatten(1)
         return actual
 

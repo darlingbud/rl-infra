@@ -803,6 +803,13 @@ class MujocoWarpGo2Adapter:
             "damping_nm_s_rad": kd,
         }
 
+    def checkpoint_randomization_state(self):
+        """Persist randomization schedule identity, not active episode state."""
+        return self.disturbances.state_dict()
+
+    def restore_randomization_state(self, state):
+        self.disturbances.load_state_dict(state)
+
     def material_randomization_state(self, ids=None):
         """Read back collision-geom sliding friction in the shared material layout."""
         ids = (torch.arange(self.N, device=self.device) if ids is None
@@ -811,6 +818,83 @@ class MujocoWarpGo2Adapter:
             :, self.material_geom_ids, 0]
         return torch.stack(
             (friction, friction, torch.zeros_like(friction)), dim=-1)
+
+    def randomization_metrics(self):
+        """Return measured/applied randomization samples for shared log reduction."""
+        values = {}
+        fields = self._physical_model_fields
+        nominal = self._physical_nominal_fields
+        if "mass_inertia" in self.randomization_items:
+            mapped = sorted(
+                (canonical_index, body_id)
+                for body_id, canonical_index in enumerate(self.body_scale_indices)
+                if canonical_index >= 0
+            )
+            body_ids = torch.tensor(
+                [body_id for _, body_id in mapped],
+                device=self.device, dtype=torch.long,
+            )
+            mass = fields["body_mass"][:, body_ids]
+            nominal_mass = nominal["body_mass"].expand(
+                self.N, -1)[:, body_ids]
+            values["mass_scale"] = mass / nominal_mass.clamp_min(1e-12)
+            inertia = fields["body_inertia"][:, body_ids]
+            nominal_inertia = nominal["body_inertia"].expand(
+                self.N, *nominal["body_inertia"].shape)[
+                    :, body_ids]
+            values["inertia_scale"] = (
+                inertia.sum(-1) / nominal_inertia.sum(-1).clamp_min(1e-12))
+        if "center_of_mass" in self.randomization_items:
+            nominal_ipos = nominal["body_ipos"].expand(
+                self.N, *nominal["body_ipos"].shape)
+            offset = (
+                fields["body_ipos"][:, self.base_body_id]
+                - nominal_ipos[:, self.base_body_id]
+            )
+            for axis, index in zip(("x", "y", "z"), range(3), strict=True):
+                values[f"center_of_mass_offset_{axis}_m"] = offset[:, index]
+        if "pd_gains" in self.randomization_items:
+            nominal_kp = torch.as_tensor(
+                self.cpu_model.actuator_gainprm[list(self.mapping.actuator_ids), 0].copy(),
+                device=self.device, dtype=self.pd_kp.dtype,
+            )
+            nominal_kd = torch.as_tensor(
+                -self.cpu_model.actuator_biasprm[list(self.mapping.actuator_ids), 2].copy(),
+                device=self.device, dtype=self.pd_kd.dtype,
+            )
+            values["stiffness_scale"] = (
+                self.pd_kp / nominal_kp.clamp_min(1e-12))
+            values["damping_scale"] = self.pd_kd / nominal_kd.clamp_min(1e-12)
+        if "material" in self.randomization_items:
+            values["sliding_friction"] = fields["geom_friction"][
+                :, self.material_geom_ids, 0]
+        if "observation_noise" in self.randomization_items:
+            noise = self.context["dr_observation_noise_std"]
+            suffixes = (
+                "torso_ang_vel_rad_s",
+                "torso_gravity_unit_g",
+                "joint_pos_rad",
+                "joint_vel_rad_s",
+            )
+            for index, suffix in enumerate(suffixes):
+                values[f"actor_noise_std_{suffix}"] = noise[:, index]
+        if "planar_velocity_impulse" in self.randomization_items:
+            values["velocity_impulse_m_s"] = (
+                self.disturbances.velocity_delta_xy_w.norm(dim=-1))
+            values["velocity_event_wait_s"] = self.disturbances.velocity_wait
+        if "foot_force" in self.randomization_items:
+            values["foot_force_magnitude_n"] = (
+                self.disturbances.force.norm(dim=-1))
+            values["foot_force_event_wait_s"] = self.disturbances.foot_wait
+            values["foot_force_remaining_steps"] = self.disturbances.foot_steps
+        if "base_torque" in self.randomization_items:
+            values["base_torque_magnitude_nm"] = (
+                self.disturbances.torque.norm(dim=-1))
+            values["base_torque_event_wait_s"] = self.disturbances.torque_wait
+            values["base_torque_remaining_steps"] = self.disturbances.torque_steps
+        return {
+            name: value.detach().clone() for name, value in values.items()
+        }
 
     def apply_material_randomization(self, ids, material_properties):
         """Apply equal static/dynamic friction to MuJoCo sliding friction.
@@ -1098,6 +1182,8 @@ class MujocoWarpGo2Adapter:
         if rsi_scores is not None:
             public_rsi_scores = torch.zeros(self.N, device=self.device)
             public_rsi_scores[ids] = rsi_scores
+        randomization_metrics = (
+            self.randomization_metrics() if self.diagnostics_enabled else {})
         self.previous = history_value(action, self.c.action).clone()
         self._reset_ids(ids)
         self._cached_obs = self._task_observations(
@@ -1111,6 +1197,7 @@ class MujocoWarpGo2Adapter:
                 "failure_reasons": evaluation.failure_reasons,
                 "rsi_scores": public_rsi_scores,
                 "rsi_ended": ended if public_rsi_scores is not None else None,
+                "randomization": randomization_metrics,
             }
         extras = {
             "next_critic": next_critic,

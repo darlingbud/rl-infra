@@ -9,6 +9,7 @@ from rl_infra.learning.metrics.tracking import (
     TrackingRewardPercent,
     canonicalize_public_metrics,
     record_public_sampler_metrics,
+    record_public_randomization_transition,
     record_public_task_transition,
 )
 
@@ -164,6 +165,8 @@ class TransitionLogger:
         self.lengths += 1
         self.transitions += 1
         public = transition.get('public_metrics', {})
+        record_public_randomization_transition(
+            self.logger.interval, public.get('randomization', {}))
         record_public_task_transition(
             self.logger.interval,
             reward=reward,

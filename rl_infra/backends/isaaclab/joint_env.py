@@ -28,6 +28,7 @@ from rl_infra.learning.reward.tracking import evaluate as zest_reward
 from rl_infra.environment.motion.loop import effective_loop, runtime_reference_arrays
 from rl_infra.learning.metrics.tracking import (
     RolloutMetrics,
+    record_public_randomization_transition,
     record_public_sampler_metrics,
     record_public_task_transition,
 )
@@ -544,6 +545,8 @@ class JointReferenceEnv(DirectRLEnv):
                 rsi_scores=rsi_scores,
                 rsi_ended=rsi_ended,
             )
+            record_public_randomization_transition(
+                self.metrics, self.dr.randomization_metrics())
             self.metrics.add(
                 'Backend/IsaacLab/Episode/worst_foot_error_m',
                 self.metric_worst_foot[episode_end],

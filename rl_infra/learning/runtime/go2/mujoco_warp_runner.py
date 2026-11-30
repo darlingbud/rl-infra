@@ -18,7 +18,14 @@ def train(experiment, args, preflight_result):
     from rl_infra.environment.robot.robot_asset import contained
     from rl_infra.learning.action.residual import history_value
     from rl_infra.learning.preflight import contract_digest
-    from rl_infra.learning.runtime.composition import compose_training
+    from rl_infra.learning.runtime.composition import (
+        compose_training,
+        training_capability_identity,
+    )
+    from rl_infra.learning.runtime.go2.checkpoint_contract import (
+        RESUME_PHYSICS_SEMANTICS,
+        TASK_SEMANTICS_VERSION,
+    )
     from rl_infra.learning.runtime.go2.lifecycle import run_lifecycle
     from rl_infra.policy.contract import interface
 
@@ -52,6 +59,7 @@ def train(experiment, args, preflight_result):
         }
         policy.update(interface(c, motion.arrays["joint_names"].tolist(), topology))
         digest = contract_digest(c, policy)
+        capability_identity = training_capability_identity(c)
         _write_json(output / "policy_interface.json", policy)
         observations = composition.observations
         _write_json(output / "runtime_contract.json", {
@@ -59,6 +67,8 @@ def train(experiment, args, preflight_result):
             "algorithm": c.algorithm.name,
             "backend": c.sim.backend,
             "contract_sha256": digest,
+            "task_semantics_version": TASK_SEMANTICS_VERSION,
+            "capability_identity": capability_identity,
             "actor_dimension": observations["policy"].shape[-1],
             "critic_dimension": observations["critic"].shape[-1],
             "policy_input": policy["policy_input"],
@@ -81,7 +91,7 @@ def train(experiment, args, preflight_result):
                 "and actor-only Gaussian observation noise is shared by real and "
                 "predicted observations"
             ),
-            "resume_physics": "fresh episodes; learner, RSI, and RNG restored",
+            "resume_physics_semantics": RESUME_PHYSICS_SEMANTICS,
         })
 
         from rl_infra.learning.runtime.go2.logging import TransitionLogger
@@ -128,6 +138,7 @@ def train(experiment, args, preflight_result):
         run_lifecycle(
             experiment, output, composition, observations, policy, digest,
             collect_transition, backend.reset,
+            capability_identity=capability_identity,
             callbacks={"on_transition": logger.logger.updates,
                        "on_update": logger.logger.updates, "on_iteration": logger.emit},
         )

@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import torch
+import pytest
 
 from rl_infra.learning.dr.disturbance import DisturbanceSchedule
 
@@ -92,3 +93,43 @@ def test_equal_rng_states_produce_equal_samples_and_schedule_sequences():
             left.velocity_delta_xy_w, right.velocity_delta_xy_w)
         torch.testing.assert_close(left.foot_force_w, right.foot_force_w)
         torch.testing.assert_close(left.base_torque_w, right.base_torque_w)
+
+
+def test_checkpoint_keeps_schedule_identity_but_starts_a_fresh_episode():
+    original = DisturbanceSchedule(
+        _config(), count=2, device="cpu", dt=0.1,
+        generator=torch.Generator().manual_seed(71),
+    )
+    original.reset(torch.tensor([0, 1]))
+    for _ in range(11):
+        original.step()
+    assert bool(original.foot_steps.any())
+    saved = original.state_dict()
+
+    restored = DisturbanceSchedule(
+        _config(), count=2, device="cpu", dt=0.1,
+        generator=torch.Generator().manual_seed(9),
+    )
+    restored.load_state_dict(saved)
+    assert saved["resume_policy"] == "fresh_episode_reset"
+    assert "foot_steps" not in saved
+
+    restored.reset(torch.tensor([0, 1]))
+    first = restored.step()
+    torch.testing.assert_close(first.foot_force_w, torch.zeros(2, 4, 3))
+    torch.testing.assert_close(first.base_torque_w, torch.zeros(2, 3))
+
+
+def test_checkpoint_rejects_a_different_disturbance_schedule_contract():
+    original = DisturbanceSchedule(
+        _config(), count=2, device="cpu", dt=0.1,
+        generator=torch.Generator().manual_seed(71),
+    )
+    saved = original.state_dict()
+    incompatible = DisturbanceSchedule(
+        _config(), count=2, device="cpu", dt=0.2,
+        generator=torch.Generator().manual_seed(71),
+    )
+
+    with pytest.raises(ValueError, match="schedule"):
+        incompatible.load_state_dict(saved)

@@ -108,6 +108,104 @@ PUBLIC_METRIC_DICTIONARY = {
         'reduction': 'Shannon entropy divided by the denominator',
         'missing': 'adaptive RSI is disabled',
     },
+    'Randomization/mass_scale_mean': {
+        'unit': 'dimensionless ratio to nominal link mass',
+        'sample': 'real transitions × canonical dynamic links',
+        'denominator': 'number of measured link-mass ratios',
+        'reduction': 'arithmetic mean of simulator-read-back mass ratios',
+        'missing': 'mass/inertia randomization disabled or readback unavailable',
+    },
+    'Randomization/inertia_scale_mean': {
+        'unit': 'dimensionless ratio to nominal inertia components',
+        'sample': 'real transitions × canonical dynamic-link inertia components',
+        'denominator': 'number of measured inertia ratios',
+        'reduction': 'arithmetic mean of simulator-read-back inertia ratios',
+        'missing': 'mass/inertia randomization disabled or readback unavailable',
+    },
+    'Randomization/center_of_mass_offset_{axis}_m_mean': {
+        'unit': 'metres, base-local signed axis offset from nominal',
+        'sample': 'real transitions × environments',
+        'denominator': 'number of measured base CoM offsets',
+        'reduction': 'arithmetic mean of simulator-read-back offsets',
+        'missing': 'CoM randomization disabled or readback unavailable',
+    },
+    'Randomization/{stiffness_scale|damping_scale}_mean': {
+        'unit': 'dimensionless ratio to nominal actuator gain',
+        'sample': 'real transitions × policy-order joints',
+        'denominator': 'number of measured gain ratios',
+        'reduction': 'arithmetic mean of simulator-read-back gain ratios',
+        'missing': 'PD gain randomization disabled or readback unavailable',
+    },
+    'Randomization/{static_friction|dynamic_friction}_mean': {
+        'unit': 'dimensionless friction coefficient',
+        'sample': 'real transitions × randomized robot collision shapes',
+        'denominator': 'number of measured shape coefficients',
+        'reduction': 'arithmetic mean of applied/read-back coefficients',
+        'missing': 'material randomization disabled or measurement unavailable',
+    },
+    'Randomization/restitution_mean': {
+        'unit': 'dimensionless coefficient',
+        'sample': 'real transitions × randomized robot collision shapes',
+        'denominator': 'number of measured shape coefficients',
+        'reduction': 'arithmetic mean of applied/read-back coefficients',
+        'missing': 'material randomization disabled or measurement unavailable',
+    },
+    'Randomization/sliding_friction_mean': {
+        'unit': 'dimensionless MuJoCo sliding-friction coefficient after explicit mapping',
+        'sample': 'real transitions × randomized robot collision geoms',
+        'denominator': 'number of measured MuJoCo sliding coefficients',
+        'reduction': 'arithmetic mean of the actual Warp model values',
+        'missing': 'material randomization disabled or selected backend has no sliding-friction field',
+    },
+    'Randomization/actor_noise_std_{field}_mean': {
+        'unit': 'unit encoded by field suffix (rad/s, unit-g, rad, or rad/s)',
+        'sample': 'real transitions × environments',
+        'denominator': 'number of measured actor-only noise standard deviations',
+        'reduction': 'arithmetic mean of configured and applied Gaussian standard deviations',
+        'missing': 'actor observation noise disabled or measurement unavailable',
+    },
+    'Randomization/velocity_impulse_m_s_mean': {
+        'unit': 'metres per second',
+        'sample': 'real transitions × environments',
+        'denominator': 'number of measured applied planar velocity impulses',
+        'reduction': 'arithmetic mean of applied impulse magnitudes, including zero-event steps',
+        'missing': 'velocity impulse disabled or measurement unavailable',
+    },
+    'Randomization/{velocity|foot_force|base_torque}_event_wait_s_mean': {
+        'unit': 'seconds until the next scheduled event',
+        'sample': 'real transitions × environments',
+        'denominator': 'number of measured scheduler countdowns',
+        'reduction': 'arithmetic mean of the live episode-local scheduler countdown',
+        'missing': 'corresponding disturbance disabled or scheduler measurement unavailable',
+    },
+    'Randomization/{foot_force|base_torque}_remaining_steps_mean': {
+        'unit': 'control steps remaining in the active pulse',
+        'sample': 'real transitions × environments',
+        'denominator': 'number of measured pulse countdowns',
+        'reduction': 'arithmetic mean; zero means no active pulse',
+        'missing': 'corresponding disturbance disabled or scheduler measurement unavailable',
+    },
+    'Randomization/foot_force_magnitude_n_mean': {
+        'unit': 'newtons',
+        'sample': 'real transitions × environments × configured foot targets',
+        'denominator': 'number of measured applied foot-force vectors',
+        'reduction': 'arithmetic mean of applied force magnitudes, including inactive targets',
+        'missing': 'foot-force pulse disabled or measurement unavailable',
+    },
+    'Randomization/base_torque_magnitude_nm_mean': {
+        'unit': 'newton metres',
+        'sample': 'real transitions × environments',
+        'denominator': 'number of measured applied base-torque vectors',
+        'reduction': 'arithmetic mean of applied torque magnitudes, including zero-event steps',
+        'missing': 'base-torque pulse disabled or measurement unavailable',
+    },
+    'Randomization/{parameter}_mean': {
+        'unit': 'specified by the field suffix',
+        'sample': 'actual applied/read-back randomization values on real transitions',
+        'denominator': 'valid real environment-parameter observations in the logging interval',
+        'reduction': 'arithmetic mean; fields not measured by the selected backend are omitted',
+        'missing': 'randomization item disabled or the selected backend does not measure it',
+    },
     'Train/real_vector_steps': {
         'unit': 'vector steps',
         'sample': 'cumulative real environment steps',
@@ -202,6 +300,22 @@ def record_public_sampler_metrics(metrics, sampler):
     metrics.set('Sampling/temperature', sampler.temperature)
     metrics.set('Sampling/normalized_entropy', entropy)
     metrics.set_vector('Sampling/probability_bin_', probabilities)
+
+
+def record_public_randomization_transition(metrics, values):
+    """Record measured randomization values at the shared real-transition seam.
+
+    ``values`` contains only measurements supplied by the backend. Each tensor
+    may include environment, body, joint, shape, or vector dimensions; flattening
+    makes the denominator the number of measured parameter values, not a
+    fabricated zero for an unavailable capability.
+    """
+    for name, value in values.items():
+        if value is None:
+            continue
+        samples = torch.as_tensor(value).detach().reshape(-1)
+        if samples.numel():
+            metrics.add(f'Randomization/{name}_mean', samples)
 
 
 class TrackingRewardPercent:

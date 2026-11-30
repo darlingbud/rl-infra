@@ -15,7 +15,7 @@ GROUPS = (
     # 本仓（环境 / 训练诊断）
     'Assistance', 'Backend', 'Base', 'Control', 'Disc', 'Episode', 'FootAmplitude', 'Loss', 'Motion',
     'Odometry',
-    'Reference', 'Reset', 'Reward', 'RewardPercent', 'Sampling', 'Task', 'Termination', 'Tracking',
+    'Randomization', 'Reference', 'Reset', 'Reward', 'RewardPercent', 'Sampling', 'Task', 'Termination', 'Tracking',
     # rsl_rl 基础 runner 自己的标量
     'PPO', 'Perf', 'Policy', 'Rnd', 'Train',
     # Go2 shared model-based runtime

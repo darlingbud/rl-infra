@@ -8,13 +8,19 @@ from pathlib import Path
 import numpy as np
 from omegaconf import OmegaConf
 
+from rl_infra.learning.runtime.go2.checkpoint_contract import (
+    CHECKPOINT_FORMAT,
+    RESUME_PHYSICS_SEMANTICS,
+    TASK_SEMANTICS_VERSION,
+)
+
 
 def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
 
 
 def run_lifecycle(experiment, output, composition, observations, policy, digest,
-                  collect_transition, reset, *, callbacks=None):
+                  collect_transition, reset, *, capability_identity, callbacks=None):
     """Run one composed backend/learner pair through a common update lifecycle.
 
     Backend-specific physics and observation capture stay in ``collect_transition``;
@@ -37,7 +43,12 @@ def run_lifecycle(experiment, output, composition, observations, policy, digest,
             map_location=c.machine.device,
             weights_only=False,
         )
-        if saved.get("format") != "go2-shared-v1":
+        if saved.get("format") == "go2-shared-v1":
+            raise ValueError(
+                "Legacy Go2 v1 checkpoints have no task-semantics/capability identity "
+                "and cannot be resumed safely; start a new run (no implicit migration)."
+            )
+        if saved.get("format") != CHECKPOINT_FORMAT:
             saved_config = saved.get("resolved_config", {})
             if (saved.get("runtime") == "tracking_shared"
                     and saved_config.get("robot", {}).get("name") == "go2_12dof_reference"):
@@ -47,22 +58,45 @@ def run_lifecycle(experiment, output, composition, observations, policy, digest,
                     "go2_shared run with the desired observation terms and temporal windows."
                 )
             raise ValueError("Unsupported Go2 checkpoint format")
-        if saved["runtime"] != c.runtime or saved["contract_sha256"] != digest:
+        if saved.get("task_semantics_version") != TASK_SEMANTICS_VERSION:
+            raise ValueError("Checkpoint task semantics version is incompatible")
+        if saved.get("resume_physics_semantics") != RESUME_PHYSICS_SEMANTICS:
+            raise ValueError("Checkpoint fresh-episode restore semantics are incompatible")
+        if saved.get("capability_identity") != capability_identity:
+            raise ValueError("Checkpoint task/backend capability identity mismatch")
+        if saved.get("runtime") != c.runtime or saved.get("contract_sha256") != digest:
             raise ValueError("Checkpoint task/learning/backend contract mismatch")
-        if saved["num_envs"] != c.train.num_envs:
+        if saved.get("num_envs") != c.train.num_envs:
             raise ValueError("Full restore requires unchanged num_envs")
+        iteration = saved.get("iteration")
+        vector_steps = saved.get("vector_steps")
+        if (type(iteration) is not int or iteration < 0
+                or type(vector_steps) is not int or vector_steps < 0):
+            raise ValueError("Checkpoint iteration/vector-step counters are invalid")
+        if saved.get("real_transitions") != vector_steps * c.train.num_envs:
+            raise ValueError("Checkpoint real-transition counter is inconsistent")
         learner.restore(saved["learner"])
         if sampler is not None:
             sampler_state = saved.get("sampler")
             if sampler_state is None:
                 raise ValueError("Checkpoint is missing the adaptive reset sampler")
             sampler.load_state_dict(sampler_state)
-        completed, vector_steps = saved["iteration"], saved["vector_steps"]
+        elif saved.get("sampler") is not None:
+            raise ValueError("Checkpoint requires an unavailable adaptive reset sampler")
+        completed = iteration
         random.setstate(saved["python_rng"])
         np.random.set_state(saved["numpy_rng"])
         torch.set_rng_state(saved["torch_rng"].cpu())
         if torch.cuda.is_available() and saved.get("cuda_rng") is not None:
             torch.cuda.set_rng_state_all([value.cpu() for value in saved["cuda_rng"]])
+        restore_randomization = getattr(backend, "restore_randomization_state", None)
+        randomization_state = saved.get("randomization_schedule")
+        if callable(restore_randomization):
+            if randomization_state is None:
+                raise ValueError("Checkpoint is missing randomization schedule semantics")
+            restore_randomization(randomization_state)
+        elif randomization_state is not None:
+            raise ValueError("Checkpoint requires an unavailable randomization scheduler")
         observations = reset()
         callback = callbacks.get("after_restore")
         if callback is not None:
@@ -104,10 +138,15 @@ def run_lifecycle(experiment, output, composition, observations, policy, digest,
         if iteration_number % c.train.save_interval == 0 or iteration_number == c.train.iterations:
             last_checkpoint = output / f"checkpoint_{iteration_number}.pt"
             temporary = output / "checkpoint.tmp"
+            checkpoint_randomization = getattr(
+                backend, "checkpoint_randomization_state", None)
             torch.save({
-                "format": "go2-shared-v1",
+                "format": CHECKPOINT_FORMAT,
                 "runtime": c.runtime,
                 "contract_sha256": digest,
+                "task_semantics_version": TASK_SEMANTICS_VERSION,
+                "capability_identity": capability_identity,
+                "resume_physics_semantics": RESUME_PHYSICS_SEMANTICS,
                 "num_envs": c.train.num_envs,
                 "resolved_config": OmegaConf.to_container(c, resolve=True),
                 "policy_interface": policy,
@@ -116,7 +155,12 @@ def run_lifecycle(experiment, output, composition, observations, policy, digest,
                 "sampler": None if sampler is None else sampler.state_dict(),
                 "iteration": iteration_number,
                 "vector_steps": vector_steps,
+                "real_transitions": vector_steps * c.train.num_envs,
                 "learner": learner.training_state(),
+                "randomization_schedule": (
+                    checkpoint_randomization()
+                    if callable(checkpoint_randomization) else None
+                ),
                 "python_rng": random.getstate(),
                 "numpy_rng": np.random.get_state(),
                 "torch_rng": torch.get_rng_state(),

@@ -10,7 +10,14 @@ def write_json(path, value):
 
 
 def train(experiment, args):
-    from rl_infra.learning.runtime.composition import preflight_training
+    from rl_infra.learning.runtime.composition import (
+        preflight_training,
+        training_capability_identity,
+    )
+    from rl_infra.learning.runtime.go2.checkpoint_contract import (
+        RESUME_PHYSICS_SEMANTICS,
+        TASK_SEMANTICS_VERSION,
+    )
     preflight_training(experiment.config)
 
     import numpy as np
@@ -64,17 +71,20 @@ def train(experiment, args):
             shape_order="PhysX articulation material-property index")
         policy.update(interface(c, motion.arrays["joint_names"].tolist(), topology))
         digest = contract_digest(c, policy)
+        capability_identity = training_capability_identity(c)
         write_json(output / "policy_interface.json", policy)
         from rl_infra.environment.robot.state import RobotState
         write_json(output / "runtime_contract.json", dict(
             runtime=c.runtime, algorithm=c.algorithm.name, contract_sha256=digest,
+            task_semantics_version=TASK_SEMANTICS_VERSION,
+            capability_identity=capability_identity,
             actor_dimension=observations["policy"].shape[-1],
             critic_dimension=observations["critic"].shape[-1],
             policy_input=policy["policy_input"], state_dimension=task.state_dim,
             context_dimension=task.context_dim, state_fields=RobotState.field_widths(task.n),
             precision="fp32", backend="isaaclab",
             auxiliary_reset_policy="zero before first physical control step; measured thereafter; reset samples masked on read",
-            resume_physics="fresh episodes; learning/replay/RNG restored"))
+            resume_physics_semantics=RESUME_PHYSICS_SEMANTICS))
 
         from rl_infra.learning.action.residual import history_value
         from rl_infra.learning.runtime.go2.lifecycle import run_lifecycle
@@ -175,6 +185,7 @@ def train(experiment, args):
             run_lifecycle(
                 experiment, output, composition, observations, policy, digest,
                 collect_transition, reset_physics,
+                capability_identity=capability_identity,
                 callbacks={
                     "after_restore": after_restore,
                     "before_iteration": before_iteration,

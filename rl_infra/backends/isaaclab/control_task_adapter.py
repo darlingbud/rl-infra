@@ -105,6 +105,13 @@ class IsaacLabGo2Adapter:
         """Return the simulator's parameter readback for acceptance evidence."""
         return self.env.dr.physical_randomization_state(env_ids)
 
+    def checkpoint_randomization_state(self):
+        """Persist randomization schedule identity, not active episode state."""
+        return self.env.dr.disturbances.state_dict()
+
+    def restore_randomization_state(self, state):
+        self.env.dr.disturbances.load_state_dict(state)
+
     def context(self):
         return torch.cat([self.env.dr.critic_state()[k] for k in self.context_names],-1).clone()
 

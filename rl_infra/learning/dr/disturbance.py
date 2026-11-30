@@ -30,6 +30,7 @@ class DisturbanceSchedule:
             raise ValueError("Disturbance control period must be positive and finite")
         self.config = config
         self.device = torch.device(device)
+        self.count = int(count)
         self.dt = float(dt)
         self.generator = generator
         self.items = selected_randomization_items(config)
@@ -41,6 +42,41 @@ class DisturbanceSchedule:
         self.velocity_delta_xy_w = torch.zeros(count, 2, device=device)
         self.force = torch.zeros(count, 4, 3, device=device)
         self.torque = torch.zeros(count, 3, device=device)
+
+    def state_dict(self):
+        """Save schedule identity/RNG, not live episode pulses or countdowns.
+
+        Full training recovery intentionally starts new episodes. Episode-local
+        waits and active forces are therefore discarded; the lifecycle restores
+        the global RNG (or this explicitly supplied generator) before reset
+        samples a fresh schedule.
+        """
+        return {
+            "format": "disturbance-schedule-v1",
+            "resume_policy": "fresh_episode_reset",
+            "selected_items": sorted(self.items),
+            "count": self.count,
+            "dt": self.dt,
+            "generator_state": (
+                None if self.generator is None else self.generator.get_state().clone()
+            ),
+        }
+
+    def load_state_dict(self, state):
+        """Validate compatible schedule identity and restore only its RNG."""
+        if (
+            state.get("format") != "disturbance-schedule-v1"
+            or state.get("resume_policy") != "fresh_episode_reset"
+            or state.get("selected_items") != sorted(self.items)
+            or state.get("count") != self.count
+            or state.get("dt") != self.dt
+        ):
+            raise ValueError("Disturbance schedule checkpoint is incompatible")
+        saved_generator = state.get("generator_state")
+        if (saved_generator is None) != (self.generator is None):
+            raise ValueError("Disturbance schedule RNG checkpoint is incompatible")
+        if self.generator is not None:
+            self.generator.set_state(saved_generator.cpu())
 
     def _interval_sample(self, bounds, count):
         return sample(

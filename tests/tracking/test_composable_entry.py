@@ -105,6 +105,26 @@ def test_warp_supermimic_is_registered_without_selecting_a_legacy_runner():
         compose_training(config)
 
 
+def test_checkpoint_capability_identity_covers_registered_support():
+    from dataclasses import replace as dataclass_replace
+
+    from rl_infra.learning.runtime.composition import (
+        DEFAULT_COMPOSITION_REGISTRY,
+        training_capability_identity,
+    )
+    from tests.support.go2 import config as go2_config
+
+    config = go2_config().config
+    original = training_capability_identity(config)
+    changed_registry = DEFAULT_COMPOSITION_REGISTRY.clone()
+    backend = changed_registry.backends[config.sim.backend]
+    changed_registry.backends[config.sim.backend] = dataclass_replace(
+        backend, capabilities=backend.capabilities | {"capability:test"})
+
+    assert training_capability_identity(
+        config, registry=changed_registry) != original
+
+
 def test_registered_offline_task_and_backend_extend_the_public_ppo_composition():
     from omegaconf import OmegaConf
 

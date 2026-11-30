@@ -96,6 +96,10 @@ def test_public_metric_dictionary_covers_stable_cross_backend_families():
         "Episode/duration_mean_s",
         "Sampling/episode_similarity",
         "Sampling/probability_bin_{index}",
+        "Randomization/mass_scale_mean",
+        "Randomization/inertia_scale_mean",
+        "Randomization/actor_noise_std_{field}_mean",
+        "Randomization/foot_force_magnitude_n_mean",
     } <= set(PUBLIC_METRIC_DICTIONARY)
 
 
