@@ -489,6 +489,12 @@ class Learner(nn.Module):
 
     def observe_real_transition(self, transition, vector_steps):
         """Feed one backend-neutral real transition into this learner's update route."""
+        if "public_metrics" in transition:
+            # Backend log reductions are nested metadata, not model/PPO tensors.
+            transition = {
+                key: value for key, value in transition.items()
+                if key != "public_metrics"
+            }
         if self.odometry is not None:
             context = self._pending_odometry_context
             self._pending_odometry_context = None

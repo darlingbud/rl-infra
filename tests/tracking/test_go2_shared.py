@@ -127,6 +127,46 @@ def test_ppo_updates_on_parameterized_history_future_yaw_xy_layout():
     assert history['actor'].shape[1] > task.c.observation.history_length
 
 
+@pytest.mark.parametrize("algorithm", ["ppo", "supermimic"])
+def test_learner_updates_ignore_nested_transition_logging_metadata(algorithm):
+    experiment = config(
+        "ppo_go2_shared" if algorithm == "ppo" else "supermimic_go2")
+    task = task_for(experiment)
+    state, clock, action, reward, tracking, terminated, actor, critic, _ = task_observation(task)
+    learner = Learner(task, actor.shape[-1], critic.shape[-1], task.c, "cpu")
+    with torch.no_grad():
+        sampled, logp = learner.act(actor)
+    transition = {
+        "s0": state,
+        "s1": state,
+        "clock": clock,
+        "previous": action,
+        "tracking0": tracking,
+        "context": task.context(),
+        "actor": actor,
+        "critic": critic,
+        "action": sampled,
+        "logp": logp,
+        "reward": reward,
+        "next_critic": critic,
+        "terminated": terminated,
+        "ended": terminated,
+        "public_metrics": {
+            "randomization": {"mass_kg": torch.ones(actor.shape[0])},
+        },
+    }
+
+    for vector_steps in range(1, 5):
+        learner.observe_real_transition(transition, vector_steps)
+    if algorithm == "ppo":
+        learner.finish_iteration()
+
+    assert learner.actor_updates > 0
+    assert learner.critic_updates > 0
+    if algorithm == "supermimic":
+        assert learner.world_updates > 0
+
+
 def test_supermimic_imagination_advances_explicit_sparse_history():
     task=task_for(offset_history_experiment('supermimic_go2'))
     state,clock,action,reward,tracking,terminated,actor,critic,history=task_observation(task)
