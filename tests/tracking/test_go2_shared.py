@@ -61,11 +61,19 @@ def test_reset_auxiliaries_cannot_enter_model_or_critic(task):
     assert not torch.equal(model.inputs(s,action,ctx,measured_clock),model.inputs(clean,action,ctx,measured_clock))
 
 
-@pytest.mark.parametrize('override',['randomization.enabled=true',
-    'assistive_wrench.enabled=true','robot.actuator_kind=unitree_go2',
+@pytest.mark.parametrize('override',['assistive_wrench.enabled=true',
+    'robot.actuator_kind=unitree_go2',
     'algorithm.model.world_window=100','normalization.world_output_floor.contact_force=0'])
 def test_unsupported_combinations_fail_before_simulation(override):
     with pytest.raises(ConfigurationError): config(extra=[override])
+
+
+def test_physical_randomization_is_accepted_before_simulation():
+    experiment = config(extra=[
+        'randomization.enabled=true',
+        'randomization.dynamics.mass_scale=[0.8,1.2]',
+    ])
+    assert experiment.config.randomization.enabled
 
 
 def test_shared_go2_accepts_an_explicit_history_observation_layout():

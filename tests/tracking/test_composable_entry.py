@@ -244,9 +244,12 @@ def test_composition_rejects_missing_prediction_before_backend_startup():
                 task=SimpleNamespace(provider="offline_signal"),
                 algorithm=SimpleNamespace(name="mimic_ppo"),
                 sim=SimpleNamespace(backend="offline_fake"),
-                randomization=SimpleNamespace(enabled=True),
+                randomization=SimpleNamespace(
+                    enabled=True,
+                    dynamics=SimpleNamespace(mass_scale=[0.8, 1.2]),
+                ),
             ),
-            "domain_randomization",
+            "randomization:",
         ),
         (
             SimpleNamespace(
@@ -269,7 +272,9 @@ def test_unimplemented_capabilities_and_amp_fail_before_backend_startup(config, 
     startup = []
     registry = DEFAULT_COMPOSITION_REGISTRY.clone()
     registry.register_task(TaskRegistration(
-        "offline_signal", frozenset({"real_task_computation"}),
+        "offline_signal", frozenset({
+            "real_task_computation", "domain_randomization",
+        }),
         frozenset({"offline_signal"}), lambda *_args: object(),
     ))
     registry.register_backend(BackendRegistration(
@@ -283,20 +288,23 @@ def test_unimplemented_capabilities_and_amp_fail_before_backend_startup(config, 
 
 
 @pytest.mark.parametrize(
-    ("algorithm", "capabilities"),
+    ("algorithm", "backend_capabilities", "expected_error"),
     [
-        ("mimic_ppo", frozenset({"domain_randomization", "observation_noise"})),
+        (
+            "mimic_ppo",
+            frozenset({"randomization:observation_noise"}),
+            None,
+        ),
+        ("mimic_ppo", frozenset(), "randomization:observation_noise"),
         (
             "supermimic",
-            frozenset({
-                "domain_randomization", "observation_noise",
-                "predicted_observation_noise",
-            }),
+            frozenset({"randomization:observation_noise"}),
+            "predicted_observation_noise",
         ),
     ],
 )
 def test_observation_noise_capabilities_are_preflighted_before_backend_startup(
-    algorithm, capabilities
+    algorithm, backend_capabilities, expected_error
 ):
     from rl_infra.learning.runtime.composition import (
         BackendRegistration,
@@ -312,7 +320,15 @@ def test_observation_noise_capabilities_are_preflighted_before_backend_startup(
         sim=SimpleNamespace(backend="fake"),
         randomization=SimpleNamespace(
             enabled=True,
-            observation_noise=SimpleNamespace(enabled=True),
+            observation_noise=SimpleNamespace(
+                enabled=True,
+                std={
+                    "torso_ang_vel_b": 0.1,
+                    "torso_gravity_b": 0.015,
+                    "joint_pos": 0.005,
+                    "joint_vel": 0.25,
+                },
+            ),
         ),
     )
     startup = []
@@ -322,6 +338,7 @@ def test_observation_noise_capabilities_are_preflighted_before_backend_startup(
         frozenset({
             "real_task_computation", "predicted_task_computation",
             "domain_randomization", "observation_noise",
+            "predicted_observation_noise",
         }),
         frozenset(),
         lambda *_args: object(),
@@ -336,22 +353,12 @@ def test_observation_noise_capabilities_are_preflighted_before_backend_startup(
     ))
     registry.register_backend(BackendRegistration(
         "fake",
-        frozenset({"real_interaction", "domain_randomization"}) | capabilities,
+        frozenset({"real_interaction"}) | backend_capabilities,
         lambda *_args, **_kwargs: startup.append("started"),
     ))
 
-    if algorithm == "supermimic":
-        registry.tasks["tracking"] = TaskRegistration(
-            "tracking",
-            registry.tasks["tracking"].capabilities | {"predicted_observation_noise"},
-            frozenset(), lambda *_args: object(),
-        )
-        registry.backends["fake"] = BackendRegistration(
-            "fake",
-            frozenset({"real_interaction", "domain_randomization", "observation_noise"}),
-            lambda *_args, **_kwargs: startup.append("started"),
-        )
-        with pytest.raises(ValueError, match="predicted_observation_noise"):
+    if expected_error:
+        with pytest.raises(ValueError, match=expected_error):
             preflight_training(config, registry=registry)
     else:
         preflight_training(config, registry=registry)
@@ -392,7 +399,7 @@ def test_amp_style_reward_has_a_separate_unimplemented_registration_slot():
     ("override", "message"),
     [
         ("observation.actor_terms=[not_registered]", "Invalid/duplicate actor observation terms"),
-        ("randomization.enabled=true", "domain_randomization"),
+        ("randomization.enabled=true", "randomization:material"),
         ("algorithm.name=amp_ppo", "AMP training is not implemented"),
     ],
 )
@@ -401,6 +408,67 @@ def test_invalid_go2_configuration_is_rejected_during_config_preflight(override,
 
     with pytest.raises(ConfigurationError, match=message):
         compose_experiment(".", ["experiment=ppo_go2_shared_warp", override])
+
+
+def test_warp_preflight_accepts_only_the_physical_randomization_items_it_applies():
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.runtime.composition import preflight_training
+
+    experiment = compose_experiment(".", [
+        "experiment=ppo_go2_shared_warp",
+        "randomization.enabled=true",
+        "randomization.dynamics.mass_scale=[0.9,1.1]",
+        "randomization.dynamics.static_friction=[0.7,0.7]",
+        "randomization.dynamics.dynamic_friction=[0.7,0.7]",
+        "randomization.dynamics.restitution=[0,0]",
+        "randomization.base_com_offset.x=[-0.02,0.02]",
+        "randomization.base_com_offset.y=[0,0]",
+        "randomization.base_com_offset.z=[0,0]",
+        "randomization.actuator.stiffness_scale=[0.9,1.1]",
+        "randomization.actuator.damping_scale=[0.9,1.1]",
+        "randomization.external_disturbance.vxy_m_s=0",
+        "randomization.foot_force.enabled=false",
+        "randomization.observation_noise.enabled=false",
+    ])
+
+    plan = preflight_training(experiment.config)
+    assert plan.backend.name == "mujoco_warp"
+
+
+def test_warp_preflight_names_the_selected_unsupported_randomization_item():
+    from rl_infra.config.runtime import ConfigurationError, compose_experiment
+
+    with pytest.raises(ConfigurationError, match="randomization:material"):
+        compose_experiment(".", [
+            "experiment=ppo_go2_shared_warp",
+            "randomization.enabled=true",
+            "randomization.dynamics.mass_scale=[0.9,1.1]",
+        ])
+
+
+def test_warp_preflight_accepts_shared_observation_noise_with_supported_physical_items():
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.runtime.composition import preflight_training
+
+    experiment = compose_experiment(".", [
+        "experiment=ppo_go2_shared_warp",
+        "randomization.enabled=true",
+        "randomization.dynamics.mass_scale=[0.9,1.1]",
+        "randomization.dynamics.static_friction=[0.7,0.7]",
+        "randomization.dynamics.dynamic_friction=[0.7,0.7]",
+        "randomization.dynamics.restitution=[0,0]",
+        "randomization.base_com_offset.x=[-0.02,0.02]",
+        "randomization.base_com_offset.y=[0,0]",
+        "randomization.base_com_offset.z=[0,0]",
+        "randomization.actuator.stiffness_scale=[0.9,1.1]",
+        "randomization.actuator.damping_scale=[0.9,1.1]",
+        "randomization.external_disturbance.vxy_m_s=0",
+        "randomization.foot_force.enabled=false",
+        "randomization.observation_noise.enabled=true",
+    ])
+
+    plan = preflight_training(experiment.config)
+    assert plan.backend.name == "mujoco_warp"
 
 
 def test_legacy_tracking_shared_go2_entry_is_rejected_before_resource_or_simulator_start():

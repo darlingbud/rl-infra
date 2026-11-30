@@ -15,6 +15,7 @@ def train(experiment, args, preflight_result):
     import torch
 
     from rl_infra.environment.robot.state import RobotState
+    from rl_infra.environment.robot.robot_asset import contained
     from rl_infra.learning.action.residual import history_value
     from rl_infra.learning.preflight import contract_digest
     from rl_infra.learning.runtime.composition import compose_training
@@ -38,7 +39,11 @@ def train(experiment, args, preflight_result):
         torch.manual_seed(c.train.seed)
         composition = compose_training(
             c, asset_path=paths["sim.robot.mjcf_manifest"], motion=motion,
-            output_dir=output, robot_asset=robot_asset)
+            output_dir=output, robot_asset=robot_asset,
+            kinematics_urdf=contained(
+                Path(paths["sim.robot.models.isaaclab.asset_manifest"]).parent,
+                robot_asset["entrypoint"],
+            ))
         backend, learner = composition.backend, composition.learner
         topology = {
             "link_names": backend.link_names,

@@ -21,12 +21,14 @@ from rl_infra.learning.initialization.sampling import (
     episode_motion_horizon_steps,
 )
 from rl_infra.learning.reward.tracking import evaluate
+from rl_infra.environment.robot.foot_kinematics import FootKinematics
 
 
 class MujocoWarpGo2Adapter:
     """Batched physical adapter implementing the shared Go2 task seam."""
 
-    def __init__(self, config, motion, model_manifest, output_dir, *, robot_asset=None):
+    def __init__(self, config, motion, model_manifest, output_dir, *,
+                 robot_asset=None, kinematics_urdf=None):
         self.c = config
         self.motion = motion
         self.device = torch.device(config.machine.device)
@@ -35,9 +37,14 @@ class MujocoWarpGo2Adapter:
         self.n = len(config.robot.joint_names)
         self.step_dt = float(config.sim.dt * config.sim.decimation)
         self.sample_dt = 1.0 / float(motion.arrays["fps"])
+        from rl_infra.config.randomization import selected_randomization_items
+        self.randomization_items = selected_randomization_items(config.randomization)
         self.output_dir = Path(output_dir)
         self.model_manifest = Path(model_manifest)
         self.robot_asset = robot_asset
+        if kinematics_urdf is None:
+            raise ValueError("Warp adapter requires the validated shared URDF for predicted FK")
+        self.fk = FootKinematics(kinematics_urdf, self.c.robot.joint_names)
         self._validate_capabilities()
 
         if self.device.type != "cuda" or not torch.cuda.is_available():
@@ -63,13 +70,23 @@ class MujocoWarpGo2Adapter:
         self.wp.init()
         self.stream = wp.stream_from_torch(torch.cuda.current_stream(self.device))
         with wp.ScopedDevice(self.warp_device), wp.ScopedStream(self.stream):
-            self.model = mjw.put_model(model)
+            batch_sizes = self._physical_model_batch_sizes()
+            try:
+                self.model = mjw.put_model(model, batch_sizes=batch_sizes)
+            except (TypeError, ValueError, KeyError) as exc:
+                if batch_sizes:
+                    raise RuntimeError(
+                        "MuJoCo Warp does not provide per-environment model "
+                        f"parameters required for {sorted(self.randomization_items)}"
+                    ) from exc
+                raise
             self.model.opt.warn_overflow = 0
             initial = mujoco.MjData(model)
             initial.qpos[:3] = [0.0, 0.0, 1.0]
             initial.qpos[list(self.mapping.qpos_indices)] = self.c.robot.standing_joint_pos
             mujoco.mj_forward(model, initial)
             self.data = mjw.put_data(model, initial, nworld=self.N, nconmax=128, njmax=768)
+        self._initialize_physical_model_fields()
         self.qpos, self.qvel, self.qacc, self.ctrl, self.actuator_force = (
             wp.to_torch(value) for value in (
                 self.data.qpos, self.data.qvel, self.data.qacc,
@@ -95,6 +112,22 @@ class MujocoWarpGo2Adapter:
 
         self.base_body_id = mujoco.mj_name2id(
             model, mujoco.mjtObj.mjOBJ_BODY, self.asset["base_body_name"])
+        self.canonical_body_names = tuple(self.robot_asset["body_names"])
+        canonical_body_ids = {
+            name: index for index, name in enumerate(self.canonical_body_names)
+        }
+        self.body_scale_indices = []
+        missing_dynamic_bodies = []
+        for body_id in range(model.nbody):
+            name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, body_id)
+            index = canonical_body_ids.get(name, -1)
+            self.body_scale_indices.append(index)
+            if index < 0 and model.body_mass[body_id] > 0:
+                missing_dynamic_bodies.append(name or str(body_id))
+        if "mass_inertia" in self.randomization_items and missing_dynamic_bodies:
+            raise RuntimeError(
+                "MuJoCo Warp per-link mass randomization has no canonical body "
+                f"mapping for {missing_dynamic_bodies}")
         self.keybody_ids = tuple(
             mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, name)
             for name in self.c.robot.keybody_names
@@ -155,15 +188,17 @@ class MujocoWarpGo2Adapter:
             resolve_scale(self.c.action.scale, self.c.robot.joint_names),
             device=self.device, dtype=torch.float32,
         )
-        from rl_infra.environment.robot.gains import resolve_gain
-        self.pd_kp = torch.as_tensor(
-            resolve_gain(self.c.robot.stiffness, self.c.robot.joint_names),
-            device=self.device,
+        actuator_ids = list(self.mapping.actuator_ids)
+        nominal_kp = torch.as_tensor(
+            self.cpu_model.actuator_gainprm[actuator_ids, 0].copy(),
+            device=self.device, dtype=torch.float32,
         )
-        self.pd_kd = torch.as_tensor(
-            resolve_gain(self.c.robot.damping, self.c.robot.joint_names),
-            device=self.device,
+        nominal_kd = torch.as_tensor(
+            -self.cpu_model.actuator_biasprm[actuator_ids, 2].copy(),
+            device=self.device, dtype=torch.float32,
         )
+        self.pd_kp = nominal_kp.expand(self.N, -1).clone()
+        self.pd_kd = nominal_kd.expand(self.N, -1).clone()
         self.context_names, self.context = self._make_context()
         self.observation_sizes = widths(
             self.n, len(self.c.robot.keybody_names), len(self.link_names),
@@ -239,6 +274,39 @@ class MujocoWarpGo2Adapter:
         if not self.model_manifest or not self.model_manifest.is_file():
             raise ConfigurationError(f"MuJoCo model manifest is missing: {self.model_manifest}")
 
+    def _physical_model_batch_sizes(self):
+        fields = set()
+        if "mass_inertia" in self.randomization_items:
+            fields.update(("body_mass", "body_subtreemass", "body_inertia", "body_invweight0"))
+        if "center_of_mass" in self.randomization_items:
+            fields.update(("body_ipos", "body_invweight0"))
+        if "pd_gains" in self.randomization_items:
+            fields.update(("actuator_gainprm", "actuator_biasprm"))
+        return {name: self.N for name in fields}
+
+    def _initialize_physical_model_fields(self):
+        """Check that selected model values are actually batched per environment."""
+        fields = set()
+        if "mass_inertia" in self.randomization_items:
+            fields.update(("body_mass", "body_inertia", "body_subtreemass", "body_invweight0"))
+        if "center_of_mass" in self.randomization_items:
+            fields.update(("body_ipos", "body_invweight0"))
+        if "pd_gains" in self.randomization_items:
+            fields.update(("actuator_gainprm", "actuator_biasprm"))
+        self._physical_model_fields = {
+            name: self.wp.to_torch(getattr(self.model, name)) for name in fields
+        }
+        for name, value in self._physical_model_fields.items():
+            if value.ndim < 2 or value.shape[0] != self.N:
+                raise RuntimeError(
+                    f"MuJoCo Warp cannot apply selected randomization field {name!r} "
+                    f"per environment: expected leading dimension {self.N}, "
+                    f"got {tuple(value.shape)}")
+        self._physical_nominal_fields = {
+            name: value[0].clone()
+            for name, value in self._physical_model_fields.items()
+        }
+
     def _build_model(self):
         from rl_infra.backends.mujoco.model import inspect_model
         from rl_infra.environment.robot.gains import resolve_gain
@@ -296,13 +364,8 @@ class MujocoWarpGo2Adapter:
             torch.as_tensor(geom_friction, device=self.device, dtype=torch.float32),
             torch.zeros(len(geom_ids), device=self.device),
         ), dim=-1).flatten()
-        from rl_infra.environment.robot.gains import resolve_gain
-        stiffness = torch.as_tensor(
-            resolve_gain(self.c.robot.stiffness, self.c.robot.joint_names),
-            device=self.device, dtype=torch.float32)
-        damping = torch.as_tensor(
-            resolve_gain(self.c.robot.damping, self.c.robot.joint_names),
-            device=self.device, dtype=torch.float32)
+        stiffness = self.pd_kp.clone()
+        damping = self.pd_kd.clone()
         from rl_infra.environment.task.reference_tracking.task import (
             OBSERVATION_NOISE_ORDER,
         )
@@ -430,20 +493,39 @@ class MujocoWarpGo2Adapter:
         return self.xpos[:, self.keybody_ids].clone()
 
     def bodies(self, state=None):
-        return (
-            self._keybody_positions(),
-            self.xquat[:, self.keybody_ids].clone(),
-            self._foot_velocity.clone(),
+        if state is None:
+            return (
+                self._keybody_positions(),
+                self.xquat[:, self.keybody_ids].clone(),
+                self._foot_velocity.clone(),
+            )
+        from rl_infra.environment.task.reference_tracking.rotations import (
+            mat_to_quat,
+            quat_to_mat,
         )
+
+        p, q, v, w, joint_position, joint_velocity, *_ = self.unpack(state)
+        local_position, local_rotation, local_velocity, _ = self.fk.torch(
+            joint_position, joint_velocity, full=True)
+        rotation = quat_to_mat(q)
+        offset = (rotation[:, None] @ local_position[..., None])[..., 0]
+        position = p[:, None] + offset
+        orientation = mat_to_quat(rotation[:, None] @ local_rotation)
+        velocity = (
+            v[:, None]
+            + torch.cross(w[:, None].expand_as(offset), offset, dim=-1)
+            + (rotation[:, None] @ local_velocity[..., None])[..., 0]
+        )
+        return position, orientation, velocity
 
     def terms(self, state, clock):
         named = self.named_state(state)
-        position, orientation, _ = self.bodies(state)
+        position, orientation, foot_velocity = self.bodies(state)
         reference = self._references(clock)
         evaluation = self.shared_task.evaluate(
             named, reference, position, orientation, named.base_contact_force_w)
         return (
-            evaluation.current, evaluation.reference, self._foot_velocity.clone(),
+            evaluation.current, evaluation.reference, foot_velocity,
             evaluation.failed, evaluation.errors,
         )
 
@@ -508,7 +590,16 @@ class MujocoWarpGo2Adapter:
         return reward, tracking, failed, {}
 
     def survival(self, state, clock):
-        return (~self.terms(state, clock)[3]).to(state.dtype)
+        from rl_infra.learning.algorithm.supermimic.survival import soft_survival
+
+        current, reference, _, _, errors = self.terms(state, clock)
+        named = self.named_state(state)
+        return soft_survival(
+            named, current, reference, errors,
+            self.c.task, self.c.termination,
+            self.c.algorithm.model.termination_temperature,
+            termination_kind=self.c.termination.kind,
+        )
 
     def truncated(self, clock):
         from rl_infra.environment.motion.sampling import (
@@ -529,22 +620,9 @@ class MujocoWarpGo2Adapter:
         )
         return (clock[:, 2] >= self.max_episode_steps) | end
 
-    def _task_observations(self, state, clock, last_action, tracking, *, advance_history=False):
-        named = self.named_state(state)
-        reference = self._references(clock, observation=True)
-        positions, _, velocities = self.bodies(state)
-        phase = (
-            (clock[:, 1] + clock[:, 2] * self.step_dt)
-            .remainder(self.clip_period_s[clock[:, 0].long()])
-            / self.clip_period_s[clock[:, 0].long()]
-        )[:, None]
-        fields = self.shared_task.observations(
-            named, reference, history_value(last_action, self.c.action),
-            positions, velocities, named.base_contact_force_w,
-            named.foot_contact_force_w.reshape(
-                self.N, len(self.c.robot.keybody_names), 3),
-            tracking, phase, self.context,
-        )
+    def _task_observations(self, state, clock, last_action, context, tracking,
+                           *, advance_history=False):
+        fields = self._observation_fields(state, clock, last_action, context, tracking)
         actor_fields = self.shared_task.actor_observations(fields)
         organized = self.observation_assembler.assemble(
             {"actor": actor_fields, "critic": fields}, self.common_step_counter)
@@ -594,8 +672,16 @@ class MujocoWarpGo2Adapter:
             if return_history:
                 return organized["actor"], organized["critic"], updated_history
             return organized["actor"], organized["critic"]
+        if not self.observation_assembler.histories:
+            fields = self._observation_fields(state, clock, last, context, tracking)
+            actor_fields = self.shared_task.actor_observations(fields)
+            organized, _ = self.observation_assembler.assemble_with_history(
+                {"actor": actor_fields, "critic": fields})
+            if return_history:
+                return organized["actor"], organized["critic"], {}
+            return organized["actor"], organized["critic"]
         obs = self._task_observations(
-            state, clock, last, tracking, advance_history=advance_history)
+            state, clock, last, context, tracking, advance_history=advance_history)
         if return_history:
             return obs["policy"], obs["critic"], self.observation_assembler.snapshot()
         return obs["policy"], obs["critic"]
@@ -629,6 +715,134 @@ class MujocoWarpGo2Adapter:
         else:
             sampled = torch.zeros(count, device=self.device, dtype=torch.long)
         return self.motion.locate(sampled)
+
+    def physical_randomization_state(self, ids=None):
+        """Read the current per-world physics and PD values in SI units."""
+        ids = (torch.arange(self.N, device=self.device) if ids is None
+               else torch.as_tensor(ids, device=self.device, dtype=torch.long))
+
+        def read_model_field(name, nominal):
+            value = self._physical_model_fields.get(name)
+            if value is None:
+                value = torch.as_tensor(
+                    nominal, device=self.device, dtype=torch.float32).unsqueeze(0)
+                value = value.expand(self.N, *value.shape[1:])
+            return value[ids]
+
+        body_mass = read_model_field("body_mass", self.cpu_model.body_mass.copy())
+        body_inertia = read_model_field(
+            "body_inertia", self.cpu_model.body_inertia.copy())
+        body_ipos = read_model_field("body_ipos", self.cpu_model.body_ipos.copy())
+        if "actuator_gainprm" in self._physical_model_fields:
+            gain = self._physical_model_fields["actuator_gainprm"]
+            bias = self._physical_model_fields["actuator_biasprm"]
+            kp = gain[ids[:, None], self.ai[None, :], 0]
+            kd = -bias[ids[:, None], self.ai[None, :], 2]
+        else:
+            kp = self.pd_kp[ids]
+            kd = self.pd_kd[ids]
+        com_offset = (
+            body_ipos[:, self.base_body_id]
+            - torch.as_tensor(
+                self.cpu_model.body_ipos[self.base_body_id].copy(),
+                device=self.device, dtype=torch.float32,
+            )
+        )
+        return {
+            "mass_kg": body_mass[:, 1:],
+            "inertia_kg_m2": body_inertia[:, 1:],
+            "base_com_offset_m": com_offset,
+            "stiffness_nm_rad": kp,
+            "damping_nm_s_rad": kd,
+        }
+
+    def apply_physical_randomization(self, ids, physical_sample):
+        """Apply a common reset sample and verify per-environment model readback."""
+        ids = torch.as_tensor(ids, device=self.device, dtype=torch.long)
+        if not len(ids) or physical_sample is None:
+            return self.physical_randomization_state(ids)
+        from rl_infra.learning.dr.physical import validate_physical_sample
+        validate_physical_sample(
+            physical_sample, count=len(ids), body_names=self.canonical_body_names,
+            joint_count=self.n,
+        )
+
+        fields = self._physical_model_fields
+        mass_changed = "mass_inertia" in self.randomization_items
+        com_changed = "center_of_mass" in self.randomization_items
+        gains_changed = "pd_gains" in self.randomization_items
+        if mass_changed:
+            expected_mass = self._physical_nominal_fields["body_mass"].expand(
+                len(ids), -1).clone()
+            expected_inertia = self._physical_nominal_fields["body_inertia"].expand(
+                len(ids), -1, -1).clone()
+            scale = torch.ones_like(expected_mass)
+            for body_id, canonical_index in enumerate(self.body_scale_indices):
+                if canonical_index >= 0:
+                    scale[:, body_id] = physical_sample.mass_scale[
+                        :, canonical_index].to(device=self.device)
+            expected_mass *= scale
+            expected_inertia *= scale[..., None]
+        if com_changed:
+            expected_ipos = self._physical_nominal_fields["body_ipos"].expand(
+                len(ids), -1, -1).clone()
+            offset = physical_sample.com_offset_m.to(
+                device=self.device, dtype=expected_ipos.dtype)
+            expected_ipos[:, self.base_body_id] += offset
+        if gains_changed:
+            expected_gain = self._physical_nominal_fields[
+                "actuator_gainprm"].expand(len(ids), -1, -1).clone()
+            expected_bias = self._physical_nominal_fields[
+                "actuator_biasprm"].expand(len(ids), -1, -1).clone()
+            kp_scale = physical_sample.stiffness_scale.to(self.device)
+            kd_scale = physical_sample.damping_scale.to(self.device)
+            expected_gain[:, self.ai, 0] *= kp_scale
+            expected_bias[:, self.ai, 1] *= kp_scale
+            expected_bias[:, self.ai, 2] *= kd_scale
+
+        with self.wp.ScopedDevice(self.warp_device), self.wp.ScopedStream(self.stream):
+            if mass_changed:
+                fields["body_mass"][ids] = expected_mass
+                fields["body_inertia"][ids] = expected_inertia
+            if com_changed:
+                fields["body_ipos"][ids] = expected_ipos
+            if gains_changed:
+                fields["actuator_gainprm"][ids] = expected_gain
+                fields["actuator_biasprm"][ids] = expected_bias
+            if mass_changed or com_changed:
+                self.mjw.set_const(self.model, self.data)
+
+        state = self.physical_randomization_state(ids)
+        if mass_changed and (
+            not torch.allclose(state["mass_kg"], expected_mass[:, 1:], rtol=1e-5, atol=1e-6)
+            or not torch.allclose(
+                state["inertia_kg_m2"], expected_inertia[:, 1:],
+                rtol=1e-5, atol=1e-7,
+            )
+        ):
+            raise RuntimeError("MuJoCo Warp did not apply/read back randomized mass/inertia")
+        if com_changed and not torch.allclose(
+            state["base_com_offset_m"], offset, rtol=1e-5, atol=1e-6,
+        ):
+            raise RuntimeError("MuJoCo Warp did not apply/read back randomized base CoM")
+        if gains_changed:
+            kp = expected_gain[:, self.ai, 0]
+            kd = -expected_bias[:, self.ai, 2]
+            if (not torch.allclose(state["stiffness_nm_rad"], kp, rtol=1e-6, atol=1e-6)
+                    or not torch.allclose(
+                        state["damping_nm_s_rad"], kd, rtol=1e-6, atol=1e-6)):
+                raise RuntimeError("MuJoCo Warp did not apply/read back randomized PD gains")
+
+        self.pd_kp[ids] = state["stiffness_nm_rad"]
+        self.pd_kd[ids] = state["damping_nm_s_rad"]
+        if self.transition_reward:
+            self.transition_kp, self.transition_kd = self.pd_kp, self.pd_kd
+        if hasattr(self, "context"):
+            self.context["dr_link_masses"][ids] = state["mass_kg"]
+            self.context["dr_joint_stiffness"][ids] = state["stiffness_nm_rad"]
+            self.context["dr_joint_damping"][ids] = state["damping_nm_s_rad"]
+            self.context["dr_base_com_offset_b"][ids] = state["base_com_offset_m"]
+        return state
 
     def _reset_ids(self, ids):
         if len(ids) == 0:
@@ -665,6 +879,12 @@ class MujocoWarpGo2Adapter:
             ids, self.observation_assembler, self.raw, self.previous)
         target = self._reset_action_target(q)
         self.ctrl[ids[:, None], self.ai] = target
+        from rl_infra.learning.dr.physical import sample_physical_parameters
+        physical_sample = sample_physical_parameters(
+            self.c.randomization, len(ids), body_names=self.canonical_body_names,
+            joint_count=self.n, device=self.device,
+        )
+        self.apply_physical_randomization(ids, physical_sample)
         self.tracking_rewards[ids] = 1.
         self._foot_velocity[ids] = 0
         with self.wp.ScopedDevice(self.warp_device), self.wp.ScopedStream(self.stream):
@@ -674,7 +894,8 @@ class MujocoWarpGo2Adapter:
     def reset(self):
         self._reset_ids(torch.arange(self.N, device=self.device))
         self._cached_obs = self._task_observations(
-            self.capture(), self.clock(), self.raw, self.tracking_rewards)
+            self.capture(), self.clock(), self.raw, self.context_tensor(),
+            self.tracking_rewards)
         return self._cached_obs
 
     def _record_adaptive_returns(self, ids):
@@ -728,14 +949,16 @@ class MujocoWarpGo2Adapter:
         self.rsi_similarity_sum += self.tracking_similarity(components)
 
         self.common_step_counter += 1
-        terminal_obs = self._task_observations(state, clock, action, tracking)
+        terminal_obs = self._task_observations(
+            state, clock, action, self.context_tensor(), tracking)
         next_critic = terminal_obs["critic"].clone()
         ids = ended.nonzero().flatten()
         self._record_adaptive_returns(ids)
         self.previous = history_value(action, self.c.action).clone()
         self._reset_ids(ids)
         self._cached_obs = self._task_observations(
-            self.capture(), self.clock(), self.raw, self.tracking_rewards)
+            self.capture(), self.clock(), self.raw, self.context_tensor(),
+            self.tracking_rewards)
         extras = {
             "next_critic": next_critic,
             "ended": ended.clone(),

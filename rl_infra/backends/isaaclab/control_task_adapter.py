@@ -10,7 +10,6 @@ and captured as zero; subsequent imagined steps keep their predicted sensors.
 from pathlib import Path
 from rl_infra.learning.action.residual import history_value
 import torch
-from rl_infra.environment.robot.quaternion import orientation_error_squared
 from rl_infra.environment.task.reference_tracking.rotations import quat_to_mat, mat_to_quat
 from rl_infra.environment.robot.foot_kinematics import FootKinematics
 from rl_infra.environment.robot.robot_asset import contained
@@ -97,6 +96,14 @@ class IsaacLabGo2Adapter:
 
     def capture(self):
         return self.capture_named_state().to_tensor()
+
+    def apply_physical_randomization(self, env_ids, sample):
+        """Apply an explicit common physical sample to selected environments."""
+        return self.env.dr.apply_physical_randomization(env_ids, sample)
+
+    def physical_randomization_state(self, env_ids=None):
+        """Return the simulator's parameter readback for acceptance evidence."""
+        return self.env.dr.physical_randomization_state(env_ids)
 
     def context(self):
         return torch.cat([self.env.dr.critic_state()[k] for k in self.context_names],-1).clone()
@@ -194,33 +201,15 @@ class IsaacLabGo2Adapter:
         return reward,tracking,failed,errors
 
     def survival(self,s,clock):
-        """Smooth each native numerical failure guard; hard task remains unchanged.
+        """Return shared SuperMimic continuation; physical termination stays hard."""
+        from rl_infra.learning.algorithm.supermimic.survival import soft_survival
 
-        Dimensionless margins share all native thresholds. Product survival
-        softens contact, z/xy/foot/orientation/speed rather than ignoring a guard.
-        """
         state=self.named_state(s)
-        p,q,v=state.root_position_w,state.root_orientation_wxyz,state.root_linear_velocity_w
-        bf=state.base_contact_force_w
-        current,reference,_,failed,err=self.terms(s,clock)
-        if self.c.termination.kind == 'height_tilt_v1':
-            from rl_infra.environment.task.termination import soft_failure
-            from rl_infra.environment.task.termination import root_errors
-            height,tilt,_,_=root_errors(current,reference)
-            z=self.c.termination; temperature=self.c.algorithm.model.termination_temperature
-            return 1-soft_failure(height,tilt,z.height_error_m,z.tilt_error,
-                                  temperature*z.height_error_m,temperature*z.tilt_error)
-        c=self.c.task; qw,qx,qy,qz=q.unbind(-1)
-        roll=torch.atan2(2*(qw*qx+qy*qz),1-2*(qx.square()+qy.square()))
-        pitch=torch.asin((2*(qw*qy-qz*qx)).clamp(-1+1e-6,1-1e-6))
-        margins=torch.stack((1-bf.norm(dim=-1)/c.base_contact_force_n,
-            1-err['base_height_error_m']/c.base_height_error_m,
-            1-err['base_horizontal_error_m']/c.base_horizontal_error_m,
-            1-roll.abs()/c.base_roll_pitch_rad,1-pitch.abs()/c.base_roll_pitch_rad,
-            1-orientation_error_squared(q,reference.base_quat_w)/c.base_orientation_abort_rad**2,
-            1-err['foot_position_max_m']/c.foot_position_error_m,
-            1-v.norm(dim=-1)/c.base_speed_m_s),-1)
-        return torch.sigmoid(margins/self.c.algorithm.model.termination_temperature).prod(-1)
+        current,reference,_,_,errors=self.terms(s,clock)
+        return soft_survival(
+            state,current,reference,errors,self.c.task,self.c.termination,
+            self.c.algorithm.model.termination_temperature,
+            termination_kind=self.c.termination.kind)
 
     def observations(self,s,clock,last,context,tracking,*,history_state=None,
                      advance_history=False,return_history=False,

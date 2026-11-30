@@ -94,12 +94,14 @@ def _selected_observations(config):
 def _selected_capabilities(config):
     task_selected = set()
     backend_selected = set()
-    if _value(config, "randomization.enabled", False):
+    from rl_infra.config.randomization import selected_randomization_items
+    randomization_items = selected_randomization_items(_value(config, "randomization"))
+    if randomization_items:
         task_selected.add("domain_randomization")
-        backend_selected.add("domain_randomization")
-        if _value(config, "randomization.observation_noise.enabled", False):
+        backend_selected.update(
+            f"randomization:{item}" for item in randomization_items)
+        if "observation_noise" in randomization_items:
             task_selected.add("observation_noise")
-            backend_selected.add("observation_noise")
             if _value(config, "algorithm.name") == "supermimic":
                 task_selected.add("predicted_observation_noise")
                 backend_selected.add("predicted_observation_noise")
@@ -310,10 +312,12 @@ def _isaac_inputs(config, *, env=None, observations=None, **_):
         raise ValueError("Isaac Lab composition requires an initialized environment")
 
 
-def _warp_inputs(config, *, motion=None, output_dir=None, **_):
+def _warp_inputs(config, *, motion=None, output_dir=None, kinematics_urdf=None, **_):
     del config
     if motion is None or output_dir is None:
         raise ValueError("MuJoCo Warp composition requires motion and an output directory")
+    if kinematics_urdf is None:
+        raise ValueError("MuJoCo Warp composition requires the validated shared URDF")
 
 
 def _build_isaac(config, *, env=None, asset_path=None, observations=None, **_):
@@ -327,11 +331,12 @@ def _build_isaac(config, *, env=None, asset_path=None, observations=None, **_):
 
 
 def _build_warp(config, *, motion=None, asset_path=None, output_dir=None,
-                robot_asset=None, **_):
+                robot_asset=None, kinematics_urdf=None, **_):
     from rl_infra.backends.mujoco_warp.go2 import MujocoWarpGo2Adapter
 
     backend = MujocoWarpGo2Adapter(
-        config, motion, asset_path, output_dir, robot_asset=robot_asset)
+        config, motion, asset_path, output_dir, robot_asset=robot_asset,
+        kinematics_urdf=kinematics_urdf)
     observations = backend.reset()
     return backend, backend, observations
 
@@ -361,6 +366,7 @@ def _make_default_registry():
             "predicted_task_computation",
             "observation_noise",
             "predicted_observation_noise",
+            "domain_randomization",
             "initialization:reference_state",
             "start_mode:adaptive",
             "start_mode:random",
@@ -400,13 +406,24 @@ def _make_default_registry():
         "start_mode:first",
         "actuator:ideal_pd",
     })
+    isaac_randomization = frozenset(
+        f"randomization:{item}" for item in (
+            "mass_inertia", "center_of_mass", "pd_gains", "material",
+            "planar_velocity_impulse", "foot_force", "base_torque",
+            "observation_noise",
+        ))
+    warp_randomization = frozenset(
+        f"randomization:{item}" for item in (
+            "mass_inertia", "center_of_mass", "pd_gains", "observation_noise",
+        ))
+    # Material calibration and disturbances stay unavailable on Warp until
+    # their separate semantics have an implementation and evidence.
     registry.register_backend(BackendRegistration(
         "isaaclab",
         frozenset({
             "real_interaction",
-            "observation_noise",
             "predicted_observation_noise",
-        }) | reset_capabilities,
+        }) | reset_capabilities | isaac_randomization,
         _build_isaac,
         validate_config=_isaac_config,
         validate_inputs=_isaac_inputs,
@@ -427,9 +444,8 @@ def _make_default_registry():
         "mujoco_warp",
         frozenset({
             "real_interaction",
-            "observation_noise",
             "predicted_observation_noise",
-        }) | reset_capabilities,
+        }) | reset_capabilities | warp_randomization,
         _build_warp,
         validate_config=_warp_config,
         validate_inputs=_warp_inputs,
@@ -471,6 +487,7 @@ def preflight_training(config, *, registry=DEFAULT_COMPOSITION_REGISTRY,
 
 def compose_training(config, env=None, asset_path=None, observations=None, *,
                      motion=None, output_dir=None, robot_asset=None,
+                     kinematics_urdf=None,
                      reward_extensions=(),
                      registry=DEFAULT_COMPOSITION_REGISTRY) -> TrainingComposition:
     """Build one preflighted composition; never choose a fallback implementation."""
@@ -482,6 +499,7 @@ def compose_training(config, env=None, asset_path=None, observations=None, *,
         motion=motion,
         output_dir=output_dir,
         robot_asset=robot_asset,
+        kinematics_urdf=kinematics_urdf,
     )
     plan.backend.validate_inputs(config, **inputs)
     backend, observer, observations = plan.backend.build(config, **inputs)

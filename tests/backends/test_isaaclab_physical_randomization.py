@@ -1,0 +1,129 @@
+import multiprocessing
+import os
+from pathlib import Path
+import traceback
+
+import pytest
+import torch
+
+
+def _run_isaac_physical_randomization_acceptance(tmp_path, result_path):
+    tmp_path = Path(tmp_path)
+    from isaaclab.app import AppLauncher
+
+    app = AppLauncher(headless=True, device="cuda:0").app
+    env = None
+    try:
+        from rl_infra.config.runtime import compose_experiment
+        from rl_infra.learning.dr.physical import PhysicalRandomizationSample
+        from rl_infra.learning.preflight import preflight
+
+        experiment = compose_experiment(".", [
+            "experiment=ppo_go2_shared",
+            "motion.bundle=assets/motions/go2_stand_10s",
+            "machine.device=cuda:0",
+            "train.num_envs=3",
+            "randomization.enabled=true",
+            "randomization.dynamics.mass_scale=[0.9,1.1]",
+            "randomization.dynamics.static_friction=[0.7,0.7]",
+            "randomization.dynamics.dynamic_friction=[0.7,0.7]",
+            "randomization.dynamics.restitution=[0,0]",
+            "randomization.base_com_offset.x=[-0.02,0.02]",
+            "randomization.base_com_offset.y=[0,0]",
+            "randomization.base_com_offset.z=[0,0]",
+            "randomization.actuator.stiffness_scale=[0.9,1.1]",
+            "randomization.actuator.damping_scale=[0.9,1.1]",
+            "randomization.external_disturbance.vxy_m_s=0",
+            "randomization.foot_force.enabled=false",
+            "randomization.observation_noise.enabled=false",
+        ])
+        motion, asset, _, _ = preflight(experiment)
+        from rl_infra.backends.isaaclab.joint_env import (
+            JointReferenceEnv,
+            environment_config,
+        )
+
+        paths = experiment.paths()
+        config = environment_config(
+            experiment.config, asset,
+            Path(paths["sim.robot.models.isaaclab.asset_manifest"]),
+            motion, tmp_path / "asset_cache",
+        )
+        env = JointReferenceEnv(config, experiment.config, motion, asset)
+        ids = torch.tensor([0, 2], device=env.device)
+        sample = PhysicalRandomizationSample(
+            body_names=env.dr.canonical_body_names,
+            mass_scale=torch.stack((
+                torch.full((len(env.dr.canonical_body_names),), 1.15),
+                torch.full((len(env.dr.canonical_body_names),), 0.85),
+            )),
+            com_offset_m=torch.tensor([[0.012, 0.0, 0.0], [-0.018, 0.0, 0.0]]),
+            stiffness_scale=torch.stack((
+                torch.full((env.robot.num_joints,), 1.1),
+                torch.full((env.robot.num_joints,), 0.9),
+            )),
+            damping_scale=torch.stack((
+                torch.full((env.robot.num_joints,), 0.8),
+                torch.full((env.robot.num_joints,), 1.2),
+            )),
+        )
+        env.dr.apply_physical_randomization(ids, sample)
+        after = env.dr.physical_randomization_state()
+
+        mass_mask = after["mass_kg"][2] > 0
+        torch.testing.assert_close(
+            after["mass_kg"][0][mass_mask] / after["mass_kg"][2][mass_mask],
+            torch.full_like(after["mass_kg"][0][mass_mask], 1.15 / 0.85),
+            rtol=1e-5, atol=1e-6,
+        )
+        inertia_mask = after["inertia_kg_m2"][2] > 0
+        torch.testing.assert_close(
+            after["inertia_kg_m2"][0][inertia_mask]
+            / after["inertia_kg_m2"][2][inertia_mask],
+            torch.full_like(
+                after["inertia_kg_m2"][0][inertia_mask], 1.15 / 0.85),
+            rtol=1e-5, atol=1e-7,
+        )
+        torch.testing.assert_close(
+            after["base_com_offset_m"][[0, 2]],
+            sample.com_offset_m,
+            rtol=1e-5, atol=1e-6,
+        )
+        torch.testing.assert_close(
+            after["stiffness_nm_rad"][0] / after["stiffness_nm_rad"][2],
+            torch.full_like(after["stiffness_nm_rad"][0], 1.1 / 0.9),
+            rtol=1e-6, atol=1e-6,
+        )
+        torch.testing.assert_close(
+            after["damping_nm_s_rad"][0] / after["damping_nm_s_rad"][2],
+            torch.full_like(after["damping_nm_s_rad"][0], 0.8 / 1.2),
+            rtol=1e-6, atol=1e-6,
+        )
+        Path(result_path).write_text("passed\n", encoding="utf-8")
+    except BaseException:
+        Path(result_path).write_text(traceback.format_exc(), encoding="utf-8")
+        raise
+    finally:
+        if env is not None:
+            env.close()
+        app.close()
+
+
+@pytest.mark.skipif(
+    os.environ.get("TRACKING_ISAAC_TESTS") != "1",
+    reason="explicit Isaac Lab/PhysX physical-randomization acceptance test",
+)
+def test_real_isaac_applies_shared_physical_sample_per_environment(tmp_path):
+    marker = tmp_path / "isaac-physical-randomization-result.txt"
+    process = multiprocessing.get_context("spawn").Process(
+        target=_run_isaac_physical_randomization_acceptance,
+        args=(str(tmp_path), str(marker)),
+    )
+    process.start()
+    process.join(timeout=90)
+    if process.is_alive():
+        process.terminate()
+        process.join()
+        pytest.fail("bounded Isaac Lab physical-randomization acceptance timed out")
+    assert marker.is_file(), f"Isaac Lab acceptance child exited {process.exitcode} without evidence"
+    assert marker.read_text(encoding="utf-8") == "passed\n"
