@@ -97,6 +97,14 @@ class IsaacLabGo2Adapter:
     def capture(self):
         return self.capture_named_state().to_tensor()
 
+    def apply_physical_randomization(self, env_ids, sample):
+        """Apply an explicit common physical sample to selected environments."""
+        return self.env.dr.apply_physical_randomization(env_ids, sample)
+
+    def physical_randomization_state(self, env_ids=None):
+        """Return the simulator's parameter readback for acceptance evidence."""
+        return self.env.dr.physical_randomization_state(env_ids)
+
     def context(self):
         return torch.cat([self.env.dr.critic_state()[k] for k in self.context_names],-1).clone()
 
