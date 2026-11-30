@@ -346,6 +346,12 @@ class JointReferenceEnv(DirectRLEnv):
         origin = self.scene.env_origins
         base_force = self.base_contact.data.net_forces_w.sum(dim=1)
         keybody_force = self.foot_contact.data.net_forces_w[:, self.reward_contact_ids]
+        from rl_infra.config.reward import torque_input_semantic
+        torque = (
+            data.computed_torque
+            if torque_input_semantic(self.reward_config.zest) == "nominal_pd_demand"
+            else data.applied_torque
+        )
         state = RobotState(
             root_position_w=data.root_link_pos_w-origin,
             root_orientation_wxyz=data.root_link_quat_w,
@@ -354,7 +360,7 @@ class JointReferenceEnv(DirectRLEnv):
             joint_position=data.joint_pos[:, self.joint_ids],
             joint_velocity=data.joint_vel[:, self.joint_ids],
             joint_acceleration=data.joint_acc[:, self.joint_ids],
-            joint_torque=data.computed_torque[:, self.joint_ids],
+            joint_torque=torque[:, self.joint_ids],
             base_contact_force_w=base_force,
             foot_contact_force_w=keybody_force.flatten(1),
         )
@@ -421,7 +427,12 @@ class JointReferenceEnv(DirectRLEnv):
         data = self.robot.data
         evaluation = self._evaluate_reference_task()
         current, reference = evaluation.current, evaluation.reference
-        torque = data.computed_torque if config.zest.torque_source == 'computed' else data.applied_torque
+        from rl_infra.config.reward import torque_input_semantic
+        torque = (
+            data.computed_torque
+            if torque_input_semantic(config.zest) == "nominal_pd_demand"
+            else data.applied_torque
+        )
         effort_limit = self.effort
         if self.use_actuator_reward_limit and not self.transition_reward:
             for actuator in self.robot.actuators.values():

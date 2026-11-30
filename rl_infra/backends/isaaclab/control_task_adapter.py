@@ -74,6 +74,12 @@ class IsaacLabGo2Adapter:
     def capture_named_state(self):
         e=self.env; d=e.robot.data
         measured=lambda value: episode_measurement(value,e.metric_steps)
+        from rl_infra.config.reward import torque_input_semantic
+        torque = (
+            d.computed_torque
+            if torque_input_semantic(self.c.reward.zest) == "nominal_pd_demand"
+            else d.applied_torque
+        )
         return RobotState(
             root_position_w=(d.root_link_pos_w-e.scene.env_origins).clone(),
             root_orientation_wxyz=d.root_link_quat_w.clone(),
@@ -82,7 +88,7 @@ class IsaacLabGo2Adapter:
             joint_position=d.joint_pos[:,e.joint_ids].clone(),
             joint_velocity=d.joint_vel[:,e.joint_ids].clone(),
             joint_acceleration=measured(d.joint_acc[:,e.joint_ids]).clone(),
-            joint_torque=measured(d.computed_torque[:,e.joint_ids]).clone(),
+            joint_torque=measured(torque[:,e.joint_ids]).clone(),
             base_contact_force_w=measured(e.base_contact.data.net_forces_w.sum(1)).clone(),
             foot_contact_force_w=measured(
                 e.foot_contact.data.net_forces_w[:,e.reward_contact_ids].flatten(1)

@@ -4,6 +4,8 @@ from typing import Any, Dict, List, Optional
 
 from omegaconf import MISSING
 
+from rl_infra.config.reward import default_input_contract
+
 
 @dataclass
 class Task:
@@ -167,6 +169,9 @@ class ZestSettings:
     torque_source: str = MISSING
     keybody_frame: str = 'base'
     input_semantics: str = 'backend_native'
+    # Versioned description of units, frames, providers, sample times, and
+    # validity rules for physical inputs consumed by the common reward.
+    input_contract: Dict[str, Any] = field(default_factory=default_input_contract)
 
 
 @dataclass

@@ -9,9 +9,11 @@ class RobotState:
     """Go2 reference-tracking state in environment-local world coordinates.
 
     Quaternions are scalar-first (w, x, y, z), positions are metres, angles are
-    radians, and joint values use the configured policy joint order. Contact
-    forces are world-frame Newtons. The flattened representation is retained
-    for world-model/checkpoint compatibility; task code should use these names.
+    radians, and joint values use the configured policy joint order.
+    ``joint_torque`` carries the reward torque semantic selected by the input
+    contract (nominal PD demand or applied actuator torque). Contact forces are
+    world-frame Newtons. The flattened representation is retained for
+    world-model/checkpoint compatibility; task code should use these names.
     """
 
     root_position_w: torch.Tensor

@@ -14,6 +14,7 @@ class TaskRegistration:
     capabilities: frozenset[str]
     observation_terms: frozenset[str]
     build: Callable
+    predicted_reward_inputs: frozenset[str] = field(default_factory=frozenset)
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,8 @@ class BackendRegistration:
     validate_config: Callable = lambda config: None
     validate_inputs: Callable = lambda config, **inputs: None
     sim_routes: frozenset[tuple[str, str]] = field(default_factory=frozenset)
+    real_reward_inputs: frozenset[str] = field(default_factory=frozenset)
+    predicted_reward_inputs: frozenset[str] = field(default_factory=frozenset)
 
 
 @dataclass(frozen=True)
@@ -213,6 +216,29 @@ class CompositionRegistry:
                 f"{sorted(unsupported_observations)!r}"
             )
         backend.validate_config(config)
+        from rl_infra.config.reward import required_reward_inputs
+        required_inputs = required_reward_inputs(_value(config, "reward"))
+        missing_real_inputs = required_inputs - backend.real_reward_inputs
+        if missing_real_inputs:
+            raise ValueError(
+                f"Backend {backend_name!r} lacks required reward inputs: "
+                f"{sorted(missing_real_inputs)!r}"
+            )
+        if "predicted_task_computation" in route.requires_task:
+            missing_predicted_inputs = required_inputs - task.predicted_reward_inputs
+            if missing_predicted_inputs:
+                raise ValueError(
+                    f"Task {task_name!r} prediction lacks required reward inputs: "
+                    f"{sorted(missing_predicted_inputs)!r}"
+                )
+            missing_backend_prediction_inputs = (
+                required_inputs - backend.predicted_reward_inputs
+            )
+            if missing_backend_prediction_inputs:
+                raise ValueError(
+                    f"Backend {backend_name!r} prediction lacks required reward inputs: "
+                    f"{sorted(missing_backend_prediction_inputs)!r}"
+                )
 
         rewards = []
         for name in reward_extensions:
@@ -334,6 +360,18 @@ def _make_default_registry():
         }),
         observation_terms=observations,
         build=_reference_task,
+        predicted_reward_inputs=frozenset({
+            "joint_acceleration",
+            "nominal_pd_demand",
+            "foot_velocity_w",
+            "foot_contact_force_w",
+            "joint_position",
+            "joint_velocity",
+            "previous_joint_velocity",
+            "pd_target",
+            "pd_gains",
+            "rated_effort",
+        }),
     ))
     registry.register_learning_route(LearningRouteRegistration(
         "mimic_ppo",
@@ -361,6 +399,17 @@ def _make_default_registry():
         validate_config=_isaac_config,
         validate_inputs=_isaac_inputs,
         sim_routes=frozenset({("isaaclab", "physx")}),
+        real_reward_inputs=frozenset({
+            "joint_acceleration", "nominal_pd_demand", "applied_actuator_torque",
+            "foot_velocity_w", "foot_contact_force_w", "joint_position",
+            "joint_velocity", "previous_joint_velocity", "pd_target", "pd_gains",
+            "rated_effort",
+        }),
+        predicted_reward_inputs=frozenset({
+            "joint_acceleration", "nominal_pd_demand", "foot_velocity_w",
+            "foot_contact_force_w", "joint_position", "joint_velocity",
+            "previous_joint_velocity", "pd_target", "pd_gains", "rated_effort",
+        }),
     ))
     registry.register_backend(BackendRegistration(
         "mujoco_warp",
@@ -369,6 +418,17 @@ def _make_default_registry():
         validate_config=_warp_config,
         validate_inputs=_warp_inputs,
         sim_routes=frozenset({("mujoco", "warp")}),
+        real_reward_inputs=frozenset({
+            "joint_acceleration", "nominal_pd_demand", "applied_actuator_torque",
+            "foot_velocity_w", "foot_contact_force_w", "joint_position",
+            "joint_velocity", "previous_joint_velocity", "pd_target", "pd_gains",
+            "rated_effort",
+        }),
+        predicted_reward_inputs=frozenset({
+            "joint_acceleration", "nominal_pd_demand", "foot_contact_force_w",
+            "joint_position", "joint_velocity", "previous_joint_velocity",
+            "pd_target", "pd_gains", "rated_effort",
+        }),
     ))
     return registry
 

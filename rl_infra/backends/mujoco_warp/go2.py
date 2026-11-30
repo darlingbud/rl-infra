@@ -150,6 +150,15 @@ class MujocoWarpGo2Adapter:
             resolve_scale(self.c.action.scale, self.c.robot.joint_names),
             device=self.device, dtype=torch.float32,
         )
+        from rl_infra.environment.robot.gains import resolve_gain
+        self.pd_kp = torch.as_tensor(
+            resolve_gain(self.c.robot.stiffness, self.c.robot.joint_names),
+            device=self.device,
+        )
+        self.pd_kd = torch.as_tensor(
+            resolve_gain(self.c.robot.damping, self.c.robot.joint_names),
+            device=self.device,
+        )
         self.context_names, self.context = self._make_context()
         self.observation_sizes = widths(
             self.n, len(self.c.robot.keybody_names), len(self.link_names),
@@ -174,13 +183,8 @@ class MujocoWarpGo2Adapter:
             and self.reward_config.zest.input_semantics == "control_transition_v1"
         )
         if self.transition_reward:
-            from rl_infra.environment.robot.gains import resolve_gain
-            self.transition_kp = torch.as_tensor(
-                resolve_gain(self.c.robot.stiffness, self.c.robot.joint_names),
-                device=self.device)
-            self.transition_kd = torch.as_tensor(
-                resolve_gain(self.c.robot.damping, self.c.robot.joint_names),
-                device=self.device)
+            self.transition_kp = self.pd_kp
+            self.transition_kd = self.pd_kd
 
     @property
     def reward_config(self):
@@ -334,6 +338,14 @@ class MujocoWarpGo2Adapter:
             rotation @ self.qvel[:, 3:6].unsqueeze(-1)
         ).squeeze(-1)
         foot_force = self.cfrc_ext[:, self.contact_body_ids, 3:6].reshape(self.N, -1).clone()
+        from rl_infra.config.reward import torque_input_semantic
+        if torque_input_semantic(self.reward_config.zest) == "nominal_pd_demand":
+            torque = (
+                self.pd_kp * (self.ctrl[:, self.ai] - self.qpos[:, self.qi])
+                - self.pd_kd * self.qvel[:, self.vi]
+            )
+        else:
+            torque = self.actuator_force[:, self.ai]
         return RobotState(
             root_position_w=self.qpos[:, :3].clone(),
             root_orientation_wxyz=quat,
@@ -342,7 +354,7 @@ class MujocoWarpGo2Adapter:
             joint_position=self.qpos[:, self.qi].clone(),
             joint_velocity=self.qvel[:, self.vi].clone(),
             joint_acceleration=self.qacc[:, self.vi].clone(),
-            joint_torque=self.actuator_force[:, self.ai].clone(),
+            joint_torque=torque.clone(),
             base_contact_force_w=self.cfrc_ext[:, self.base_body_id, 3:6].clone(),
             foot_contact_force_w=foot_force,
         )

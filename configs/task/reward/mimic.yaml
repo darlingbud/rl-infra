@@ -18,7 +18,98 @@ zest:
   # 是绝对线速度在基座坐标中的表达，不减基座速度，不等于相对位置的时间导数。
   # 后者为 R_B^T*(v_F_world-v_B_world) - omega_B_in_B × r_BF，禁止混用。
   keybody_frame: base
-  # Explicit PD demand before actuator saturation; applied torque is also supported.
+  # Versioned physical input declarations: units, frames, source, sample time
+  # and validity are validated before training composition.
+  input_contract:
+    version: go2_reference_tracking_v1
+    joint_acceleration:
+      backend_native:
+        semantic: post_step_joint_acceleration
+        unit: rad/s^2
+        frame: policy_joint
+        source: robot_state_provider
+        sample_time: post_control_step
+        validity: after_first_control_step
+      control_transition_v1:
+        semantic: control_step_velocity_difference
+        unit: rad/s^2
+        frame: policy_joint
+        source: shared_reward_transition
+        sample_time: post_control_step
+        validity: after_first_control_step
+    joint_torque:
+      nominal_pd_demand:
+        semantic: nominal_pd_demand
+        unit: N*m
+        frame: policy_joint
+        source: backend_pd_controller_or_shared_reward_transition
+        sample_time: post_control_step
+        validity: after_first_control_step
+      applied_actuator_torque:
+        semantic: applied_actuator_torque
+        unit: N*m
+        frame: policy_joint
+        source: actuator_output_readback
+        sample_time: post_control_step
+        validity: physical_transition_only
+    foot_velocity_w:
+      semantic: absolute_keybody_linear_velocity
+      unit: m/s
+      frame: world
+      source: backend_keybody_kinematics
+      sample_time: post_control_step
+      validity: after_first_control_step
+    foot_contact_force_w:
+      semantic: keybody_contact_force
+      unit: N
+      frame: world
+      source: contact_sensor_or_predicted_state
+      sample_time: post_control_step
+      validity: after_first_control_step
+    joint_position:
+      semantic: current_policy_joint_position
+      unit: rad
+      frame: policy_joint
+      source: robot_state_provider
+      sample_time: post_control_step
+      validity: after_first_control_step
+    joint_velocity:
+      semantic: current_policy_joint_velocity
+      unit: rad/s
+      frame: policy_joint
+      source: robot_state_provider
+      sample_time: post_control_step
+      validity: after_first_control_step
+    previous_joint_velocity:
+      semantic: pre_transition_policy_joint_velocity
+      unit: rad/s
+      frame: policy_joint
+      source: transition_history
+      sample_time: pre_control_step
+      validity: after_first_control_step
+    pd_target:
+      semantic: held_pd_joint_position_target
+      unit: rad
+      frame: policy_joint
+      source: configured_action_target
+      sample_time: held_during_control_step
+      validity: after_first_control_step
+    pd_gains:
+      semantic: configured_pd_gains
+      unit: kp:N*m/rad,kd:N*m*s/rad
+      frame: policy_joint
+      source: robot_configuration
+      sample_time: run_configuration
+      validity: configuration_validated
+    rated_effort:
+      semantic: static_rated_joint_effort
+      unit: N*m
+      frame: policy_joint
+      source: robot_configuration
+      sample_time: run_configuration
+      validity: configuration_validated
+  # Legacy selector `computed` maps to the contract's nominal PD demand before
+  # actuator saturation; `applied` selects the separately declared readback.
   torque_source: computed
 terms:
   # 跟踪项：exp(-kappa * squared_error / effective_sigma^2)。

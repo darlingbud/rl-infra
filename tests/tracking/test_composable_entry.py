@@ -172,6 +172,9 @@ def test_registered_offline_task_and_backend_extend_the_public_ppo_composition()
         }),
         build_backend,
         sim_routes=frozenset({("mujoco", "warp")}),
+        real_reward_inputs=frozenset({
+            "joint_acceleration", "nominal_pd_demand",
+        }),
     ))
 
     composition = compose_training(config, registry=registry)
