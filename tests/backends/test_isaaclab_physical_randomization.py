@@ -1,4 +1,5 @@
 import multiprocessing
+import json
 import os
 from pathlib import Path
 import traceback
@@ -25,8 +26,8 @@ def _run_isaac_physical_randomization_acceptance(tmp_path, result_path):
             "train.num_envs=3",
             "randomization.enabled=true",
             "randomization.dynamics.mass_scale=[0.9,1.1]",
-            "randomization.dynamics.static_friction=[0.7,0.7]",
-            "randomization.dynamics.dynamic_friction=[0.7,0.7]",
+            "randomization.dynamics.static_friction=[0.6,1.0]",
+            "randomization.dynamics.dynamic_friction=[0.6,1.0]",
             "randomization.dynamics.restitution=[0,0]",
             "randomization.base_com_offset.x=[-0.02,0.02]",
             "randomization.base_com_offset.y=[0,0]",
@@ -51,6 +52,30 @@ def _run_isaac_physical_randomization_acceptance(tmp_path, result_path):
         )
         env = JointReferenceEnv(config, experiment.config, motion, asset)
         ids = torch.tensor([0, 2], device=env.device)
+        material_before = env.dr.material_randomization_state()
+        material_count = material_before.shape[1]
+        material_sample = torch.stack((
+            torch.tensor([[0.6, 0.6, 0.0]]).expand(material_count, -1),
+            torch.tensor([[1.0, 1.0, 0.0]]).expand(material_count, -1),
+        )).to(env.device)
+        material_after = env.dr.apply_material_randomization(ids, material_sample)
+        torch.testing.assert_close(
+            material_after[0],
+            torch.tensor([0.6, 0.6, 0.0], device=env.device)
+            .expand(material_count, -1),
+            rtol=1e-5, atol=1e-6,
+        )
+        torch.testing.assert_close(
+            material_after[1],
+            torch.tensor([1.0, 1.0, 0.0], device=env.device)
+            .expand(material_count, -1),
+            rtol=1e-5, atol=1e-6,
+        )
+        torch.testing.assert_close(
+            env.dr.material_randomization_state()[1],
+            material_before[1], rtol=1e-5, atol=1e-6,
+        )
+
         sample = PhysicalRandomizationSample(
             body_names=env.dr.canonical_body_names,
             mass_scale=torch.stack((
@@ -99,7 +124,13 @@ def _run_isaac_physical_randomization_acceptance(tmp_path, result_path):
             torch.full_like(after["damping_nm_s_rad"][0], 0.8 / 1.2),
             rtol=1e-6, atol=1e-6,
         )
-        Path(result_path).write_text("passed\n", encoding="utf-8")
+        Path(result_path).write_text(json.dumps({
+            "status": "passed",
+            "material_sample": material_sample.cpu().tolist(),
+            "material_readback": material_after.cpu().tolist(),
+            "unselected_environment_readback":
+                env.dr.material_randomization_state()[1].cpu().tolist(),
+        }, indent=2) + "\n", encoding="utf-8")
     except BaseException:
         Path(result_path).write_text(traceback.format_exc(), encoding="utf-8")
         raise
@@ -114,7 +145,7 @@ def _run_isaac_physical_randomization_acceptance(tmp_path, result_path):
     reason="explicit Isaac Lab/PhysX physical-randomization acceptance test",
 )
 def test_real_isaac_applies_shared_physical_sample_per_environment(tmp_path):
-    marker = tmp_path / "isaac-physical-randomization-result.txt"
+    marker = tmp_path / "isaac-physical-randomization-result.json"
     process = multiprocessing.get_context("spawn").Process(
         target=_run_isaac_physical_randomization_acceptance,
         args=(str(tmp_path), str(marker)),
@@ -126,4 +157,11 @@ def test_real_isaac_applies_shared_physical_sample_per_environment(tmp_path):
         process.join()
         pytest.fail("bounded Isaac Lab physical-randomization acceptance timed out")
     assert marker.is_file(), f"Isaac Lab acceptance child exited {process.exitcode} without evidence"
-    assert marker.read_text(encoding="utf-8") == "passed\n"
+    evidence = json.loads(marker.read_text(encoding="utf-8"))
+    assert evidence["status"] == "passed"
+    assert len(evidence["material_sample"]) == 2
+    torch.testing.assert_close(
+        torch.tensor(evidence["material_readback"]),
+        torch.tensor(evidence["material_sample"]),
+        rtol=1e-5, atol=1e-6,
+    )

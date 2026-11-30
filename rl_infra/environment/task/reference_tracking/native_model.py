@@ -62,6 +62,24 @@ def build_native_model(manifest_path, output, *, robot, sim):
             forcelimited='true', forcerange=f"{-cfg['effort'][i]} {cfg['effort'][i]}")
     # Native visual geoms remain noncolliding. For the explicitly disabled
     # self-collision variant only, preserve robot-vs-floor contact masks.
+    if getattr(sim, "randomize_materials", False):
+        # Higher priority makes MuJoCo use the robot shape's mapped sliding
+        # coefficient rather than combining it with the world-floor default.
+        from rl_infra.learning.dr.material import (
+            MUJOCO_DEFAULT_SLIDING_FRICTION,
+            MUJOCO_RANDOMIZED_ROBOT_PRIORITY,
+            MUJOCO_WORLD_PRIORITY,
+        )
+        for geom in root.findall(".//body//geom"):
+            if geom.get("contype", "1") != "0" or geom.get("conaffinity", "1") != "0":
+                geom.set("priority", str(MUJOCO_RANDOMIZED_ROBOT_PRIORITY))
+        floor = root.find('.//worldbody/geom[@name="floor"]')
+        if floor is not None:
+            floor.set("priority", str(MUJOCO_WORLD_PRIORITY))
+            floor.set(
+                "friction",
+                f"{MUJOCO_DEFAULT_SLIDING_FRICTION} 0.005 0.0001",
+            )
     if not sim.self_collisions:
         for geom in root.findall('.//body//geom'):
             if geom.get('contype','1') == '0' and geom.get('conaffinity','1') == '0':

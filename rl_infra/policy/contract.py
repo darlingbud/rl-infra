@@ -65,11 +65,13 @@ def interface(config, joint_names, topology=None):
                      'tracking_rewards':{'names':list(tracking_names(config.reward)),
                                          'values':'unweighted exponential kernels, no dt'},
                      'task_phase':'current clip phase normalized by clip period',
-                     'materials':(
-                         'each MuJoCo collision geom: sliding friction duplicated as static/dynamic; '
-                         'MuJoCo has no independent restitution parameter'
-                         if topology and topology['shape_order'] == 'MuJoCo collision geom id'
-                         else 'each PhysX shape: static friction, dynamic friction, restitution'),
+                      'materials':(
+                          'each MuJoCo robot collision geom: one sliding coefficient mapped from '
+                          'the PhysX robot/ground effective friction using the configured PhysX '
+                          'combine rule; reported as equal static/dynamic, restitution=0; '
+                          'world-floor friction stays nominal, self-contact calibration is not claimed'
+                          if topology and topology['shape_order'] == 'MuJoCo collision geom id'
+                          else 'each PhysX shape: static friction, dynamic friction, restitution'),
                      'actor_noise':'DR Gaussian noise before history insertion; Critic clean',
                      'reference_rotation_error_6d':
                          'Critic-only privileged [R(q_actual^-1*q_reference)x, R(q_actual^-1*q_reference)z]'},

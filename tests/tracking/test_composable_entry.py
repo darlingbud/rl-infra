@@ -480,11 +480,17 @@ def test_preflight_accepts_each_declared_disturbance_semantic(
 def test_warp_preflight_names_the_selected_unsupported_randomization_item():
     from rl_infra.config.runtime import ConfigurationError, compose_experiment
 
-    with pytest.raises(ConfigurationError, match="randomization:material"):
+    with pytest.raises(ConfigurationError, match="randomization:restitution"):
         compose_experiment(".", [
             "experiment=ppo_go2_shared_warp",
             "randomization.enabled=true",
             "randomization.dynamics.mass_scale=[0.9,1.1]",
+            "randomization.dynamics.static_friction=[0.7,0.9]",
+            "randomization.dynamics.dynamic_friction=[0.7,0.9]",
+            "randomization.dynamics.restitution=[0,0.2]",
+            "randomization.external_disturbance.vxy_m_s=0",
+            "randomization.foot_force.enabled=false",
+            "randomization.observation_noise.enabled=false",
         ])
 
 
