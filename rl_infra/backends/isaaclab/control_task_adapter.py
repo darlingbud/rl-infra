@@ -212,7 +212,8 @@ class IsaacLabGo2Adapter:
             termination_kind=self.c.termination.kind)
 
     def observations(self,s,clock,last,context,tracking,*,history_state=None,
-                     advance_history=False,return_history=False):
+                     advance_history=False,return_history=False,
+                     apply_observation_noise=True):
         e=self.env
         state=self.named_state(s)
         bf,ff=state.base_contact_force_w,state.foot_contact_force_w
@@ -226,8 +227,15 @@ class IsaacLabGo2Adapter:
         fields=self.shared_task.observations(
             state,ref,history_value(last,self.c.action),fp,fv,bf,
             ff.reshape(-1,4,3),tracking,phase,context_fields)
+        randomization = getattr(self.env, 'dr', None)
+        strength = getattr(randomization, 'env_strength', 1.0)
+        actor_fields = (
+            self.shared_task.actor_observations(fields, strength=strength)
+            if apply_observation_noise else fields
+        )
         organized,updated_history=self.observation_assembler.assemble_with_history(
-            {'actor':fields,'critic':fields},history_state,advance_history=advance_history)
+            {'actor':actor_fields,'critic':fields},history_state,
+            advance_history=advance_history)
         if return_history:
             return organized['actor'],organized['critic'],updated_history
         return organized['actor'],organized['critic']
@@ -249,8 +257,21 @@ class TransitionObserver:
         e=self.task.env
         actor,critic=self.task.observations(self.task.capture(),self.task.clock(),
             e.raw,self.task.context(),e.tracking_rewards,
-            history_state=e.observation_assembler.snapshot())
-        ae=(actor-observations['policy']).abs().max().item()
+            history_state=e.observation_assembler.snapshot(),
+            apply_observation_noise=False)
+        actor_difference = actor - observations['policy']
+        randomization = self.task.c.randomization
+        noise = randomization.observation_noise
+        if randomization.enabled and noise.enabled:
+            # The live actor is intentionally perturbed. Keep parity strict on
+            # every other policy field while excluding only selected noisy terms.
+            allowed = torch.zeros_like(actor_difference, dtype=torch.bool)
+            for entry in self.task.observation_assembler.layouts['actor']['terms']:
+                if noise.std.get(entry['name'], 0.) > 0:
+                    start, end = entry['offset'], entry['offset'] + entry['length']
+                    allowed[:, start:end] = True
+            actor_difference = actor_difference.masked_fill(allowed, 0)
+        ae=actor_difference.abs().max().item()
         ce=(critic-observations['critic']).abs().max().item()
         self.max_actor_error=max(self.max_actor_error,ae)
         self.max_critic_error=max(self.max_critic_error,ce)
@@ -280,7 +301,8 @@ class TransitionObserver:
             if survival is not None:
                 predicted=predicted+(failed.float()-env._metric_failed.float())*survival.weight*env.step_dt
         _,critic,_=self.task.observations(s,clock,env.raw,context,env.tracking_rewards,
-            history_state=env.observation_assembler.snapshot(),advance_history=True,return_history=True)
+            history_state=env.observation_assembler.snapshot(),advance_history=True,
+            return_history=True,apply_observation_noise=False)
         fp,_,_=self.task.bodies(s)
         foot_error=(fp-(env.robot.data.body_link_pos_w[:,env.keybody_ids]-env.scene.env_origins[:,None])).abs().max().item()
         reward_error=(predicted-reward).abs().max().item()

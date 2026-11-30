@@ -100,6 +100,11 @@ def _selected_capabilities(config):
         task_selected.add("domain_randomization")
         backend_selected.update(
             f"randomization:{item}" for item in randomization_items)
+        if "observation_noise" in randomization_items:
+            task_selected.add("observation_noise")
+            if _value(config, "algorithm.name") == "supermimic":
+                task_selected.add("predicted_observation_noise")
+                backend_selected.add("predicted_observation_noise")
     if _value(config, "assistive_wrench.enabled", False):
         task_selected.add("assistive_wrench")
         backend_selected.add("assistive_wrench")
@@ -359,6 +364,8 @@ def _make_default_registry():
         capabilities=frozenset({
             "real_task_computation",
             "predicted_task_computation",
+            "observation_noise",
+            "predicted_observation_noise",
             "domain_randomization",
             "initialization:reference_state",
             "start_mode:adaptive",
@@ -409,12 +416,16 @@ def _make_default_registry():
         f"randomization:{item}" for item in (
             "mass_inertia", "center_of_mass", "pd_gains",
             "planar_velocity_impulse", "foot_force", "base_torque",
+            "observation_noise",
         ))
-    # Material calibration and actor noise stay unavailable on Warp until
+    # Material calibration stays unavailable on Warp until
     # their separate semantics have an implementation and evidence.
     registry.register_backend(BackendRegistration(
         "isaaclab",
-        frozenset({"real_interaction"}) | reset_capabilities | isaac_randomization,
+        frozenset({
+            "real_interaction",
+            "predicted_observation_noise",
+        }) | reset_capabilities | isaac_randomization,
         _build_isaac,
         validate_config=_isaac_config,
         validate_inputs=_isaac_inputs,
@@ -433,7 +444,10 @@ def _make_default_registry():
     ))
     registry.register_backend(BackendRegistration(
         "mujoco_warp",
-        frozenset({"real_interaction"}) | reset_capabilities | warp_randomization,
+        frozenset({
+            "real_interaction",
+            "predicted_observation_noise",
+        }) | reset_capabilities | warp_randomization,
         _build_warp,
         validate_config=_warp_config,
         validate_inputs=_warp_inputs,

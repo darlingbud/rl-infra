@@ -76,7 +76,11 @@ def train(experiment, args, preflight_result):
             },
             "action_application": "shared residual action_target -> native MuJoCo IdealPD target",
             "reset": "shared RSI reference state; raw and executed action history zeroed",
-            "randomization": "unsupported when enabled; rejected before model construction",
+            "randomization": (
+                "per-item capability preflight; selected physical samples are applied, "
+                "and actor-only Gaussian observation noise is shared by real and "
+                "predicted observations"
+            ),
             "resume_physics": "fresh episodes; learner, RSI, and RNG restored",
         })
 

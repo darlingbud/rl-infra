@@ -168,6 +168,7 @@ class MujocoWarpGo2Adapter:
             self.c.task, self.c.termination, termination_kind=self.c.termination.kind,
             base_index=self.base_index, keybody_indices=self.foot_reference_indices,
             contact_indices=self.contact_reference_indices,
+            randomization_config=self.c.randomization,
         )
 
         self.clip_ids = torch.zeros(self.N, device=self.device, dtype=torch.long)
@@ -372,13 +373,27 @@ class MujocoWarpGo2Adapter:
         ), dim=-1).flatten()
         stiffness = self.pd_kp.clone()
         damping = self.pd_kd.clone()
+        from rl_infra.environment.task.reference_tracking.task import (
+            OBSERVATION_NOISE_ORDER,
+        )
+        noise = self.c.randomization.observation_noise
+        noise_std = torch.tensor(
+            [
+                noise.std[name]
+                if self.c.randomization.enabled and noise.enabled else 0.
+                for name in OBSERVATION_NOISE_ORDER
+            ],
+            device=self.device,
+        ).expand(self.N, -1).clone()
+        randomization_strength = torch.full(
+            (self.N, 1), float(self.c.randomization.enabled), device=self.device)
         zeros = {
             "dr_base_com_offset_b": torch.zeros(self.N, 3, device=self.device),
             "dr_applied_base_delta_v_xy_w": torch.zeros(self.N, 2, device=self.device),
             "dr_applied_foot_forces_w": torch.zeros(
                 self.N, 3 * len(self.c.robot.keybody_names), device=self.device),
-            "dr_observation_noise_std": torch.zeros(self.N, 4, device=self.device),
-            "dr_strength": torch.zeros(self.N, 1, device=self.device),
+            "dr_observation_noise_std": noise_std,
+            "dr_strength": randomization_strength,
         }
         values = {
             "dr_link_masses": masses.expand(self.N, nbody).clone(),
@@ -615,8 +630,9 @@ class MujocoWarpGo2Adapter:
     def _task_observations(self, state, clock, last_action, context, tracking,
                            *, advance_history=False):
         fields = self._observation_fields(state, clock, last_action, context, tracking)
+        actor_fields = self.shared_task.actor_observations(fields)
         organized = self.observation_assembler.assemble(
-            {"actor": fields, "critic": fields}, self.common_step_counter)
+            {"actor": actor_fields, "critic": fields}, self.common_step_counter)
         return {"policy": organized["actor"], "critic": organized["critic"]}
 
     def with_tracking_position(self, observations, position_xy):
@@ -655,8 +671,9 @@ class MujocoWarpGo2Adapter:
                      advance_history=False, return_history=False):
         if history_state is not None:
             fields = self._observation_fields(state, clock, last, context, tracking)
+            actor_fields = self.shared_task.actor_observations(fields)
             organized, updated_history = self.observation_assembler.assemble_with_history(
-                {"actor": fields, "critic": fields},
+                {"actor": actor_fields, "critic": fields},
                 history_state, advance_history=advance_history,
             )
             if return_history:
@@ -664,8 +681,9 @@ class MujocoWarpGo2Adapter:
             return organized["actor"], organized["critic"]
         if not self.observation_assembler.histories:
             fields = self._observation_fields(state, clock, last, context, tracking)
+            actor_fields = self.shared_task.actor_observations(fields)
             organized, _ = self.observation_assembler.assemble_with_history(
-                {"actor": fields, "critic": fields})
+                {"actor": actor_fields, "critic": fields})
             if return_history:
                 return organized["actor"], organized["critic"], {}
             return organized["actor"], organized["critic"]

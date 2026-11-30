@@ -287,6 +287,84 @@ def test_unimplemented_capabilities_and_amp_fail_before_backend_startup(config, 
     assert startup == []
 
 
+@pytest.mark.parametrize(
+    ("algorithm", "backend_capabilities", "expected_error"),
+    [
+        (
+            "mimic_ppo",
+            frozenset({"randomization:observation_noise"}),
+            None,
+        ),
+        ("mimic_ppo", frozenset(), "randomization:observation_noise"),
+        (
+            "supermimic",
+            frozenset({"randomization:observation_noise"}),
+            "predicted_observation_noise",
+        ),
+    ],
+)
+def test_observation_noise_capabilities_are_preflighted_before_backend_startup(
+    algorithm, backend_capabilities, expected_error
+):
+    from rl_infra.learning.runtime.composition import (
+        BackendRegistration,
+        CompositionRegistry,
+        LearningRouteRegistration,
+        TaskRegistration,
+        preflight_training,
+    )
+
+    config = SimpleNamespace(
+        task=SimpleNamespace(provider="tracking"),
+        algorithm=SimpleNamespace(name=algorithm),
+        sim=SimpleNamespace(backend="fake"),
+        randomization=SimpleNamespace(
+            enabled=True,
+            observation_noise=SimpleNamespace(
+                enabled=True,
+                std={
+                    "torso_ang_vel_b": 0.1,
+                    "torso_gravity_b": 0.015,
+                    "joint_pos": 0.005,
+                    "joint_vel": 0.25,
+                },
+            ),
+        ),
+    )
+    startup = []
+    registry = CompositionRegistry()
+    registry.register_task(TaskRegistration(
+        "tracking",
+        frozenset({
+            "real_task_computation", "predicted_task_computation",
+            "domain_randomization", "observation_noise",
+            "predicted_observation_noise",
+        }),
+        frozenset(),
+        lambda *_args: object(),
+    ))
+    route_requires = (
+        frozenset({"real_task_computation", "predicted_task_computation"})
+        if algorithm == "supermimic" else frozenset({"real_task_computation"})
+    )
+    registry.register_learning_route(LearningRouteRegistration(
+        algorithm, route_requires, frozenset({"real_interaction"}),
+        lambda *_args: object(),
+    ))
+    registry.register_backend(BackendRegistration(
+        "fake",
+        frozenset({"real_interaction"}) | backend_capabilities,
+        lambda *_args, **_kwargs: startup.append("started"),
+    ))
+
+    if expected_error:
+        with pytest.raises(ValueError, match=expected_error):
+            preflight_training(config, registry=registry)
+    else:
+        preflight_training(config, registry=registry)
+    assert startup == []
+
+
 def test_amp_style_reward_has_a_separate_unimplemented_registration_slot():
     from rl_infra.learning.runtime.composition import (
         AMP_STYLE_REWARD,
@@ -410,26 +488,29 @@ def test_warp_preflight_names_the_selected_unsupported_randomization_item():
         ])
 
 
-def test_warp_preflight_rejects_observation_noise_without_rejecting_physical_dr():
-    from rl_infra.config.runtime import ConfigurationError, compose_experiment
+def test_warp_preflight_accepts_shared_observation_noise_with_supported_physical_items():
+    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.learning.runtime.composition import preflight_training
 
-    with pytest.raises(ConfigurationError, match="randomization:observation_noise"):
-        compose_experiment(".", [
-            "experiment=ppo_go2_shared_warp",
-            "randomization.enabled=true",
-            "randomization.dynamics.mass_scale=[0.9,1.1]",
-            "randomization.dynamics.static_friction=[0.7,0.7]",
-            "randomization.dynamics.dynamic_friction=[0.7,0.7]",
-            "randomization.dynamics.restitution=[0,0]",
-            "randomization.base_com_offset.x=[-0.02,0.02]",
-            "randomization.base_com_offset.y=[0,0]",
-            "randomization.base_com_offset.z=[0,0]",
-            "randomization.actuator.stiffness_scale=[0.9,1.1]",
-            "randomization.actuator.damping_scale=[0.9,1.1]",
-            "randomization.external_disturbance.vxy_m_s=0",
-            "randomization.foot_force.enabled=false",
-            "randomization.observation_noise.enabled=true",
-        ])
+    experiment = compose_experiment(".", [
+        "experiment=ppo_go2_shared_warp",
+        "randomization.enabled=true",
+        "randomization.dynamics.mass_scale=[0.9,1.1]",
+        "randomization.dynamics.static_friction=[0.7,0.7]",
+        "randomization.dynamics.dynamic_friction=[0.7,0.7]",
+        "randomization.dynamics.restitution=[0,0]",
+        "randomization.base_com_offset.x=[-0.02,0.02]",
+        "randomization.base_com_offset.y=[0,0]",
+        "randomization.base_com_offset.z=[0,0]",
+        "randomization.actuator.stiffness_scale=[0.9,1.1]",
+        "randomization.actuator.damping_scale=[0.9,1.1]",
+        "randomization.external_disturbance.vxy_m_s=0",
+        "randomization.foot_force.enabled=false",
+        "randomization.observation_noise.enabled=true",
+    ])
+
+    plan = preflight_training(experiment.config)
+    assert plan.backend.name == "mujoco_warp"
 
 
 def test_legacy_tracking_shared_go2_entry_is_rejected_before_resource_or_simulator_start():
