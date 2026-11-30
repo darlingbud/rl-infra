@@ -461,8 +461,8 @@ def test_real_warp_applies_shared_physical_sample_per_environment_and_resamples_
         "train.steps_per_env=4",
         "randomization.enabled=true",
         "randomization.dynamics.mass_scale=[0.9,1.1]",
-        "randomization.dynamics.static_friction=[0.7,0.7]",
-        "randomization.dynamics.dynamic_friction=[0.7,0.7]",
+        "randomization.dynamics.static_friction=[0.6,1.0]",
+        "randomization.dynamics.dynamic_friction=[0.6,1.0]",
         "randomization.dynamics.restitution=[0,0]",
         "randomization.base_com_offset.x=[-0.02,0.02]",
         "randomization.base_com_offset.y=[0,0]",
@@ -472,6 +472,7 @@ def test_real_warp_applies_shared_physical_sample_per_environment_and_resamples_
         "randomization.external_disturbance.vxy_m_s=0",
         "randomization.foot_force.enabled=false",
         "randomization.observation_noise.enabled=false",
+        "sim.self_collisions=false",
     ])
     motion, robot_asset, _, _ = preflight(experiment)
     composition = compose_training(
@@ -540,10 +541,63 @@ def test_real_warp_applies_shared_physical_sample_per_environment_and_resamples_
         for name in after:
             torch.testing.assert_close(after[name][1], before[name][1])
 
+        material_before = backend.material_randomization_state()
+        shape_count = material_before.shape[1]
+        material_sample = torch.stack((
+            torch.tensor([[0.6, 0.6, 0.0]]).expand(shape_count, -1),
+            torch.tensor([[1.0, 1.0, 0.0]]).expand(shape_count, -1),
+        )).to(backend.device)
+        material_after = backend.apply_material_randomization(ids, material_sample)
+        torch.testing.assert_close(
+            material_after[0], torch.tensor([0.48, 0.48, 0.0], device=backend.device)
+            .expand(shape_count, -1), rtol=1e-6, atol=1e-7,
+        )
+        torch.testing.assert_close(
+            material_after[1], torch.tensor([0.8, 0.8, 0.0], device=backend.device)
+            .expand(shape_count, -1), rtol=1e-6, atol=1e-7,
+        )
+        torch.testing.assert_close(
+            backend.material_randomization_state()[1],
+            material_before[1], rtol=1e-6, atol=1e-7,
+        )
+        collision_positions = [
+            backend.collision_geom_ids.index(geom_id)
+            for geom_id in backend.material_geom_ids
+        ]
+        context_materials = backend.context["dr_shape_materials"].reshape(
+            backend.N, len(backend.collision_geom_ids), 3)
+        torch.testing.assert_close(
+            context_materials[ids][:, collision_positions],
+            material_after, rtol=1e-6, atol=1e-7,
+        )
+
+        unsupported_static_dynamic = material_sample.clone()
+        unsupported_static_dynamic[0, :, 1] += 0.1
+        with pytest.raises(ValueError, match="independent static and dynamic"):
+            backend.apply_material_randomization(ids, unsupported_static_dynamic)
+        unsupported_restitution = material_sample.clone()
+        unsupported_restitution[0, :, 2] = 0.1
+        with pytest.raises(ValueError, match="independent restitution"):
+            backend.apply_material_randomization(ids, unsupported_restitution)
+        torch.testing.assert_close(
+            backend.material_randomization_state()[ids], material_after,
+            rtol=1e-6, atol=1e-7,
+        )
+
         prior_reset = after["mass_kg"][0].clone()
         backend.reset()
         torch.cuda.synchronize()
         reset_state = backend.physical_randomization_state()
         assert not torch.equal(reset_state["mass_kg"][0], prior_reset)
+        reset_materials = backend.material_randomization_state()
+        assert bool(((reset_materials[..., 0] >= 0.48)
+                     & (reset_materials[..., 0] <= 0.8)).all())
+        assert not torch.equal(reset_materials[0], material_after[0])
+        context_materials = backend.context["dr_shape_materials"].reshape(
+            backend.N, len(backend.collision_geom_ids), 3)
+        torch.testing.assert_close(
+            context_materials[:, collision_positions],
+            reset_materials, rtol=1e-6, atol=1e-7,
+        )
     finally:
         backend.close()

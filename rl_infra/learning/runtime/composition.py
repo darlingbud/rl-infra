@@ -299,6 +299,52 @@ def _isaac_config(config):
 def _warp_config(config):
     if _value(config, "runtime") != "go2_shared":
         raise ValueError("MuJoCo Warp Go2 composition requires the go2_shared runtime")
+    from rl_infra.config.randomization import selected_randomization_items
+    randomization = _value(config, "randomization")
+    if "material" in selected_randomization_items(randomization):
+        dynamics = _value(randomization, "dynamics")
+        static = list(_value(dynamics, "static_friction"))
+        dynamic = list(_value(dynamics, "dynamic_friction"))
+        restitution = list(_value(dynamics, "restitution"))
+        if static != dynamic:
+            raise ValueError(
+                "MuJoCo Warp randomization:material cannot represent independent "
+                "static and dynamic friction ranges; configure identical ranges"
+            )
+        if restitution != [0.0, 0.0]:
+            raise ValueError(
+                "MuJoCo Warp randomization:restitution is unsupported: its "
+                "contact model has no independent restitution coefficient"
+            )
+        sim = _value(config, "sim")
+        if bool(_value(sim, "self_collisions")):
+            raise ValueError(
+                "MuJoCo Warp randomization:material is calibrated only for "
+                "robot/world-floor contacts; robot self-collision material "
+                "combination is unsupported"
+            )
+        mimic_rigid = bool(_value(
+            _value(sim, "robot.models.isaaclab"), "mimic_rigid_properties"))
+        ground_friction = (
+            float(_value(sim, "friction")) if mimic_rigid else 0.5
+        )
+        ground_mode = (
+            str(_value(sim, "material_combine_mode"))
+            if mimic_rigid else "average"
+        )
+        import torch
+        from rl_infra.learning.dr.material import map_physx_friction_to_mujoco_sliding
+        endpoints = torch.tensor(static, dtype=torch.float64)
+        mapped = map_physx_friction_to_mujoco_sliding(
+            endpoints, physx_ground_friction=ground_friction,
+            robot_combine_mode=str(_value(sim, "material_combine_mode")),
+            ground_combine_mode=ground_mode,
+        )
+        if torch.isclose(mapped[0], mapped[1], rtol=0, atol=1e-12):
+            raise ValueError(
+                "MuJoCo Warp randomization:material mapping would make the selected friction "
+                "randomization physically constant under the configured PhysX combine mode"
+            )
 
 
 def _isaac_inputs(config, *, env=None, observations=None, **_):
@@ -407,10 +453,9 @@ def _make_default_registry():
         ))
     warp_randomization = frozenset(
         f"randomization:{item}" for item in (
-            "mass_inertia", "center_of_mass", "pd_gains",
+            "mass_inertia", "center_of_mass", "pd_gains", "material",
         ))
-    # Material calibration, disturbances and actor noise stay unavailable on
-    # Warp until their separate semantics have an implementation and evidence.
+    # Unsupported disturbances and actor noise stay unavailable on Warp.
     registry.register_backend(BackendRegistration(
         "isaaclab",
         frozenset({"real_interaction"}) | reset_capabilities | isaac_randomization,

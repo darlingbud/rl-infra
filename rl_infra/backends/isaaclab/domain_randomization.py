@@ -6,6 +6,11 @@ from rl_infra.learning.dr.physical import (
     sample_physical_parameters,
     validate_physical_sample,
 )
+from rl_infra.learning.dr.material import (
+    MATERIAL_PALETTE_SIZE,
+    sample_material_assignments,
+    sample_material_palette,
+)
 from rl_infra.learning.dr.sampling import sample
 from rl_infra.learning.dr.foot_force import FootForcePulses
 
@@ -65,9 +70,13 @@ class DomainRandomization:
         if self.torque_pulses is not None:
             self.wrench_forces = torch.zeros(env.num_envs, 5, 3, device=env.device)
             self.wrench_torques = torch.zeros_like(self.wrench_forces)
-        # Bounded material palette: 64 sampled materials at full strength.
-        self.palette = torch.stack([sample(self.config.dynamics[key],1.,(64,),'cpu')
-                                    for key in ('static_friction','dynamic_friction','restitution')],dim=-1) if "material" in self.items else None
+        # One shared, bounded 64-entry palette; reset assigns entries with
+        # replacement independently to every PhysX material-property slot.
+        self.material_palette = (
+            sample_material_palette(
+                self.config, palette_size=MATERIAL_PALETTE_SIZE, device="cpu")
+            if "material" in self.items else None
+        )
         self.noise_std = torch.tensor([self.config.observation_noise.std[n] for n in NOISE_ORDER],device=env.device)
         self.actual_noise_std = torch.zeros(env.num_envs,4,device=env.device)
         self.force_torque = torch.zeros(env.num_envs,4,3,device=env.device) if self.pulses else None
@@ -200,6 +209,41 @@ class DomainRandomization:
             "damping_nm_s_rad": damping[:, self.env.joint_ids],
         }
 
+    def material_randomization_state(self, ids=None):
+        """Read back per-shape PhysX properties in static/dynamic/restitution order."""
+        ids = (torch.arange(self.env.num_envs, device=self.env.device) if ids is None
+               else torch.as_tensor(ids, device=self.env.device, dtype=torch.long))
+        cpu_ids = ids.to(device="cpu", dtype=torch.long)
+        properties = self.view.get_material_properties()[cpu_ids].reshape(
+            len(ids), -1, 3)
+        return properties.to(self.env.device)
+
+    def apply_material_randomization(self, ids, material_properties):
+        """Apply and read back explicit per-environment, per-shape material values."""
+        ids = torch.as_tensor(ids, device=self.env.device, dtype=torch.long)
+        if not len(ids):
+            return self.material_randomization_state(ids)
+        cpu_ids = ids.to(device="cpu", dtype=torch.long)
+        nominal = self.nominal["material_properties"][cpu_ids]
+        expected_shape = (len(ids), nominal.numel() // (len(ids) * 3), 3)
+        if (not isinstance(material_properties, torch.Tensor)
+                or tuple(material_properties.shape) != expected_shape
+                or not bool(torch.isfinite(material_properties).all())):
+            raise ValueError(
+                "Material sample must be finite and match selected environments/shapes")
+        values = material_properties.to(device="cpu", dtype=nominal.dtype).reshape_as(nominal)
+        self.physical["material_properties"][cpu_ids] = values
+        self.view.set_material_properties(self.physical["material_properties"], cpu_ids)
+        actual = self.material_randomization_state(ids)
+        if not torch.allclose(
+            actual, material_properties.to(self.env.device),
+            rtol=1e-5, atol=1e-6,
+        ):
+            raise RuntimeError(
+                "Isaac Lab did not apply/read back randomized material_properties")
+        self.privileged["dr_shape_materials"][ids] = actual.flatten(1)
+        return actual
+
     def reset(self, ids):
         if not len(ids):
             return
@@ -217,23 +261,20 @@ class DomainRandomization:
         physical_sample = sample_physical_parameters(
             c, n, body_names=self.canonical_body_names,
             joint_count=len(c.robot.joint_names), device="cpu")
-        if "material" in self.items:
-            nominal_material = self.nominal['material_properties'][cpu_ids]
-            buckets = torch.randint(len(self.palette),nominal_material.shape[:-1],device='cpu')
-            materials = nominal_material+s*(self.palette[buckets]-nominal_material)
-            self.physical["material_properties"][cpu_ids] = materials
-            self.view.set_material_properties(
-                self.physical["material_properties"], cpu_ids)
-            actual_materials = self.view.get_material_properties()[cpu_ids]
-            if not torch.allclose(
-                actual_materials, materials, rtol=1e-5, atol=1e-6,
-            ):
-                raise RuntimeError(
-                    "Isaac Lab did not apply/read back randomized material_properties")
+        if self.material_palette is not None:
+            nominal_material = self.nominal["material_properties"][cpu_ids]
+            nominal_shapes = nominal_material.reshape(n, -1, 3)
+            sampled_materials = sample_material_assignments(
+                self.material_palette, count=n,
+                shape_count=nominal_shapes.shape[1],
+            )
+            materials = nominal_shapes + s * (sampled_materials - nominal_shapes)
+            self.apply_material_randomization(ids, materials)
         else:
             materials = self.nominal['material_properties'][cpu_ids]
         self.apply_physical_randomization(ids, physical_sample)
-        self.privileged['dr_shape_materials'][ids] = materials.flatten(1).to(env.device)
+        if self.material_palette is None:
+            self.privileged['dr_shape_materials'][ids] = materials.flatten(1).to(env.device)
         if "planar_velocity_impulse" in self.items:
             self.push_wait[ids] = sample(c.external_disturbance.interval_s,1.,(n,),env.device)
         else:

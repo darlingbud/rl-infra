@@ -22,6 +22,12 @@ from rl_infra.learning.initialization.sampling import (
 )
 from rl_infra.learning.reward.tracking import evaluate
 from rl_infra.environment.robot.foot_kinematics import FootKinematics
+from rl_infra.learning.dr.material import (
+    MATERIAL_PALETTE_SIZE,
+    map_physx_friction_to_mujoco_sliding,
+    sample_material_assignments,
+    sample_material_palette,
+)
 
 
 class MujocoWarpGo2Adapter:
@@ -30,6 +36,12 @@ class MujocoWarpGo2Adapter:
     def __init__(self, config, motion, model_manifest, output_dir, *,
                  robot_asset=None, kinematics_urdf=None):
         self.c = config
+        mimic_rigid = bool(
+            config.sim.robot.models.isaaclab.mimic_rigid_properties)
+        self._physx_ground_friction = (
+            float(config.sim.friction) if mimic_rigid else 0.5)
+        self._physx_ground_combine_mode = (
+            str(config.sim.material_combine_mode) if mimic_rigid else "average")
         self.motion = motion
         self.device = torch.device(config.machine.device)
         self.warp_device = str(self.device)
@@ -62,6 +74,10 @@ class MujocoWarpGo2Adapter:
         if self.mapping.base_qpos != 0 or self.mapping.base_qvel != 0:
             raise ValueError("MuJoCo Warp Go2 requires a free base at generalized coordinates zero")
         self.cpu_model = model
+        self.material_geom_ids = tuple(
+            geom_id for geom_id in self.collision_geom_ids
+            if int(model.geom_bodyid[geom_id]) != 0
+        )
         self.qi, self.vi, self.ai = (
             self.mapping.torch_indices(self.device)[key]
             for key in ("qpos_indices", "qvel_indices", "actuator_ids")
@@ -87,6 +103,13 @@ class MujocoWarpGo2Adapter:
             mujoco.mj_forward(model, initial)
             self.data = mjw.put_data(model, initial, nworld=self.N, nconmax=128, njmax=768)
         self._initialize_physical_model_fields()
+        self.material_palette = (
+            sample_material_palette(
+                config.randomization, palette_size=MATERIAL_PALETTE_SIZE,
+                device="cpu",
+            )
+            if "material" in self.randomization_items else None
+        )
         self.qpos, self.qvel, self.qacc, self.ctrl, self.actuator_force = (
             wp.to_torch(value) for value in (
                 self.data.qpos, self.data.qvel, self.data.qacc,
@@ -281,6 +304,8 @@ class MujocoWarpGo2Adapter:
             fields.update(("body_ipos", "body_invweight0"))
         if "pd_gains" in self.randomization_items:
             fields.update(("actuator_gainprm", "actuator_biasprm"))
+        if "material" in self.randomization_items:
+            fields.add("geom_friction")
         return {name: self.N for name in fields}
 
     def _initialize_physical_model_fields(self):
@@ -292,6 +317,8 @@ class MujocoWarpGo2Adapter:
             fields.update(("body_ipos", "body_invweight0"))
         if "pd_gains" in self.randomization_items:
             fields.update(("actuator_gainprm", "actuator_biasprm"))
+        if "material" in self.randomization_items:
+            fields.add("geom_friction")
         self._physical_model_fields = {
             name: self.wp.to_torch(getattr(self.model, name)) for name in fields
         }
@@ -328,6 +355,7 @@ class MujocoWarpGo2Adapter:
             multiccd=bool(self.c.sim.multiccd),
             nativeccd=bool(self.c.sim.nativeccd),
             self_collisions=bool(self.c.sim.self_collisions),
+            randomize_materials="material" in self.randomization_items,
             robot=SimpleNamespace(armature=armature, frictionloss=frictionloss),
         )
         return build_native_model(
@@ -738,6 +766,68 @@ class MujocoWarpGo2Adapter:
             "damping_nm_s_rad": kd,
         }
 
+    def material_randomization_state(self, ids=None):
+        """Read back collision-geom sliding friction in the shared material layout."""
+        ids = (torch.arange(self.N, device=self.device) if ids is None
+               else torch.as_tensor(ids, device=self.device, dtype=torch.long))
+        friction = self._physical_model_fields["geom_friction"][ids][
+            :, self.material_geom_ids, 0]
+        return torch.stack(
+            (friction, friction, torch.zeros_like(friction)), dim=-1)
+
+    def apply_material_randomization(self, ids, material_properties):
+        """Apply equal static/dynamic friction to MuJoCo sliding friction.
+
+        MuJoCo has one sliding coefficient and no independent restitution
+        coefficient. The preflight contract permits only equal friction fields
+        and zero restitution; this guard also protects direct API callers.
+        """
+        ids = torch.as_tensor(ids, device=self.device, dtype=torch.long)
+        if not len(ids):
+            return self.material_randomization_state(ids)
+        properties = torch.as_tensor(
+            material_properties, device=self.device, dtype=torch.float32)
+        expected_shape = (len(ids), len(self.material_geom_ids), 3)
+        if tuple(properties.shape) != expected_shape or not bool(
+            torch.isfinite(properties).all()
+        ):
+            raise ValueError(
+                "Material sample must be finite and match selected environments/collision geoms")
+        if not torch.allclose(properties[..., 0], properties[..., 1], rtol=0, atol=1e-7):
+            raise ValueError(
+                "MuJoCo Warp cannot represent independent static and dynamic friction")
+        if bool((properties[..., 2] != 0).any()):
+            raise ValueError(
+                "MuJoCo Warp cannot represent independent restitution")
+
+        fields = self._physical_model_fields["geom_friction"]
+        nominal = self._physical_nominal_fields["geom_friction"]
+        expected = nominal.expand(len(ids), -1, -1).clone()
+        mapped_friction = map_physx_friction_to_mujoco_sliding(
+            properties[..., 0], physx_ground_friction=self._physx_ground_friction,
+            robot_combine_mode=str(self.c.sim.material_combine_mode),
+            ground_combine_mode=self._physx_ground_combine_mode,
+        ).to(dtype=expected.dtype)
+        expected[:, self.material_geom_ids, 0] = mapped_friction
+        with self.wp.ScopedDevice(self.warp_device), self.wp.ScopedStream(self.stream):
+            fields[ids] = expected
+        actual = self.material_randomization_state(ids)
+        expected_readback = torch.stack(
+            (mapped_friction, mapped_friction, torch.zeros_like(mapped_friction)),
+            dim=-1,
+        )
+        if not torch.allclose(actual, expected_readback, rtol=1e-6, atol=1e-7):
+            raise RuntimeError(
+                "MuJoCo Warp did not apply/read back randomized geom_friction")
+        if hasattr(self, "context"):
+            all_friction = fields[ids][:, self.collision_geom_ids, 0]
+            context_materials = torch.stack(
+                (all_friction, all_friction, torch.zeros_like(all_friction)),
+                dim=-1,
+            )
+            self.context["dr_shape_materials"][ids] = context_materials.flatten(1)
+        return actual
+
     def apply_physical_randomization(self, ids, physical_sample):
         """Apply a common reset sample and verify per-environment model readback."""
         ids = torch.as_tensor(ids, device=self.device, dtype=torch.long)
@@ -867,6 +957,12 @@ class MujocoWarpGo2Adapter:
             joint_count=self.n, device=self.device,
         )
         self.apply_physical_randomization(ids, physical_sample)
+        if self.material_palette is not None:
+            sampled_materials = sample_material_assignments(
+                self.material_palette, count=len(ids),
+                shape_count=len(self.material_geom_ids),
+            ).to(device=self.device)
+            self.apply_material_randomization(ids, sampled_materials)
         self.tracking_rewards[ids] = 1.
         self._foot_velocity[ids] = 0
         with self.wp.ScopedDevice(self.warp_device), self.wp.ScopedStream(self.stream):

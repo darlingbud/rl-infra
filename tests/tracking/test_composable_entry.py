@@ -321,7 +321,7 @@ def test_amp_style_reward_has_a_separate_unimplemented_registration_slot():
     ("override", "message"),
     [
         ("observation.actor_terms=[not_registered]", "Invalid/duplicate actor observation terms"),
-        ("randomization.enabled=true", "randomization:material"),
+        ("randomization.enabled=true", "randomization:foot_force"),
         ("algorithm.name=amp_ppo", "AMP training is not implemented"),
     ],
 )
@@ -357,14 +357,20 @@ def test_warp_preflight_accepts_only_the_physical_randomization_items_it_applies
     assert plan.backend.name == "mujoco_warp"
 
 
-def test_warp_preflight_names_the_selected_unsupported_randomization_item():
+def test_warp_preflight_names_the_selected_unsupported_restitution_item():
     from rl_infra.config.runtime import ConfigurationError, compose_experiment
 
-    with pytest.raises(ConfigurationError, match="randomization:material"):
+    with pytest.raises(ConfigurationError, match="randomization:restitution"):
         compose_experiment(".", [
             "experiment=ppo_go2_shared_warp",
             "randomization.enabled=true",
             "randomization.dynamics.mass_scale=[0.9,1.1]",
+            "randomization.dynamics.static_friction=[0.7,0.9]",
+            "randomization.dynamics.dynamic_friction=[0.7,0.9]",
+            "randomization.dynamics.restitution=[0,0.2]",
+            "randomization.external_disturbance.vxy_m_s=0",
+            "randomization.foot_force.enabled=false",
+            "randomization.observation_noise.enabled=false",
         ])
 
 
