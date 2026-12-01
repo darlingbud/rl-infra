@@ -60,6 +60,14 @@ logging:
 
 配置已预留 `env_runners/mimic_tracking/*`。当前尚无 MimicEnv/采集上报实现，因此 CartPole 运行不会产生这些任务指标；后续由自定义 EnvRunner 在 GPU 上批量归约，以有效 transition 的总和及计数提交 RLlib MetricsLogger；配置须传入采集端控制计算项。具体决定见规格的“已确认：任务指标采集与汇总”。
 
+## Mimic 参考 episode 运行规则
+
+`rl_infra.motion.ReferenceEpisodeRunner` 提供与物理后端分离的任务运行接口。它将每条轨迹的有效起点 `0..T-2` 分别按默认 5 帧分桶，合并为不跨轨迹的桶池；每次先等概率抽桶，再在桶内均匀抽起点，保留尾桶。固定 50 Hz，每次 `advance()` 只推进一帧；到达末帧即 `terminated`，不追加停帧。episode 时长上限默认 10 秒（可配置），达到上限产生 `truncated`，重叠时两个标记都保留。未来窗口只向前取请求帧数，越过末尾的窗口项重复末帧，不延长 episode。
+
+`reset(slot_ids)` 返回的 `reference` 是目标轨迹状态，`initial_robot_state` (`RobotInitialization`) 是根位姿、关节位置/速度及根速度组成的后端 reset 任务契约；它不是仿真产生的机器人观测。可通过 `ResetPerturbation(enabled=True, ...)` 显式提供初始化扰动边界；未配置时不擅自推断基准扰动幅度。`advance(..., robot_observations=...)` 仅透传调用方在 reset 前取得的最终机器人观测，`final_reference` 始终单独表示参考状态。动作历史、最近奖励、累计奖励及 episode 步数按槽位维护，局部 reset 不清除其他槽位。
+
+当前接口通过 CPU Tensor/NPZ 可独立验证运行契约，并保留 Tensor 批量状态路径；尚未连接 MimicEnv、真实机器人状态采集或 Isaac Lab reset/扰动执行，故不构成后端闭环验收。RSI adaptive、奖励和终止失败条件不属于此运行器实现范围。
+
 ## 模型与轨迹资产
 
 真实模型保存在 `assets/robots/`，深蹲与芭蕾步保存在 `assets/motions/go2/`。当前仅保留资产，训练入口尚未接入资产选择或仿真环境。任务需要的配置后续按需添加。
