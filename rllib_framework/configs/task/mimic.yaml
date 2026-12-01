@@ -8,6 +8,8 @@ motion:
     ema_alpha: 0.005
     base_temperature: 1.0
     uniform_mix: 0.15
+task:
+  max_episode_seconds: 10.0
 baseline:
   source:
     experiment: configs/experiment/mimic.yaml

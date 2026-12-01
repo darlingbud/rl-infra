@@ -180,12 +180,14 @@ def log_metric_sums(
 ) -> None:
     """Send batched sums and counts through RLlib's public MetricsLogger API.
 
-    Call once from the EnvRunner batch boundary. `source` keeps real and predicted
-    states in separate result paths. All scalar tensors are copied to CPU together
-    after aggregation; no per-slot or per-transition value is materialized on host.
+    Call once from the EnvRunner batch boundary. `source` keeps real, predicted and
+    synthetic validation data in separate result paths. Synthetic metrics are for
+    task-interface validation only and must not be interpreted as backend data.
+    Scalar tensors are copied to CPU together after aggregation; no per-slot or
+    per-transition value is materialized on host.
     """
-    if source not in {"real", "predicted"}:
-        raise ValueError("metric source must be 'real' or 'predicted'")
+    if source not in {"real", "predicted", "synthetic"}:
+        raise ValueError("metric source must be 'real', 'predicted' or 'synthetic'")
     names = sorted(totals.sums)
     if not names:
         return
