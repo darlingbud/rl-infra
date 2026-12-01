@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 import torch
 from omegaconf import OmegaConf
-from rl_infra.config.runtime import compose_experiment,ConfigurationError
+from rl_infra.config.experiment import compose_experiment,ConfigurationError
 from rl_infra.environment.robot.control import effective_reference_profile
 from rl_infra.learning.action.tensor import action_target
 from rl_infra.learning.action.reference_tracking import transform

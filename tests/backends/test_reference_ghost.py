@@ -10,7 +10,7 @@ import pytest
 
 from rl_infra.backends.mujoco.model import load_model, apply_reference_ghost
 from rl_infra.backends.mujoco.observations import sample
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.environment.motion.validation import inspect_motion
 
 ROOT = Path(__file__).resolve().parents[2]

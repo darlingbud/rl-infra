@@ -3,7 +3,7 @@ import pytest
 import torch
 import os
 
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.learning.runtime.tracking.factory import load_task, make_learner
 from rl_infra.learning.action.reference_tracking import transform
 from rl_infra.environment.task.reference_tracking.mdp import flatten_state, normalize_xi

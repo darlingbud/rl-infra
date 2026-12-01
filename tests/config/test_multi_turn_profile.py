@@ -6,7 +6,7 @@ import shutil
 
 import pytest
 
-from rl_infra.config.runtime import ConfigurationError, compose_experiment
+from rl_infra.config.experiment import ConfigurationError, compose_experiment
 
 ROOT = Path(__file__).resolve().parents[2]
 

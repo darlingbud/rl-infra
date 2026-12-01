@@ -1,6 +1,6 @@
 from pathlib import Path
 import pytest
-from rl_infra.config.runtime import compose_experiment,ConfigurationError
+from rl_infra.config.experiment import compose_experiment,ConfigurationError
 from rl_infra.config.cpu_sim import resolve_cpu_sim
 
 ROOT=Path(__file__).resolve().parents[2]

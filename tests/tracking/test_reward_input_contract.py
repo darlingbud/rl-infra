@@ -1,7 +1,7 @@
 from omegaconf import OmegaConf
 import pytest
 
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.learning.runtime.composition import (
     BackendRegistration,
     CompositionRegistry,

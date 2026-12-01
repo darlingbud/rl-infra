@@ -12,7 +12,7 @@ def main():
     parser.add_argument('--preflight',action='store_true')
     args=parser.parse_args()
     from omegaconf import OmegaConf
-    from rl_infra.config.runtime import ComposedExperiment,validate
+    from rl_infra.config.experiment import ComposedExperiment,validate
     from rl_infra.config.schema import Experiment
     payload=json.loads((args.work/'assignment.json').read_text())
     frozen=payload['preview']['resolved_config']

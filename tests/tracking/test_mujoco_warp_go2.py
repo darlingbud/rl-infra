@@ -143,7 +143,7 @@ def test_warp_keybody_kinematics_uses_the_supplied_predicted_state():
 def test_real_warp_composition_uses_shared_ppo_and_reset_contract(tmp_path, parameterized_layout):
     from omegaconf import OmegaConf
 
-    from rl_infra.config.runtime import ConfigurationError, compose_experiment
+    from rl_infra.config.experiment import ConfigurationError, compose_experiment
     from rl_infra.learning.preflight import preflight
     from rl_infra.learning.runtime.composition import compose_training
 
@@ -280,7 +280,7 @@ def test_real_warp_composition_uses_shared_ppo_and_reset_contract(tmp_path, para
     reason="explicit CUDA/MuJoCo Warp acceptance test",
 )
 def test_real_warp_partial_reset_indexes_subset_local_action_targets(tmp_path):
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.preflight import preflight
     from rl_infra.learning.runtime.composition import compose_training
 
@@ -323,7 +323,7 @@ def test_real_warp_partial_reset_indexes_subset_local_action_targets(tmp_path):
     reason="explicit bounded CUDA/MuJoCo Warp SuperMimic acceptance test",
 )
 def test_real_warp_supermimic_imagined_update_uses_predicted_state(tmp_path):
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.preflight import preflight
     from rl_infra.learning.runtime.composition import compose_training
 
@@ -450,7 +450,7 @@ def test_real_warp_supermimic_imagined_update_uses_predicted_state(tmp_path):
     reason="explicit CUDA/MuJoCo Warp physical-randomization acceptance test",
 )
 def test_real_warp_applies_shared_physical_sample_per_environment_and_resamples_on_reset(tmp_path):
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.dr.physical import PhysicalRandomizationSample
     from rl_infra.learning.preflight import preflight
     from rl_infra.learning.runtime.composition import compose_training
@@ -609,7 +609,7 @@ def test_real_warp_applies_shared_physical_sample_per_environment_and_resamples_
     reason="explicit CUDA/MuJoCo Warp mass/inertia readback acceptance test",
 )
 def test_real_warp_reset_mass_and_inertia_readback_stays_within_sample_bounds(tmp_path):
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.preflight import preflight
     from rl_infra.learning.runtime.composition import compose_training
 
@@ -703,7 +703,7 @@ def test_real_warp_reset_mass_and_inertia_readback_stays_within_sample_bounds(tm
     reason="explicit CUDA/MuJoCo Warp disturbance-pulse acceptance test",
 )
 def test_real_warp_applies_si_disturbance_pulses_and_clears_them_on_reset(tmp_path):
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.preflight import preflight
     from rl_infra.learning.runtime.composition import compose_training
 

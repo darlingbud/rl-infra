@@ -1,0 +1,7 @@
+# TODO: Register the actual environment name once the RLlib environment adapter
+# exists. RLlib will construct it remotely when the eventual Algorithm is built.
+name: mimic
+env_config:
+  backend: mujoco
+  robot: go2
+  task: reference_tracking

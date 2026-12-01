@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from rl_infra.config.runtime import ConfigurationError, compose_experiment
+from rl_infra.config.experiment import ConfigurationError, compose_experiment
 from rl_infra.learning.preflight import preflight
 from rl_infra.learning.algorithm.rsl import load_rsl
 

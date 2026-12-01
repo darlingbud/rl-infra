@@ -1,0 +1,13 @@
+# Standalone Hydra config tree. It intentionally does not inherit from the
+# repository's legacy experiment groups.
+defaults:
+  - algorithm: ppo
+  - environment: mimic
+  - model: default
+  - collection: local
+  - learning: ppo
+  - resources: local
+  - runtime: smoke
+  - _self_
+
+name: mimic-ppo

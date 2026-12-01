@@ -15,7 +15,7 @@ def main():
     args = parser.parse_args()
     sys.path.insert(0, str(args.root))
     from omegaconf import OmegaConf
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.environment.motion.validation import inspect_motion, require
     from rl_infra.environment.robot.robot_asset import check_motion_asset
     from rl_infra.environment.motion.prepare_npz import prepare_npz

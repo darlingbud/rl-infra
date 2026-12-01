@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 import pytest
 import torch
 
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from tests.support.reference import make_bundle
 
 pytestmark = pytest.mark.skipif(os.environ.get('TRACKING_GPU_TESTS') != '1',reason='opt-in CUDA physics lifecycle')

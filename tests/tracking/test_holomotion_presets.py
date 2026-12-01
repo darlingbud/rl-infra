@@ -2,7 +2,7 @@
 from fractions import Fraction
 
 
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.learning.runtime.tracking.factory import make_schedule,network_options
 from rl_infra.config.tracking.resolve import compare_shared
 

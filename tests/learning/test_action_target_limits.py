@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 import torch
 
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.environment.motion.validation import inspect_motion
 from rl_infra.environment.motion.loop import effective_loop, runtime_reference_arrays
 from rl_infra.learning.action.numpy import action_target as numpy_target

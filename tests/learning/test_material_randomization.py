@@ -61,7 +61,7 @@ def test_mujoco_sliding_mapping_matches_physx_material_pair_rule(mode, expected)
 
 
 def test_warp_preflight_accepts_equal_static_dynamic_friction_and_zero_restitution():
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.runtime.composition import preflight_training
 
     experiment = compose_experiment(".", [
@@ -91,7 +91,7 @@ def test_warp_preflight_accepts_equal_static_dynamic_friction_and_zero_restituti
 def test_warp_preflight_rejects_material_semantics_it_cannot_represent(
     static, dynamic, restitution, reason,
 ):
-    from rl_infra.config.runtime import ConfigurationError, compose_experiment
+    from rl_infra.config.experiment import ConfigurationError, compose_experiment
 
     with pytest.raises(ConfigurationError, match=reason):
         compose_experiment(".", [
@@ -107,7 +107,7 @@ def test_warp_preflight_rejects_material_semantics_it_cannot_represent(
 
 
 def test_warp_preflight_rejects_uncalibrated_material_self_contacts():
-    from rl_infra.config.runtime import ConfigurationError, compose_experiment
+    from rl_infra.config.experiment import ConfigurationError, compose_experiment
 
     with pytest.raises(ConfigurationError, match="self-collision material"):
         compose_experiment(".", [

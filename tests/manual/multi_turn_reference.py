@@ -26,7 +26,7 @@ def main():
     from ohmyamp.motion.motion_lib import Go2MotionLib
     from ohmyamp.learning.amp_ppo import AMPPPO as OriginalAlgorithm
     from ohmyamp.learning.normalizer import RunningNormalizer as OriginalNormalizer
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.algorithm.multi_turn_runtime import runner_config, runtime_manifest
     from rl_infra.learning.algorithm.multi_turn import AMPPPO, RunningNormalizer
     from rl_infra.learning.amp.multi_turn import MotionLibrary, compute_disc_obs

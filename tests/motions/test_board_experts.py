@@ -67,7 +67,7 @@ def test_corrupt_or_unsafe_source_leaves_no_partial_dataset(tmp_path,kwargs,expe
 
 
 def test_54_config_preserves_all_independent_nonperiodic_clips():
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.preflight import preflight
     data=json.loads((ROOT/'assets/motions/board_actions54/dataset_manifest.json').read_text())
     for name in ('supermimic_go2_expert54','ppo_go2_expert54'):

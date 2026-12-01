@@ -5,7 +5,7 @@ import pytest
 import torch
 mujoco=pytest.importorskip('mujoco')
 from rl_infra.backends.mujoco.model import load_model
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.validation.evaluation.public_tracking import CpuTransitionTracking
 
 ROOT=Path(__file__).resolve().parents[2]

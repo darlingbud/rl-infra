@@ -14,7 +14,6 @@
 #   remote_root       远端仓库根目录
 #   remote_python     远端运行 rl_infra CLI 的解释器（download 的远端探测、tensorboard 都用它）
 #   tensorboard_port  本机转发端口；每条服务器固定一个，便于同时看多台
-#   rerun_http/ws     历史 Rerun 转发端口预留；当前工作台不使用，不代表已启动相应服务。
 #
 # 别名校验：id / 0<id> / server<id> / sever<id>（历史拼写，保留兼容）都解析到同一台。
 defaults:
@@ -26,10 +25,6 @@ servers:
   2:
     ssh: server2
     tensorboard_port: 16002
-    rerun_http: 32090
-    rerun_ws: 32877
   3:
     ssh: server3
     tensorboard_port: 16003
-    rerun_http: 33090
-    rerun_ws: 33877

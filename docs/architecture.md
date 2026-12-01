@@ -5,7 +5,7 @@
 | 路径 | 当前职责与阅读起点 |
 | --- | --- |
 | [cli/train.py](../rl_infra/cli/train.py) | 将 Go2 参考跟踪交给 go2_shared 组合入口；保留隔离的 G1 tracking_shared source 与 ohmyamp 路线；其余支持项使用 RSL runner 和 Isaac Lab |
-| [config/runtime.py](../rl_infra/config/runtime.py) | 实验配置组合、资源解析与快照 |
+| [config/experiment.py](../rl_infra/config/experiment.py) | 实验配置组合、资源解析与快照 |
 | [configs/](../configs/) | 实验配方及配置分组，experiment/ 是命令选择入口 |
 | [environment/](../rl_infra/environment/) | robot、motion、task 的数据与行为实现 |
 | [learning/](../rl_infra/learning/) | 算法、训练运行流程、观测、动作、奖励、初始化、随机化和指标 |

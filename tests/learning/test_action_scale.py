@@ -6,7 +6,7 @@ import torch
 from rl_infra.learning.action.scale import resolve_scale
 from rl_infra.learning.action.numpy import action_target as numpy_target
 from rl_infra.learning.action.tensor import action_target as torch_target
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 
 
 def test_named_scale_joint_order_and_backend_parity():

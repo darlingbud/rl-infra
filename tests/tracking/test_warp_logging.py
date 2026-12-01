@@ -1,7 +1,7 @@
 import os
 import pytest
 from types import SimpleNamespace
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 
 
 @pytest.mark.skipif(os.environ.get("TRACKING_GPU_TESTS") != "1", reason="bounded CUDA Warp integration")

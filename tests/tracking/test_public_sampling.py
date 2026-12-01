@@ -5,7 +5,7 @@ from omegaconf import OmegaConf
 from rl_infra.environment.motion.sampling import sample_trajectory, wrap_phase
 from rl_infra.environment.motion.transform import apply_transform
 from rl_infra.environment.motion.contract import reorder_joints
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 
 
 def test_continuous_sampling_stays_inside_each_clip_and_matches_partitions():

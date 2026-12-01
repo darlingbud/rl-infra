@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 from omegaconf import OmegaConf
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.learning.preflight import preflight
 from rl_infra.backends.isaaclab.control_task_adapter import IsaacLabGo2Adapter
 from rl_infra.config.reward import tracking_names

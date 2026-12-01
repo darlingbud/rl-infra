@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from omegaconf import OmegaConf
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.environment.motion.validation import inspect_motion
 from rl_infra.validation.reference import select_trained_motion
 

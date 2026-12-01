@@ -1,0 +1,4 @@
+# TODO: Confirm model_config keys against the chosen RLModule implementation.
+model_config:
+  fcnet_hiddens: [256, 256]
+  fcnet_activation: tanh

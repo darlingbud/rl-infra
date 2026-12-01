@@ -1,7 +1,7 @@
 """The Hydra recipe must actually reach the shared tensor implementations."""
 import torch
 
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.learning.action.reference_tracking import transform
 from rl_infra.learning.normalization.reference import RunningNorm
 from rl_infra.learning.runtime.tracking.factory import make_learner, make_schedule, make_task

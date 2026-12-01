@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from rl_infra.config.runtime import compose_experiment, ConfigurationError
+from rl_infra.config.experiment import compose_experiment, ConfigurationError
 from rl_infra.learning.algorithm.checkpoints import save_checkpoint
 
 ROOT = Path(__file__).resolve().parents[2]

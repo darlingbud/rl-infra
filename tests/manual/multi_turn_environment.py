@@ -26,7 +26,7 @@ def command_parity():
         TurnCommand as New,
         TurnCommandCfg as NewCfg,
     )
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
 
     kwargs = OmegaConf.to_container(
         compose_experiment(ROOT, ['experiment=amp_multi_turn']).config.task.command
@@ -120,7 +120,7 @@ def main():
         import torch
         from isaaclab_rl.rsl_rl import RslRlVecEnvWrapper
         from isaaclab.utils.io import dump_yaml
-        from rl_infra.config.runtime import compose_experiment
+        from rl_infra.config.experiment import compose_experiment
 
         if args.mode == 'source':
             from ohmyamp.envs.amp_turn_env import AMPTurnEnvCfg, AMPManagerBasedRLEnv

@@ -20,7 +20,7 @@ def test_predicted_position_is_projected_as_actual_minus_reference_in_reference_
 
 
 def test_go2_odometry_recipe_configures_episode_schedule_through_public_composition():
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
 
     experiment = compose_experiment(overrides=[
         "experiment=supermimic_go2_warp54_mimic_odometry_smoke",
@@ -35,7 +35,7 @@ def test_go2_odometry_recipe_configures_episode_schedule_through_public_composit
 def test_go2_learner_holds_predicted_policy_input_and_detaches_policy_gradients():
     from types import SimpleNamespace
 
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.observation.spec import layout, widths
     from rl_infra.learning.runtime.composition import _learner
 

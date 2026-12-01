@@ -14,35 +14,19 @@ dependencies = ["numpy>=1.24,<3"]
 mujoco = ["mujoco>=3.11,<4", "onnxruntime>=1.16,<2", "hydra-core>=1.3,<1.4", "omegaconf>=2.3,<2.4"]
 config = ["hydra-core>=1.3,<1.4", "omegaconf>=2.3,<2.4"]
 train = ["hydra-core>=1.3,<1.4", "omegaconf>=2.3,<2.4", "torch>=2.6", "tensordict>=0.7", "tensorboard", "GitPython"]
+rllib = ["ray[rllib]==2.60.1", "torch>=2.6", "hydra-core>=1.3,<1.4", "omegaconf>=2.3,<2.4"]
 real = ["onnxruntime>=1.16,<2", "hydra-core>=1.3,<1.4", "omegaconf>=2.3,<2.4"]
 package-export = ["onnxruntime>=1.16,<2", "hydra-core>=1.3,<1.4", "omegaconf>=2.3,<2.4"]
 workbench = ["PyYAML>=6,<7"]
 
 [project.scripts]
-rl-infra-motion = "rl_infra.cli.motion:main"
-rl-infra-play-motion = "rl_infra.cli.play_motion:main"
-rl-infra-config = "rl_infra.cli.config:main"
-rl-infra-train = "rl_infra.cli.train:main"
-rl-infra-export = "rl_infra.cli.export:main"
-rl-infra-play = "rl_infra.cli.play:main"
-rl-infra-prepare-motion = "rl_infra.cli.prepare_motion:main"
-rl-infra-prepare-source-bundle = "rl_infra.environment.motion.prepare:main"
-rl-infra-revise-motion-velocities = "rl_infra.environment.motion.revise_velocities:main"
-rl-infra-asset = "rl_infra.cli.asset:main"
-rl-infra-import-human2go2 = "rl_infra.environment.motion.import_human2go2:main"
-rl-infra-download = "rl_infra.cli.download:main"
-rl-infra-export-onnx = "rl_infra.cli.export_onnx:main"
-rl-infra-sim2sim = "rl_infra.cli.sim2sim:main"
 rl-infra-export-package = "deployment_export.export:main"
-rl-infra-webapp = "rl_infra.cli.webapp:main"
-rl-infra-record-expert = "rl_infra.cli.record_expert:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["rl_infra*", "deployment_export*"]
 
 [tool.setuptools.package-data]
-"rl_infra.infrastructure.workbench" = ["static/*", "static/vendor/uplot/*"]
 
 [tool.setuptools.data-files]
 "share/rl-infra/notices/supermimic" = [
@@ -57,3 +41,18 @@ include = ["rl_infra*", "deployment_export*"]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"
 norecursedirs = ["manual", "__pycache__"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+extend-exclude = [
+    ".scratch", "third_party", "imports", "backups",
+    "build", "dist", "runs", "outputs", "output",
+]
+
+[tool.ruff.lint]
+select = [
+    "F", "E4", "E7", "E9",
+    "B006", "B012", "B023",
+    "BLE001", "RUF100",
+]

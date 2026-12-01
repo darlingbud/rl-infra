@@ -232,7 +232,7 @@ def test_imagination_microbatches_keep_noise_gradients_and_one_logical_update(
 
 @pytest.mark.parametrize("microbatch", [2, 8])
 def test_source_actor_once_critic_twenty_optimizer_steps(microbatch, monkeypatch):
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.runtime.tracking.factory import make_learner
 
     kin, motion = fixture_motion()

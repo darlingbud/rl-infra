@@ -9,7 +9,7 @@ import pytest
 
 from deployment_export.export import export,validate_runtime_layout
 from deployment_export.package_helpers import identity_part, read_json, sha, verify_integrity, write_json
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.environment.motion.validation import inspect_motion
 from rl_infra.policy.contract import interface
 

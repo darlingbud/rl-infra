@@ -2,7 +2,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import numpy as np
 import pytest
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.environment.robot.gains import resolve_gain, actuator_gain, gain_vector, effort_limits
 
 
@@ -52,7 +52,7 @@ def test_armature_zero_and_negative_validation():
     root=Path(__file__).resolve().parents[2]
     assert compose_experiment(root,['sim.robot.armature=0']).config.sim.robot.armature==0
     assert compose_experiment(root,['sim.robot.armature=null']).config.sim.robot.armature is None
-    from rl_infra.config.runtime import ConfigurationError
+    from rl_infra.config.experiment import ConfigurationError
     for value in ('-0.01','.nan','{hip_joint:0.01,thigh_joint:0.01,calf_joint:-0.02}'):
         with pytest.raises(ConfigurationError):
             compose_experiment(root,['sim.robot.armature='+value])

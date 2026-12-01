@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 import torch
 
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.learning.observation.assembler import ObservationAssembler, reference_state
 from rl_infra.learning.observation.spec import widths
 from rl_infra.backends.mujoco.observations import ActorObservation

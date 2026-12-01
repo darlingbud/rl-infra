@@ -7,7 +7,7 @@ import unittest
 from omegaconf import OmegaConf
 import torch
 
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.policy.export import build_policy, export_checkpoint
 from rl_infra.policy.contract import interface
 

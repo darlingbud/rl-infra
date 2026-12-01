@@ -5,10 +5,11 @@ import pytest
 def test_supervised_odometry_is_opt_in_and_rejects_unsupported_routes():
     import pytest
 
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from tests.support.reference import config
 
-    assert config("supermimic_g1_reference").algorithm.odometry.enabled is False
+    with pytest.raises(ValueError, match="only Mimic"):
+        config("supermimic_g1_reference")
     enabled = compose_experiment(overrides=[
         "experiment=supermimic_go2_warp54_mimic_odometry_smoke",
         "machine.device=cpu",
@@ -17,9 +18,9 @@ def test_supervised_odometry_is_opt_in_and_rejects_unsupported_routes():
     assert enabled.history_length == 8
     assert list(enabled.hidden_dims) == [128, 128]
     assert enabled.sequence_length == 16
-    with pytest.raises(ValueError, match="SuperMimic"):
+    with pytest.raises(ValueError, match="only Mimic"):
         config("ppo_g1_reference", "+algorithm.odometry.enabled=true")
-    with pytest.raises(ValueError, match="MuJoCo Warp"):
+    with pytest.raises(ValueError, match="only Mimic"):
         config(
             "supermimic_g1_reference",
             "+algorithm.odometry.enabled=true",
@@ -32,8 +33,8 @@ def test_supervised_odometry_is_opt_in_and_rejects_unsupported_routes():
 def test_go2_odometry_smoke_uses_the_supported_public_go2_training_route():
     import pytest
 
-    from rl_infra.config.runtime import compose_experiment
-    from rl_infra.config.runtime import ConfigurationError
+    from rl_infra.config.experiment import compose_experiment
+    from rl_infra.config.experiment import ConfigurationError
     from rl_infra.learning.runtime.composition import preflight_training
 
     experiment = compose_experiment(overrides=[
@@ -61,7 +62,7 @@ def test_go2_odometry_smoke_uses_the_supported_public_go2_training_route():
 
 
 def test_policy_gradient_switch_is_explicit_and_defaults_off():
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
 
     default = compose_experiment(overrides=[
         "experiment=supermimic_go2_warp54_mimic_odometry_smoke",
@@ -82,17 +83,18 @@ def test_policy_gradient_switch_is_explicit_and_defaults_off():
 
 def test_public_training_entry_dispatches_go2_odometry_recipe(monkeypatch):
     from rl_infra.cli import train as train_cli
-    from rl_infra.learning.runtime.go2 import runner as go2_runner
+    from rl_infra.learning.trainer import MimicTrainer
 
     observed = {}
 
-    def capture(experiment, args):
+    def capture(self):
+        experiment, args = self.experiment, self.options
         observed["runtime"] = experiment.config.runtime
         observed["odometry"] = experiment.config.algorithm.odometry.enabled
         observed["preflight"] = args.preflight
         return 23
 
-    monkeypatch.setattr(go2_runner, "train", capture)
+    monkeypatch.setattr(MimicTrainer, "train", capture)
 
     result = train_cli.main([
         "--project-root",
@@ -169,7 +171,7 @@ def test_go2_supermimic_public_composition_updates_odometry_from_a_real_transiti
 ):
     from types import SimpleNamespace
 
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.observation.spec import layout, widths
     from rl_infra.learning.runtime.composition import _learner
 

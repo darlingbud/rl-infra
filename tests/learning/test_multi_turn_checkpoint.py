@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import torch
 
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 from rl_infra.learning.algorithm.multi_turn_runtime import validate_checkpoint
 from rl_infra.learning.amp.discriminator import AMPDiscriminator
 

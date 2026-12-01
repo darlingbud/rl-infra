@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import pytest
 from omegaconf import OmegaConf
 
-from rl_infra.config.runtime import ConfigurationError, compose_experiment
+from rl_infra.config.experiment import ConfigurationError, compose_experiment
 from rl_infra.config.tracking.resolve import compare_shared, shared_digest
 from rl_infra.config.tracking.validate import resolved_contract
 
@@ -125,7 +125,7 @@ def test_g1_physx_never_falls_back(tmp_path):
 
 
 def test_config_composition_does_not_import_physics_or_torch():
-    code = ('import sys; from rl_infra.config.runtime import compose_experiment; '
+    code = ('import sys; from rl_infra.config.experiment import compose_experiment; '
             'compose_experiment(overrides=["experiment=ppo_g1_reference"]); '
             'assert not any(n in sys.modules for n in ["torch","mujoco","warp","isaaclab"])')
     subprocess.run([sys.executable, '-c', code], cwd=ROOT, check=True)

@@ -128,7 +128,7 @@ def test_checkpoint_capability_identity_covers_registered_support():
 def test_registered_offline_task_and_backend_extend_the_public_ppo_composition():
     from omegaconf import OmegaConf
 
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.runtime.composition import (
         BackendRegistration,
         DEFAULT_COMPOSITION_REGISTRY,
@@ -424,14 +424,14 @@ def test_amp_style_reward_has_a_separate_unimplemented_registration_slot():
     ],
 )
 def test_invalid_go2_configuration_is_rejected_during_config_preflight(override, message):
-    from rl_infra.config.runtime import ConfigurationError, compose_experiment
+    from rl_infra.config.experiment import ConfigurationError, compose_experiment
 
     with pytest.raises(ConfigurationError, match=message):
         compose_experiment(".", ["experiment=ppo_go2_shared_warp", override])
 
 
 def test_warp_preflight_accepts_only_the_physical_randomization_items_it_applies():
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.runtime.composition import preflight_training
 
     experiment = compose_experiment(".", [
@@ -465,7 +465,7 @@ def test_warp_preflight_accepts_only_the_physical_randomization_items_it_applies
 def test_preflight_accepts_each_declared_disturbance_semantic(
     experiment_name, backend_name,
 ):
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.runtime.composition import preflight_training
 
     experiment = compose_experiment(".", [
@@ -498,7 +498,7 @@ def test_preflight_accepts_each_declared_disturbance_semantic(
 
 
 def test_warp_preflight_names_the_selected_unsupported_randomization_item():
-    from rl_infra.config.runtime import ConfigurationError, compose_experiment
+    from rl_infra.config.experiment import ConfigurationError, compose_experiment
 
     with pytest.raises(ConfigurationError, match="randomization:restitution"):
         compose_experiment(".", [
@@ -515,7 +515,7 @@ def test_warp_preflight_names_the_selected_unsupported_randomization_item():
 
 
 def test_warp_preflight_accepts_shared_observation_noise_with_supported_physical_items():
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.runtime.composition import preflight_training
 
     experiment = compose_experiment(".", [
@@ -542,7 +542,7 @@ def test_warp_preflight_accepts_shared_observation_noise_with_supported_physical
 def test_legacy_tracking_shared_go2_entry_is_rejected_before_resource_or_simulator_start():
     from types import SimpleNamespace
 
-    from rl_infra.config.runtime import ConfigurationError, compose_experiment
+    from rl_infra.config.experiment import ConfigurationError, compose_experiment
     from rl_infra.learning.runtime.tracking.entrypoint import train
 
     experiment = compose_experiment(".", ["experiment=supermimic_go2_warp54_mimic"])
@@ -553,7 +553,7 @@ def test_legacy_tracking_shared_go2_entry_is_rejected_before_resource_or_simulat
 def test_old_tracking_shared_checkpoint_is_rejected_before_simulator_start(tmp_path):
     from omegaconf import OmegaConf
 
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     from rl_infra.learning.preflight import check_resume_files
 
     run = tmp_path / "legacy-run"

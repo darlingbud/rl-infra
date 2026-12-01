@@ -6,7 +6,7 @@ from rl_infra.learning.action.residual import construct
 from rl_infra.environment.motion.sampling import offset_frames
 from rl_infra.environment.task.reference_tracking.task import ReferenceTrackingTask
 from rl_infra.environment.task.termination import boundaries, failure_reasons, soft_failure
-from rl_infra.config.runtime import compose_experiment
+from rl_infra.config.experiment import compose_experiment
 
 
 def test_reference_and_standing_residual_share_processing_and_gradient():
@@ -178,12 +178,12 @@ def test_disabled_task_actor_noise_returns_clean_fields_without_sampling(monkeyp
 
 
 def test_public_native_ppo_has_no_world_model_algorithm_configuration():
-    from rl_infra.config.runtime import compose_experiment
+    from rl_infra.config.experiment import compose_experiment
     c=compose_experiment(overrides=['experiment=ppo_go2_control_transition']).config
     assert c.algorithm.name=='mimic_ppo' and c.algorithm.model is None
 
 
 def test_public_transition_rejects_unbounded_physical_residuals():
-    from rl_infra.config.runtime import ConfigurationError
+    from rl_infra.config.experiment import ConfigurationError
     with pytest.raises(ConfigurationError,match='execution clip 20'):
         compose_experiment(overrides=['experiment=mimic_control_transition','action.clip=null'])

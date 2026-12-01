@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import torch
 
-from rl_infra.config.runtime import compose_experiment, ConfigurationError
+from rl_infra.config.experiment import compose_experiment, ConfigurationError
 from rl_infra.learning.runtime.tracking.factory import load_task
 from rl_infra.learning.runtime.tracking.checkpoints import make_contract
 from rl_infra.learning.action.reference_tracking import transform

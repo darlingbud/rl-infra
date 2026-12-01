@@ -31,7 +31,7 @@ def _run_isaac_physical_randomization_acceptance(tmp_path, result_path):
     app = AppLauncher(headless=True, device="cuda:0").app
     env = None
     try:
-        from rl_infra.config.runtime import compose_experiment
+        from rl_infra.config.experiment import compose_experiment
         from rl_infra.learning.dr.physical import PhysicalRandomizationSample
         from rl_infra.learning.preflight import preflight
 
