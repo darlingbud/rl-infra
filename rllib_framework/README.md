@@ -59,3 +59,9 @@ logging:
 输出名称沿用旧误差名和单位（位置 mm、姿态/关节位置 deg、速度 m/s 或 rad/s），指标命名空间改为 `mimic_tracking`。每项先按 transition 计算，再对有效 transition 求均值，包含终止一步，排除 padding；不按 episode 等权平均。`valid_transition_mask` 只用于单个 episode/clip，不能跨 reset 边界累计。空统计窗口不报告为零。
 
 配置已预留 `env_runners/mimic_tracking/*`。当前尚无 MimicEnv/采集上报实现，因此 CartPole 运行不会产生这些任务指标；后续由 EnvRunner/回调将本模块输出提交给 RLlib MetricsLogger，汇总时需保留样本权重。
+
+## 模型与轨迹资产
+
+真实模型保存在 `assets/robots/`，深蹲与芭蕾步保存在 `assets/motions/go2/`。当前仅保留资产，训练入口尚未接入资产选择或仿真环境。任务需要的配置后续按需添加。
+
+轨迹数据的唯一权威契约是 [docs/contracts/trajectory.md](docs/contracts/trajectory.md)。所有 NPZ 字段、单位、坐标、名称顺序、时间和缺失语义以该文档为准；资产目录中的说明只描述文件组织，不重复定义数据语义。

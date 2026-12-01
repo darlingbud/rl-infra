@@ -1,0 +1,9 @@
+{
+  "id": "go2-training-urdf",
+  "version": "baseline-20260907",
+  "provenance": {
+    "source_package": "/home/donquiheto/work/go2_rl_lab/unitree_rl_lab/unitree_ros/robots/go2_description",
+    "source_commit": "9d22e9dfcf5c75d68aed4697bc09410f1c1772b0",
+    "note": "Snapshot of working-tree bytes; hashes include any uncommitted changes."
+  }
+}

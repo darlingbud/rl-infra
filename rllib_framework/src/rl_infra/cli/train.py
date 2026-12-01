@@ -61,9 +61,7 @@ def main(cfg: DictConfig) -> None:
             writer.flush()
             logger.info("Training iteration %s", result["training_iteration"])
             if checkpoint_every and iteration % checkpoint_every == 0:
-                path = algorithm.save_to_path(
-                    output / "checkpoints" / f"iteration_{iteration:06d}"
-                )
+                path = algorithm.save_to_path(output / "checkpoints" / f"iteration_{iteration:06d}")
                 logger.info("Checkpoint: %s", path)
         if cfg.run.save_final:
             logger.info(

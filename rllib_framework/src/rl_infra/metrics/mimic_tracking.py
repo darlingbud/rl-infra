@@ -42,32 +42,98 @@ def local_keypoints(state):
     return rotate(inverse, state.keybody_pos_w - state.base_pos_w[..., None, :])
 
 
-def errors(current, reference):
-    """Differentiable per-transition errors; masking belongs to the reduction."""
-    joint = current.joint_pos - reference.joint_pos
-    keypoint = current.keybody_pos_w - reference.keybody_pos_w
-    return dict(
-        mean_root_position_error_mm=(current.base_pos_w - reference.base_pos_w).norm(dim=-1) * 1000,
-        mean_root_orientation_error_deg=orientation_error(
-            current.base_quat_w, reference.base_quat_w
+class MimicTracking:
+    """Independent differentiable per-transition metrics, without reduction."""
+
+    @staticmethod
+    def mean_root_position_error_mm(
+        current: TrackingState, reference: TrackingState
+    ) -> torch.Tensor:
+        """Compute mean root position error mm per transition."""
+        return (current.base_pos_w - reference.base_pos_w).norm(dim=-1) * 1000
+
+    @staticmethod
+    def mean_root_orientation_error_deg(
+        current: TrackingState, reference: TrackingState
+    ) -> torch.Tensor:
+        """Compute mean root orientation error deg per transition."""
+        return orientation_error(current.base_quat_w, reference.base_quat_w) * (180 / math.pi)
+
+    @staticmethod
+    def joint_position_rmse_deg(current: TrackingState, reference: TrackingState) -> torch.Tensor:
+        """Compute joint position rmse deg per transition."""
+        return (
+            (current.joint_pos - reference.joint_pos).norm(dim=-1)
+            / math.sqrt(current.joint_pos.shape[-1])
+            * (180 / math.pi)
         )
-        * (180 / math.pi),
-        joint_position_rmse_deg=joint.norm(dim=-1) / math.sqrt(joint.shape[-1]) * (180 / math.pi),
-        joint_position_mae_deg=joint.abs().mean(-1) * (180 / math.pi),
-        joint_velocity_rmse_rad_s=(current.joint_vel - reference.joint_vel).norm(dim=-1)
-        / math.sqrt(joint.shape[-1]),
-        mean_local_tracked_body_error_mm=(local_keypoints(current) - local_keypoints(reference))
-        .norm(dim=-1)
-        .mean(-1)
-        * 1000,
-        mean_global_tracked_body_error_mm=keypoint.norm(dim=-1).mean(-1) * 1000,
-        root_linear_velocity_error_m_s=(current.base_lin_vel_w - reference.base_lin_vel_w).norm(
-            dim=-1
+
+    @staticmethod
+    def joint_position_mae_deg(current: TrackingState, reference: TrackingState) -> torch.Tensor:
+        """Compute joint position mae deg per transition."""
+        return (current.joint_pos - reference.joint_pos).abs().mean(-1) * (180 / math.pi)
+
+    @staticmethod
+    def joint_velocity_rmse_rad_s(current: TrackingState, reference: TrackingState) -> torch.Tensor:
+        """Compute joint velocity rmse rad s per transition."""
+        return (current.joint_vel - reference.joint_vel).norm(dim=-1) / math.sqrt(
+            current.joint_pos.shape[-1]
+        )
+
+    @staticmethod
+    def mean_local_tracked_body_error_mm(
+        current: TrackingState, reference: TrackingState
+    ) -> torch.Tensor:
+        """Compute mean local tracked body error mm per transition."""
+        return (local_keypoints(current) - local_keypoints(reference)).norm(dim=-1).mean(-1) * 1000
+
+    @staticmethod
+    def mean_global_tracked_body_error_mm(
+        current: TrackingState, reference: TrackingState
+    ) -> torch.Tensor:
+        """Compute mean global tracked body error mm per transition."""
+        return (current.keybody_pos_w - reference.keybody_pos_w).norm(dim=-1).mean(-1) * 1000
+
+    @staticmethod
+    def root_linear_velocity_error_m_s(
+        current: TrackingState, reference: TrackingState
+    ) -> torch.Tensor:
+        """Compute root linear velocity error m s per transition."""
+        return (current.base_lin_vel_w - reference.base_lin_vel_w).norm(dim=-1)
+
+    @staticmethod
+    def root_angular_velocity_error_rad_s(
+        current: TrackingState, reference: TrackingState
+    ) -> torch.Tensor:
+        """Compute root angular velocity error rad s per transition."""
+        return (current.base_ang_vel_w - reference.base_ang_vel_w).norm(dim=-1)
+
+
+def errors(current: TrackingState, reference: TrackingState) -> dict[str, torch.Tensor]:
+    """Compute all Mimic tracking errors; masking belongs to reduction."""
+    return {
+        "mean_root_position_error_mm": MimicTracking.mean_root_position_error_mm(
+            current, reference
         ),
-        root_angular_velocity_error_rad_s=(current.base_ang_vel_w - reference.base_ang_vel_w).norm(
-            dim=-1
+        "mean_root_orientation_error_deg": MimicTracking.mean_root_orientation_error_deg(
+            current, reference
         ),
-    )
+        "joint_position_rmse_deg": MimicTracking.joint_position_rmse_deg(current, reference),
+        "joint_position_mae_deg": MimicTracking.joint_position_mae_deg(current, reference),
+        "joint_velocity_rmse_rad_s": MimicTracking.joint_velocity_rmse_rad_s(current, reference),
+        "mean_local_tracked_body_error_mm": MimicTracking.mean_local_tracked_body_error_mm(
+            current, reference
+        ),
+        "mean_global_tracked_body_error_mm": MimicTracking.mean_global_tracked_body_error_mm(
+            current, reference
+        ),
+        "root_linear_velocity_error_m_s": MimicTracking.root_linear_velocity_error_m_s(
+            current, reference
+        ),
+        "root_angular_velocity_error_rad_s": MimicTracking.root_angular_velocity_error_rad_s(
+            current, reference
+        ),
+    }
 
 
 def valid_transition_mask(terminated, present=None):
