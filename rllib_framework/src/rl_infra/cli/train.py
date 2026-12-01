@@ -1,8 +1,6 @@
 """Hydra entry point for RLlib training."""
 
 import logging
-from fnmatch import fnmatchcase
-from numbers import Real
 from pathlib import Path
 
 import hydra
@@ -14,6 +12,7 @@ from ray.tune.utils import flatten_dict
 from torch.utils.tensorboard import SummaryWriter
 
 from rl_infra.config.rllib import build_algorithm_config
+from rl_infra.metrics.task_diagnostics import tensorboard_scalar_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -53,12 +52,11 @@ def main(cfg: DictConfig) -> None:
             # Preserve the restored training counter on the TensorBoard step axis.
             step = result["training_iteration"]
             metrics = {key: value for key, value in result.items() if key != "config"}
-            for name, value in flatten_dict(metrics, delimiter="/").items():
-                if isinstance(value, Real) and any(
-                    fnmatchcase(name, pattern)
-                    for pattern in cfg.logging.tensorboard.metrics
-                ):
-                    writer.add_scalar(name, value, global_step=step)
+            flattened = flatten_dict(metrics, delimiter="/")
+            for name, value in tensorboard_scalar_metrics(
+                flattened, cfg.logging.tensorboard.metrics
+            ).items():
+                writer.add_scalar(name, value, global_step=step)
             writer.flush()
             logger.info("Training iteration %s", result["training_iteration"])
             if checkpoint_every and iteration % checkpoint_every == 0:

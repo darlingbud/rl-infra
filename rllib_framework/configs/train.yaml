@@ -35,7 +35,8 @@ logging:
       - env_runners/episode_len_mean
       - learners/*
       - timers/*
-      - env_runners/mimic_tracking/*
+      - env_runners/mimic_task_metrics/real/*
+      - env_runners/mimic_task_metrics/predicted/*
 ray:
   num_cpus: 2
   include_dashboard: false

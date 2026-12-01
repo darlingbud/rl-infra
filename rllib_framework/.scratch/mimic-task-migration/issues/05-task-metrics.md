@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-Status: ready-for-agent
+Status: ready-for-human
 
 - [ ] 记录各跟踪项完成度、总跟踪完成度及含权重和 dt 的各项实际贡献；注明总完成度随权重变化。
 - [ ] 惩罚记录原始量；力矩和位置记录每步越软限位关节占比后平均，使用基准物理量和阈值；不人为给平滑或加速度定义百分比。
@@ -14,3 +14,7 @@ Status: ready-for-agent
 - [ ] 终止 transition 纳入，padding 排除，reset 掩码不混用；不同批次和采集端按总和与总计数合并。
 - [ ] 对接 RLlib MetricsLogger、训练结果及 TensorBoard 输出；真实与预测指标分开，缺少真实采集接入时明确标记未验收。
 - [ ] 验证不同批大小、终止样本、padding、越限分母及输出链路；GPU 路径不得逐环境逐步搬运标量。
+
+## Comments
+
+任务诊断计算、GPU批量sum/count汇总、RLlib MetricsLogger和TensorBoard输出边界已实现。真实Mimic EnvRunner不存在，实际采集、episode和采样器记录接入尚未完成；对应接入验收不宣称通过。双轴审核提出的累计统计疑虑在固定Ray 2.60.1中未复现（该版默认按区间清空），已添加连续区间回归。独立项目 scripts/check.py 使用专用虚拟环境通过；CUDA归约与真实库输出接口验证不等于Mimic训练验收。

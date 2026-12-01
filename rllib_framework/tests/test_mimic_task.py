@@ -61,6 +61,29 @@ def test_identical_robot_and_reference_get_full_tracking_and_survival_reward():
 
     torch.testing.assert_close(result.reward, torch.tensor([0.23]))
     torch.testing.assert_close(result.tracking_similarity, torch.tensor([1.0]))
+    torch.testing.assert_close(
+        result.diagnostics["tracking_error/mean_root_position_error_mm"],
+        torch.tensor([0.0]),
+    )
+    torch.testing.assert_close(
+        result.diagnostics["tracking_error/joint_position_rmse_deg"],
+        torch.tensor([0.0]),
+    )
+    assert {
+        name.removeprefix("tracking_error/")
+        for name in result.diagnostics
+        if name.startswith("tracking_error/")
+    } == {
+        "mean_root_position_error_mm",
+        "mean_root_orientation_error_deg",
+        "joint_position_rmse_deg",
+        "joint_position_mae_deg",
+        "joint_velocity_rmse_rad_s",
+        "mean_local_tracked_body_error_mm",
+        "mean_global_tracked_body_error_mm",
+        "root_linear_velocity_error_m_s",
+        "root_angular_velocity_error_rad_s",
+    }
     for name in (
         "base_position",
         "base_orientation",
@@ -70,6 +93,81 @@ def test_identical_robot_and_reference_get_full_tracking_and_survival_reward():
         torch.testing.assert_close(result.raw_terms[name], torch.tensor([1.0]))
     torch.testing.assert_close(result.contributions["survival"], torch.tensor([0.02]))
     assert not result.terminated.item()
+
+
+def test_task_result_exposes_selected_completion_contribution_penalty_and_limit_metrics():
+    robot, reference, inputs = identical_states()
+    robot.joint_pos[:] = torch.tensor([[0.2, 0.0]])
+    inputs.nominal_pd_demand[:] = torch.tensor([[9.0, 20.0]])
+    inputs.joint_position_lower[:] = -0.1
+    inputs.joint_position_upper[:] = 0.1
+
+    result = MimicTask().evaluate(robot, reference, inputs)
+
+    assert result.diagnostics["tracking/base_position/completion"].tolist() == [1.0]
+    assert result.diagnostics["tracking/total/completion"].item() == pytest.approx(
+        (9.0 + 1.5 * math.exp(-0.5)) / 10.5
+    )
+    assert result.diagnostics["reward/base_position/contribution"].tolist() == [
+        pytest.approx(0.06)
+    ]
+    assert result.diagnostics["penalty/joint_torque_limit/raw"].tolist() == [
+        pytest.approx(2.0)
+    ]
+    assert result.diagnostics[
+        "penalty/joint_torque_limit/soft_limit_fraction"
+    ].tolist() == [0.5]
+    assert result.diagnostics[
+        "penalty/joint_position_limit/soft_limit_fraction"
+    ].tolist() == [0.5]
+    assert result.diagnostics["task/failure_free"].tolist() == [1.0]
+
+
+def test_task_metric_collection_selects_calculated_diagnostics():
+    robot, reference, inputs = identical_states()
+    config = replace(
+        MimicTaskConfig.baseline(), diagnostic_collection=("tracking_completion",)
+    )
+
+    result = MimicTask(config).evaluate(robot, reference, inputs)
+
+    assert set(result.diagnostics) == {
+        "tracking/base_position/completion",
+        "tracking/base_orientation/completion",
+        "tracking/joint_position/completion",
+        "tracking/keybody_position/completion",
+        "tracking/total/completion",
+    }
+
+
+def test_tracking_error_collection_calculates_only_configured_existing_error():
+    robot, reference, inputs = identical_states()
+    robot = replace(robot, base_ang_vel_w=None, joint_vel=None)
+    reference = replace(
+        reference, base_lin_vel_w=None, base_ang_vel_w=None, joint_vel=None
+    )
+    config = replace(
+        MimicTaskConfig.baseline(),
+        diagnostic_collection=("tracking_errors",),
+        tracking_error_names=("mean_root_position_error_mm",),
+    )
+
+    result = MimicTask(config).evaluate(robot, reference, inputs)
+
+    assert set(result.diagnostics) == {"tracking_error/mean_root_position_error_mm"}
+
+
+def test_diagnostic_only_nonfinite_velocity_does_not_change_task_failure_status():
+    robot, reference, inputs = identical_states()
+    robot.joint_vel[:] = float("nan")
+
+    result = MimicTask().evaluate(robot, reference, inputs)
+
+    assert not result.failures["nonfinite"].item()
+    assert torch.isfinite(result.reward).all()
+    assert torch.isnan(
+        result.diagnostics["tracking_error/joint_velocity_rmse_rad_s"]
+    ).all()
 
 
 def test_root_position_similarity_uses_weighted_raw_kernel_and_point_two_scale():
@@ -174,6 +272,9 @@ def test_all_legacy_failure_reasons_are_reported_independently():
     assert all(torch.isfinite(value).all() for value in result.contributions.values())
     assert result.reward[7].item() == 0.0
     assert result.tracking_similarity[7].item() == 0.0
+    assert torch.isnan(result.diagnostics["tracking/total/completion"][7])
+    assert result.diagnostics["reward/base_position/contribution"][7].item() == 0.0
+    assert result.diagnostics["task/failure_free"][7].item() == 0.0
 
 
 def test_baseline_config_is_explicit_and_controls_enabled_reward_weights():
@@ -242,7 +343,15 @@ def test_unenabled_velocities_and_contact_reward_inputs_are_not_required():
         joint_vel=None,
     )
 
-    result = MimicTask().evaluate(robot, reference, inputs)
+    config = replace(
+        MimicTaskConfig.baseline(),
+        diagnostic_collection=tuple(
+            group
+            for group in MimicTaskConfig.baseline().diagnostic_collection
+            if group != "tracking_errors"
+        ),
+    )
+    result = MimicTask(config).evaluate(robot, reference, inputs)
 
     torch.testing.assert_close(result.reward, torch.tensor([0.23]))
 

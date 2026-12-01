@@ -7,6 +7,31 @@ from dataclasses import dataclass, field
 import torch
 
 from rl_infra.metrics._quaternion import orientation_error_squared
+from rl_infra.metrics.mimic_tracking import (
+    TRACKING_ERROR_NAMES,
+    TrackingState,
+    errors as compute_tracking_errors,
+)
+
+DIAGNOSTIC_COLLECTIONS = frozenset(
+    {
+        "tracking_completion",
+        "contributions",
+        "penalty_raw",
+        "soft_limit_fraction",
+        "failure_free",
+        "tracking_errors",
+    }
+)
+DEFAULT_DIAGNOSTIC_COLLECTION = (
+    "tracking_completion",
+    "contributions",
+    "penalty_raw",
+    "soft_limit_fraction",
+    "failure_free",
+    "tracking_errors",
+)
+DEFAULT_TRACKING_ERROR_NAMES = TRACKING_ERROR_NAMES
 
 
 @dataclass(frozen=True)
@@ -63,6 +88,8 @@ class MimicTaskConfig:
     term_parameters: dict[str, dict[str, float]] = field(default_factory=dict)
     failure_thresholds: dict[str, float] = field(default_factory=dict)
     torque_soft_limit_factor: float = 0.9
+    diagnostic_collection: tuple[str, ...] = DEFAULT_DIAGNOSTIC_COLLECTION
+    tracking_error_names: tuple[str, ...] = DEFAULT_TRACKING_ERROR_NAMES
 
     @classmethod
     def baseline(cls) -> "MimicTaskConfig":
@@ -100,6 +127,8 @@ class MimicTaskConfig:
                 "base_speed": 5.0,
             },
             torque_soft_limit_factor=0.9,
+            diagnostic_collection=DEFAULT_DIAGNOSTIC_COLLECTION,
+            tracking_error_names=DEFAULT_TRACKING_ERROR_NAMES,
         )
 
     @classmethod
@@ -194,6 +223,7 @@ class MimicTaskConfig:
                         "joint_position_limit requires measured joint position"
                     )
         termination = source["termination"]
+        diagnostics = source.get("diagnostics", {})
         thresholds = {
             "base_contact": float(termination["base_contact_force_n"]),
             "base_height": float(termination["base_height_error_m"]),
@@ -214,6 +244,12 @@ class MimicTaskConfig:
             term_parameters=term_parameters,
             failure_thresholds=thresholds,
             torque_soft_limit_factor=torque_soft_limit_factor,
+            diagnostic_collection=tuple(
+                diagnostics.get("collect", DEFAULT_DIAGNOSTIC_COLLECTION)
+            ),
+            tracking_error_names=tuple(
+                diagnostics.get("tracking_errors", DEFAULT_TRACKING_ERROR_NAMES)
+            ),
         )
         config.validate()
         return config
@@ -261,6 +297,19 @@ class MimicTaskConfig:
         }
         if set(self.penalty_weights) - supported_penalties:
             raise ValueError("configuration enables an unsupported penalty term")
+        if (
+            len(set(self.diagnostic_collection)) != len(self.diagnostic_collection)
+            or set(self.diagnostic_collection) - DIAGNOSTIC_COLLECTIONS
+        ):
+            raise ValueError(
+                "diagnostic_collection contains an unsupported metric group"
+            )
+        if len(set(self.tracking_error_names)) != len(self.tracking_error_names) or set(
+            self.tracking_error_names
+        ) - set(TRACKING_ERROR_NAMES):
+            raise ValueError(
+                "tracking_error_names contains an unsupported tracking error"
+            )
         if self.penalty_weights.get("survival", 0.0) < 0:
             raise ValueError("survival reward weight must be nonnegative")
         if any(
@@ -319,6 +368,7 @@ class TaskResult:
     raw_terms: dict[str, torch.Tensor]
     contributions: dict[str, torch.Tensor]
     failures: dict[str, torch.Tensor]
+    diagnostics: dict[str, torch.Tensor] = field(default_factory=dict)
 
     @property
     def terminated(self) -> torch.Tensor:
@@ -378,6 +428,27 @@ class MimicTask:
         )
         reward = torch.stack(list(contributions.values()), dim=0).sum(0)
         reward = torch.where(finite_transition, reward, torch.zeros_like(reward))
+        diagnostic_tracking_errors = {}
+        if "tracking_errors" in self.config.diagnostic_collection:
+            diagnostic_tracking_errors = compute_tracking_errors(
+                _tracking_state(robot),
+                _tracking_state(reference),
+                self.config.tracking_error_names,
+            )
+            diagnostic_tracking_errors = {
+                name: torch.where(finite_transition, value, torch.zeros_like(value))
+                for name, value in diagnostic_tracking_errors.items()
+            }
+        diagnostics = self._diagnostic_values(
+            diagnostic_tracking_errors,
+            raw_tracking,
+            tracking_similarity,
+            raw_terms,
+            contributions,
+            failures,
+            robot,
+            inputs,
+        )
         return TaskResult(
             reward,
             tracking_similarity,
@@ -385,7 +456,83 @@ class MimicTask:
             raw_terms,
             contributions,
             failures,
+            diagnostics,
         )
+
+    def _diagnostic_values(
+        self,
+        tracking_errors: dict[str, torch.Tensor],
+        tracking_terms: dict[str, torch.Tensor],
+        tracking_similarity: torch.Tensor,
+        raw_terms: dict[str, torch.Tensor],
+        contributions: dict[str, torch.Tensor],
+        failures: dict[str, torch.Tensor],
+        robot: RobotState,
+        inputs: MimicTaskInputs,
+    ) -> dict[str, torch.Tensor]:
+        """Return configured per-transition diagnostics without reducing the batch."""
+        selected = set(self.config.diagnostic_collection)
+        values = {}
+        if "tracking_completion" in selected:
+            values.update(
+                {
+                    f"tracking/{name}/completion": value
+                    for name, value in tracking_terms.items()
+                }
+            )
+            values["tracking/total/completion"] = tracking_similarity
+        if "tracking_errors" in selected:
+            values.update(
+                {
+                    f"tracking_error/{name}": value
+                    for name, value in tracking_errors.items()
+                }
+            )
+        if "contributions" in selected:
+            values.update(
+                {
+                    f"reward/{name}/contribution": value
+                    for name, value in contributions.items()
+                }
+            )
+        if "penalty_raw" in selected:
+            values.update(
+                {
+                    f"penalty/{name}/raw": raw_terms[name]
+                    for name in self.config.penalty_weights
+                    if name != "survival"
+                }
+            )
+        if "soft_limit_fraction" in selected:
+            if "joint_torque_limit" in self.config.penalty_weights:
+                demand = self._required(inputs.nominal_pd_demand, "nominal_pd_demand")
+                effort = self._required(inputs.rated_effort, "rated_effort")
+                values["penalty/joint_torque_limit/soft_limit_fraction"] = (
+                    (demand.abs() > self.config.torque_soft_limit_factor * effort)
+                    .to(robot.joint_pos.dtype)
+                    .mean(-1)
+                )
+            if "joint_position_limit" in self.config.penalty_weights:
+                lower = self._required(
+                    inputs.joint_position_lower, "joint_position_lower"
+                )
+                upper = self._required(
+                    inputs.joint_position_upper, "joint_position_upper"
+                )
+                outside = (robot.joint_pos < lower) | (robot.joint_pos > upper)
+                values["penalty/joint_position_limit/soft_limit_fraction"] = outside.to(
+                    robot.joint_pos.dtype
+                ).mean(-1)
+        if "failure_free" in selected:
+            failed = torch.stack(list(failures.values()), dim=0).any(dim=0)
+            values["task/failure_free"] = (~failed).to(robot.joint_pos.dtype)
+        metric_valid = ~failures["nonfinite"]
+        return {
+            name: value
+            if name == "task/failure_free" or name.startswith("reward/")
+            else torch.where(metric_valid, value, torch.full_like(value, float("nan")))
+            for name, value in values.items()
+        }
 
     def _tracking_errors(
         self, robot: RobotState, reference: ReferenceState
@@ -767,3 +914,16 @@ def _base_local_positions(state: RobotState | ReferenceState) -> torch.Tensor:
     xyz = inverse[..., 1:]
     cross = 2 * torch.cross(xyz, relative, dim=-1)
     return relative + inverse[..., :1] * cross + torch.cross(xyz, cross, dim=-1)
+
+
+def _tracking_state(state: RobotState | ReferenceState) -> TrackingState:
+    """Adapt shared state records to the existing unit-labelled error metrics."""
+    return TrackingState(
+        base_pos_w=state.base_pos_w,
+        base_quat_w=state.base_quat_w,
+        joint_pos=state.joint_pos,
+        joint_vel=state.joint_vel,
+        keybody_pos_w=state.keybody_pos_w,
+        base_lin_vel_w=state.base_lin_vel_w,
+        base_ang_vel_w=state.base_ang_vel_w,
+    )

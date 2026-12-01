@@ -10,6 +10,7 @@ and unversioned measurements cannot be converted to this protocol.
 """
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import torch
@@ -17,6 +18,17 @@ import torch
 from rl_infra.metrics._quaternion import conjugate, orientation_error, rotate
 
 SEMANTICS = "mimic_tracking"
+TRACKING_ERROR_NAMES = (
+    "mean_root_position_error_mm",
+    "mean_root_orientation_error_deg",
+    "joint_position_rmse_deg",
+    "joint_position_mae_deg",
+    "joint_velocity_rmse_rad_s",
+    "mean_local_tracked_body_error_mm",
+    "mean_global_tracked_body_error_mm",
+    "root_linear_velocity_error_m_s",
+    "root_angular_velocity_error_rad_s",
+)
 
 
 @dataclass(frozen=True)
@@ -31,10 +43,10 @@ class TrackingState:
     base_pos_w: torch.Tensor
     base_quat_w: torch.Tensor
     joint_pos: torch.Tensor
-    joint_vel: torch.Tensor
+    joint_vel: torch.Tensor | None
     keybody_pos_w: torch.Tensor
-    base_lin_vel_w: torch.Tensor
-    base_ang_vel_w: torch.Tensor
+    base_lin_vel_w: torch.Tensor | None
+    base_ang_vel_w: torch.Tensor | None
 
 
 def local_keypoints(state):
@@ -124,43 +136,54 @@ class MimicTracking:
         return (current.base_ang_vel_w - reference.base_ang_vel_w).norm(dim=-1)
 
 
-def errors(current: TrackingState, reference: TrackingState) -> dict[str, torch.Tensor]:
-    """Compute all Mimic tracking errors; masking belongs to reduction."""
-    return {
-        "mean_root_position_error_mm": MimicTracking.mean_root_position_error_mm(
-            current, reference
+def errors(
+    current: TrackingState,
+    reference: TrackingState,
+    names: Iterable[str] | None = None,
+) -> dict[str, torch.Tensor]:
+    """Compute selected existing tracking errors; masking belongs to reduction."""
+    functions = {
+        "mean_root_position_error_mm": MimicTracking.mean_root_position_error_mm,
+        "mean_root_orientation_error_deg": MimicTracking.mean_root_orientation_error_deg,
+        "joint_position_rmse_deg": MimicTracking.joint_position_rmse_deg,
+        "joint_position_mae_deg": MimicTracking.joint_position_mae_deg,
+        "joint_velocity_rmse_rad_s": MimicTracking.joint_velocity_rmse_rad_s,
+        "mean_local_tracked_body_error_mm": MimicTracking.mean_local_tracked_body_error_mm,
+        "mean_global_tracked_body_error_mm": MimicTracking.mean_global_tracked_body_error_mm,
+        "root_linear_velocity_error_m_s": MimicTracking.root_linear_velocity_error_m_s,
+        "root_angular_velocity_error_rad_s": MimicTracking.root_angular_velocity_error_rad_s,
+    }
+    selected = TRACKING_ERROR_NAMES if names is None else tuple(names)
+    if set(selected) - set(functions):
+        raise ValueError("requested unsupported Mimic tracking error")
+    required_fields = {
+        "joint_velocity_rmse_rad_s": (
+            (current, "joint_vel"),
+            (reference, "joint_vel"),
         ),
-        "mean_root_orientation_error_deg": MimicTracking.mean_root_orientation_error_deg(
-            current, reference
+        "root_linear_velocity_error_m_s": (
+            (current, "base_lin_vel_w"),
+            (reference, "base_lin_vel_w"),
         ),
-        "joint_position_rmse_deg": MimicTracking.joint_position_rmse_deg(
-            current, reference
-        ),
-        "joint_position_mae_deg": MimicTracking.joint_position_mae_deg(
-            current, reference
-        ),
-        "joint_velocity_rmse_rad_s": MimicTracking.joint_velocity_rmse_rad_s(
-            current, reference
-        ),
-        "mean_local_tracked_body_error_mm": MimicTracking.mean_local_tracked_body_error_mm(
-            current, reference
-        ),
-        "mean_global_tracked_body_error_mm": MimicTracking.mean_global_tracked_body_error_mm(
-            current, reference
-        ),
-        "root_linear_velocity_error_m_s": MimicTracking.root_linear_velocity_error_m_s(
-            current, reference
-        ),
-        "root_angular_velocity_error_rad_s": MimicTracking.root_angular_velocity_error_rad_s(
-            current, reference
+        "root_angular_velocity_error_rad_s": (
+            (current, "base_ang_vel_w"),
+            (reference, "base_ang_vel_w"),
         ),
     }
+    for name in selected:
+        for state, field_name in required_fields.get(name, ()):
+            if getattr(state, field_name) is None:
+                raise ValueError(
+                    f"{name} requires {field_name} on current and reference states"
+                )
+    return {name: functions[name](current, reference) for name in selected}
 
 
 def valid_transition_mask(terminated, present=None):
-    """Time-major mask including the first terminal sample, excluding its tail.
+    """Keep the first end-of-episode sample and exclude its padded tail.
 
-    Use per episode/clip, not across reset boundaries. `present` masks padding.
+    Pass terminated-or-truncated flags, one episode/clip at a time (not across
+    reset boundaries). `present` masks absent/padded transitions.
     """
     prior = terminated.to(torch.int64).cumsum(0) - terminated.to(torch.int64)
     valid = prior == 0
