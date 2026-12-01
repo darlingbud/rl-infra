@@ -144,8 +144,82 @@ def test_completion_and_timeout_keep_both_boundary_flags(tmp_path):
 
     assert outcome.terminated.tolist() == [True]
     assert outcome.truncated.tolist() == [True]
+    assert outcome.completed.tolist() == [True]
+    assert outcome.should_bootstrap.tolist() == [False]
     assert outcome.done.tolist() == [True]
     assert outcome.final_robot_observations == ("final-robot-state",)
+
+
+def test_early_failure_terminates_and_never_bootstraps(tmp_path):
+    runner = ReferenceEpisodeRunner(
+        motion_library(tmp_path, [(100, 0.0)]),
+        max_episode_seconds=10.0,
+        seed=17,
+    )
+    runner.reset([0])
+
+    outcome = runner.advance(
+        [0],
+        actions=torch.tensor([[1.0, -1.0]]),
+        rewards=torch.tensor([0.75]),
+        failure_reasons={"base_contact": torch.tensor([True])},
+        robot_observations=["failed-final-robot-state"],
+    )
+
+    assert outcome.terminated.tolist() == [True]
+    assert outcome.truncated.tolist() == [False]
+    assert outcome.failure_reasons["base_contact"].tolist() == [True]
+    assert outcome.should_bootstrap.tolist() == [False]
+    assert outcome.final_robot_observations == ("failed-final-robot-state",)
+
+    runner.reset([0])
+
+    assert runner.memory.steps.tolist() == [0]
+    assert runner.memory.previous_reward.tolist() == [0.0]
+    assert runner.memory.reward_sum.tolist() == [0.0]
+    assert runner.memory.previous_action.tolist() == [[0.0, 0.0]]
+
+
+def test_timeout_without_failure_bootstraps_from_final_robot_observation(tmp_path):
+    runner = ReferenceEpisodeRunner(
+        motion_library(tmp_path, [(100, 0.0)]),
+        max_episode_seconds=0.02,
+        seed=19,
+    )
+    runner.reset([0])
+
+    outcome = runner.advance(
+        [0],
+        failure_reasons={"base_contact": torch.tensor([False])},
+        robot_observations=["timeout-final-robot-state"],
+    )
+
+    assert outcome.terminated.tolist() == [False]
+    assert outcome.truncated.tolist() == [True]
+    assert outcome.should_bootstrap.tolist() == [True]
+    assert outcome.final_robot_observations == ("timeout-final-robot-state",)
+
+
+def test_failure_and_timeout_overlap_without_bootstrap(tmp_path):
+    runner = ReferenceEpisodeRunner(
+        motion_library(tmp_path, [(100, 0.0)]),
+        max_episode_seconds=0.02,
+        seed=29,
+    )
+    runner.reset([0])
+
+    outcome = runner.advance(
+        [0],
+        failure_reasons={"base_speed": torch.tensor([True])},
+        robot_observations=["failed-timeout-final-observation"],
+    )
+
+    assert outcome.terminated.tolist() == [True]
+    assert outcome.truncated.tolist() == [True]
+    assert outcome.completed.tolist() == [False]
+    assert outcome.failure_reasons["base_speed"].tolist() == [True]
+    assert outcome.should_bootstrap.tolist() == [False]
+    assert outcome.final_robot_observations == ("failed-timeout-final-observation",)
 
 
 def test_reset_clears_only_selected_slot_history(tmp_path):

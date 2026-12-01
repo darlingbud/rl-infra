@@ -66,11 +66,19 @@ logging:
 
 `reset(slot_ids)` 返回的 `reference` 是目标轨迹状态，`initial_robot_state` (`RobotInitialization`) 是根位姿、关节位置/速度及根速度组成的后端 reset 任务契约；它不是仿真产生的机器人观测。可通过 `ResetPerturbation(enabled=True, ...)` 显式提供初始化扰动边界；未配置时不擅自推断基准扰动幅度。`advance(..., robot_observations=...)` 仅透传调用方在 reset 前取得的最终机器人观测，`final_reference` 始终单独表示参考状态。动作历史、最近奖励、累计奖励及 episode 步数按槽位维护，局部 reset 不清除其他槽位。
 
-当前接口通过 CPU Tensor/NPZ 可独立验证运行契约，并保留 Tensor 批量状态路径；尚未连接 MimicEnv、真实机器人状态采集或 Isaac Lab reset/扰动执行，故不构成后端闭环验收。RSI adaptive、奖励和终止失败条件不属于此运行器实现范围。
+当前接口通过 CPU Tensor/NPZ 可独立验证运行契约，并保留 Tensor 批量状态路径；尚未连接 MimicEnv、真实机器人状态采集或 Isaac Lab reset/扰动执行，故不构成后端闭环验收。`advance(..., failure_reasons=...)` 可将任务计算产生的全部失败标记接入自然 episode 边界；提前失败与轨迹完成均为 `terminated`，时间上限为 `truncated`。`should_bootstrap` 仅在 truncated 且未 terminated 时为真；最终机器人观测仅透传后端实测值，缺失时保持 `None`。
+
+## Mimic 共同任务计算
+
+`rl_infra.task.MimicTask` 通过公开 `RobotState`、`ReferenceState` 与 `MimicTaskInputs` 边界计算旧 Mimic 基准奖励与失败原因。配置只列非零启用项，见 [configs/task/mimic.yaml](configs/task/mimic.yaml)；对应的旧实验完整 Hydra 解析结果固定在 [docs/baselines/mimic-legacy-892a97-resolved.yaml](docs/baselines/mimic-legacy-892a97-resolved.yaml)，来源为提交 `892a97e4e53ac88f7e93cf4002116225a9decf64`，不包括 `mimic_control_transition` 配方。
+
+奖励保留基准指数核、关节均方聚合、足端完整基座局部坐标与四次幂聚合、动作差和加速度 L2 范数、软限位惩罚及固定 `0.02 × Σ(weight × raw_term)`。正权重跟踪项按其权重和归一化输出逐步相似度。启用输入缺失时拒绝计算；力矩输入明确要求执行器限幅前的名义 PD 需求力矩，不能用实际施加力矩代替。基准失败条件分别返回，不合并成单原因。
+
+该任务计算通过独立数值样例验证，但尚未接入机器人后端或 RLlib 环境；不存在的真实观测、接触、加速度或 PD 力矩不会由参考状态伪造。RSI 自适应属于后续任务，完整采集日志也不在本实现范围。
 
 ## 模型与轨迹资产
 
-真实模型保存在 `assets/robots/`，深蹲与芭蕾步保存在 `assets/motions/go2/`。当前仅保留资产，训练入口尚未接入资产选择或仿真环境。任务需要的配置后续按需添加。
+真实模型保存在 `assets/robots/`，深蹲与芭蕾步保存在 `assets/motions/go2/`。当前仅保留资产，训练入口尚未接入资产选择或仿真环境。
 
 轨迹数据的唯一权威契约是 [docs/contracts/trajectory.md](docs/contracts/trajectory.md)。所有 NPZ 字段、单位、坐标、名称顺序、时间和缺失语义以该文档为准；资产目录中的说明只描述文件组织，不重复定义数据语义。
 

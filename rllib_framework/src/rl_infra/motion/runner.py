@@ -1,7 +1,7 @@
 """Fixed-rate reference episode execution, independent of physics backends."""
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import torch
@@ -101,6 +101,8 @@ class EpisodeOutcome:
     future_reference: ReferenceStateBatch
     terminated: torch.Tensor
     truncated: torch.Tensor
+    completed: torch.Tensor
+    failure_reasons: dict[str, torch.Tensor]
     final_reference: ReferenceStateBatch
     final_robot_observations: tuple[object | None, ...]
 
@@ -108,6 +110,11 @@ class EpisodeOutcome:
     def done(self) -> torch.Tensor:
         """Whether each selected episode needs a reset."""
         return self.terminated | self.truncated
+
+    @property
+    def should_bootstrap(self) -> torch.Tensor:
+        """Only timeout truncations without any termination bootstrap."""
+        return self.truncated & ~self.terminated
 
 
 @dataclass(frozen=True)
@@ -306,6 +313,7 @@ class ReferenceEpisodeRunner:
         *,
         actions: torch.Tensor | None = None,
         rewards: torch.Tensor | None = None,
+        failure_reasons: Mapping[str, torch.Tensor] | None = None,
         robot_observations: Sequence[object | None] | None = None,
     ) -> EpisodeOutcome:
         """Advance selected active episodes by exactly one reference frame."""
@@ -330,6 +338,17 @@ class ReferenceEpisodeRunner:
             raise ValueError(
                 "robot_observations must contain one value per selected slot"
             )
+        failure_masks = {}
+        if failure_reasons is not None:
+            for name, mask in failure_reasons.items():
+                if not name or name in failure_masks:
+                    raise ValueError("failure reason names must be nonempty and unique")
+                mask = torch.as_tensor(mask, dtype=torch.bool, device=self.device)
+                if mask.shape != (count,):
+                    raise ValueError(
+                        "each failure reason must have shape (selected_slots,)"
+                    )
+                failure_masks[name] = mask
 
         if actions is not None:
             self._previous_action[slots] = actions
@@ -340,7 +359,13 @@ class ReferenceEpisodeRunner:
         self._steps[slots] += 1
         last_frames = self._frame_counts[self._trajectory[slots]] - 1
         self._frame[slots] = torch.minimum(self._frame[slots] + 1, last_frames)
-        terminated = self._frame[slots] == last_frames
+        completed = self._frame[slots] == last_frames
+        failed = (
+            torch.stack(list(failure_masks.values()), dim=0).any(dim=0)
+            if failure_masks
+            else torch.zeros(count, dtype=torch.bool, device=self.device)
+        )
+        terminated = failed | completed
         truncated = self._steps[slots] >= self.max_episode_steps
         done = terminated | truncated
         reference = self._gather(self._trajectory[slots], self._frame[slots])
@@ -363,6 +388,8 @@ class ReferenceEpisodeRunner:
             future,
             terminated,
             truncated,
+            completed,
+            failure_masks,
             reference,
             final_observations,
         )

@@ -1,0 +1,453 @@
+# Frozen full Hydra-resolved legacy Mimic experiment configuration.
+# Source: 892a97e4e53ac88f7e93cf4002116225a9decf64, configs/experiment/mimic.yaml.
+# This is a provenance artifact only; runtime code must not load legacy packages/configs.
+tracking:
+  semantics: physical_tracking_v1
+  training_aggregation: transition_mean
+  evaluation_aggregation: clip_mean
+  terminal_transition: valid
+  failed_tail: masked
+  units: mm_deg_rad_s
+robot:
+  standing_joint_pos:
+  - 0.0
+  - 0.8
+  - -1.5
+  - 0.0
+  - 0.8
+  - -1.5
+  - 0.0
+  - 0.8
+  - -1.5
+  - 0.0
+  - 0.8
+  - -1.5
+  joint_names:
+  - FL_hip_joint
+  - FL_thigh_joint
+  - FL_calf_joint
+  - FR_hip_joint
+  - FR_thigh_joint
+  - FR_calf_joint
+  - RL_hip_joint
+  - RL_thigh_joint
+  - RL_calf_joint
+  - RR_hip_joint
+  - RR_thigh_joint
+  - RR_calf_joint
+  name: go2
+  interface_id: go2-12dof-v1
+  asset_manifest: assets/robots/go2/isaaclab/asset_manifest.json
+  stiffness:
+    hip_joint: 20.0
+    thigh_joint: 20.0
+    calf_joint: 40.0
+  damping:
+    hip_joint: 1.0
+    thigh_joint: 1.0
+    calf_joint: 2.0
+  effort_limit:
+    hip_joint: 23.5
+    thigh_joint: 23.5
+    calf_joint: 45.0
+  armature:
+    hip_joint: 0.01
+    thigh_joint: 0.01
+    calf_joint: 0.02
+  actuator_kind: ideal_pd
+  soft_joint_limit_factor: 0.9
+  joint_friction:
+    hip_joint: 0.25
+    thigh_joint: 0.15
+    calf_joint: 0.9
+  viscous_friction: 0.0
+  joint_friction_coeff:
+    hip_joint: 0.15
+    thigh_joint: 0.053
+    calf_joint: 0.21
+  keybody_names:
+  - FL_foot
+  - FR_foot
+  - RL_foot
+  - RR_foot
+  reference_position_tolerance_m: 0.005
+  reference_orientation_tolerance_rad: 0.02
+  models:
+    mujoco:
+      asset_manifest: assets/robots/go2/mujoco_grounded/asset_manifest.json
+      timestep: 0.002
+    isaaclab:
+      asset_manifest: assets/robots/go2/isaaclab/asset_manifest.json
+      fix_base: false
+      merge_fixed_joints: true
+      self_collisions: true
+      replace_cylinders_with_capsules: true
+      mimic_rigid_properties: true
+sim:
+  robot:
+    models:
+      mujoco:
+        asset_manifest: assets/robots/go2/mujoco_grounded/asset_manifest.json
+        timestep: 0.002
+        joint_friction:
+          hip_joint: 0.25
+          thigh_joint: 0.15
+          calf_joint: 0.9
+        viscous_friction: 0.0
+      isaaclab:
+        asset_manifest: assets/robots/go2/isaaclab/asset_manifest.json
+        fix_base: false
+        merge_fixed_joints: true
+        self_collisions: true
+        replace_cylinders_with_capsules: true
+        mimic_rigid_properties: true
+        joint_friction_coeff:
+          hip_joint: 0.15
+          thigh_joint: 0.053
+          calf_joint: 0.21
+  engine: isaaclab
+  executor: physx
+  backend: isaaclab
+  dt: 0.004
+  decimation: 5
+  env_spacing: 3.0
+  ground_size: 200.0
+  friction: 0.8
+  material_combine_mode: multiply
+  solver_position_iterations: 8
+  solver_velocity_iterations: 4
+  gpu_max_rigid_patch_count: 327680
+motion:
+  bundle: null
+  bundles: []
+  chain: none
+  required_profile: training
+  loop_mode: repeat
+  loop_stationary_s: 0.0
+  extend_mode: none
+  extend_duration_s: 0.0
+  extend_harmonics: 12
+  extend_keep_travel: true
+task:
+  episode_length_s: 10.0
+  terminate_at_motion_end: false
+  base_contact_force_n: 1.0
+  base_position_error_m: 0.1
+  base_height_error_m: 0.25
+  base_horizontal_error_m: 0.5
+  base_orientation_error_rad: 0.3490658503988659
+  base_orientation_abort_rad: 0.8
+  base_roll_pitch_rad: 1.0
+  base_speed_m_s: 5.0
+  foot_names:
+  - FL_foot
+  - FR_foot
+  - RL_foot
+  - RR_foot
+  foot_position_error_m: 0.08
+  foot_error_frame: base
+  foot_metric_frame: base
+  name: motion_tracking
+  provider: reference_tracking
+observation:
+  actor_terms:
+  - torso_ang_vel_b
+  - torso_gravity_b
+  - joint_pos
+  - joint_vel
+  - last_action
+  - reference_base_height
+  - reference_base_lin_vel_b
+  - reference_base_ang_vel_b
+  - reference_gravity_b
+  - reference_joint_pos
+  critic_terms:
+  - torso_ang_vel_b
+  - torso_gravity_b
+  - joint_pos
+  - joint_vel
+  - last_action
+  - reference_base_height
+  - reference_base_lin_vel_b
+  - reference_base_ang_vel_b
+  - reference_gravity_b
+  - reference_joint_pos
+  - reference_rotation_error_6d
+  - base_lin_vel
+  - base_height
+  - base_contact_force_b
+  - keybody_contact_forces_b
+  - keybody_positions_b
+  - keybody_linear_velocities_b
+  - tracking_rewards
+  - task_phase
+  - dr_link_masses
+  - dr_shape_materials
+  - dr_base_com_offset_b
+  - dr_joint_stiffness
+  - dr_joint_damping
+  - dr_applied_base_delta_v_xy_w
+  - dr_applied_foot_forces_w
+  - dr_observation_noise_std
+  - dr_strength
+  reference_time_offset_steps: 1
+  future_reference_steps: 0
+  future_reference_offsets: []
+  future_reference_boundary: clamp
+  actor_history_terms: []
+  critic_history_terms: []
+  history_length: 1
+  history_offsets:
+  - 0
+  history_order: oldest_first
+  history_layout: term_major
+  reset_fill: repeat_first
+  normalization: running
+action:
+  kind: reference_residual
+  scale: 0.25
+  squash: none
+  clip: null
+  clip_target_to_limits: false
+reward:
+  kind: zest
+  scale_by_dt: true
+  zest:
+    kappa: 0.25
+    keybody_names:
+    - FL_foot
+    - FR_foot
+    - RL_foot
+    - RR_foot
+    keybody_frame: base
+    torque_source: computed
+  terms:
+    base_position:
+      tracking: true
+      weight: 3.0
+      parameters:
+        sigma: 0.05
+    base_orientation:
+      tracking: true
+      weight: 3.0
+      parameters:
+        sigma: 0.1
+    base_angular_velocity:
+      tracking: true
+      weight: 0.0
+      parameters:
+        sigma: 0.25
+    base_linear_velocity:
+      tracking: true
+      weight: 0.0
+      parameters:
+        sigma: 0.15
+    joint_position:
+      tracking: true
+      weight: 1.5
+      parameters:
+        sigma: 0.1
+    joint_velocity:
+      tracking: true
+      weight: 0.0
+      parameters:
+        sigma: 0.25
+    keybody_position:
+      tracking: true
+      weight: 3.0
+      parameters:
+        sigma: 0.01
+        aggregation: power_mean_4
+    action_smoothness:
+      tracking: false
+      weight: -0.3
+      parameters: {}
+    joint_acceleration:
+      tracking: false
+      weight: -1.0e-05
+      parameters: {}
+    raw_action_limits:
+      tracking: false
+      weight: 0.0
+      parameters:
+        threshold: 3.0
+    joint_torque_limit:
+      tracking: false
+      weight: -0.1
+      parameters:
+        limit_source: actuator
+        soft_limit_factor: 0.9
+    joint_position_limit:
+      tracking: false
+      weight: -1.0
+      parameters: {}
+    feet_slip:
+      tracking: false
+      weight: 0.0
+      parameters:
+        speed_scale: 0.1
+        contact_force_threshold_n: 5.0
+    feet_contact_force:
+      tracking: false
+      weight: 0.0
+      parameters:
+        max_force_n: 200.0
+    survival:
+      tracking: false
+      weight: 1.0
+      parameters: {}
+algorithm:
+  learning_rate: 0.001
+  gamma: 0.99
+  lam: 0.95
+  clip_param: 0.2
+  entropy_coef: 0.001
+  num_learning_epochs: 5
+  num_mini_batches: 4
+  max_grad_norm: 1.0
+  value_loss_coef: 0.5
+  use_clipped_value_loss: true
+  schedule: adaptive
+  desired_kl: 0.01
+  name: mimic_ppo
+  runner: on_policy
+network:
+  kind: actor_critic_mlp
+  actor_hidden_dims:
+  - 512
+  - 256
+  - 128
+  critic_hidden_dims:
+  - 512
+  - 512
+  - 256
+  activation: elu
+  init_noise_std: 0.5
+  min_noise_std: 0.0001
+  max_noise_std: 2.0
+  noise_std_mode: variable
+train:
+  num_envs: 4096
+  randomize_initial_episode_length: true
+  finetune_load_optimizer: false
+  finetune_reset_critic: false
+  finetune_keep_iteration: false
+  finetune_override_learning_rate: false
+  steps_per_env: 24
+  iterations: 7000
+  iteration_mode: additional
+  save_interval: 500
+  keep_last_checkpoints: 5
+  seed: 42
+  resume_mode: none
+  checkpoint: null
+initialization:
+  kind: reference_state
+  start_mode: adaptive
+  bin_length: 5
+  initial_failure: 0.0
+  alpha: 0.005
+  base_temperature: 1.0
+  uniform_floor_weight: 0.15
+assistive_wrench:
+  enabled: false
+  eta: 0.8
+  beta_max: 0.6
+  kp_linear: 0.0
+  kd_linear: 10.0
+  kp_angular: 200.0
+  kd_angular: 10.0
+randomization:
+  enabled: true
+  dynamics:
+    static_friction:
+    - 0.6
+    - 1.0
+    dynamic_friction:
+    - 0.5
+    - 0.9
+    restitution:
+    - 0.0
+    - 0.2
+    mass_scale:
+    - 0.9
+    - 1.1
+  base_com_offset:
+    x:
+    - -0.1
+    - 0.1
+    'y':
+    - 0.0
+    - 0.0
+    z:
+    - 0.0
+    - 0.0
+  actuator:
+    stiffness_scale:
+    - 0.9
+    - 1.1
+    damping_scale:
+    - 0.9
+    - 1.1
+  external_disturbance:
+    kind: base_impulsive_push
+    interval_s:
+    - 0.0
+    - 10.0
+    direction: uniform_angle
+    operation: add_velocity
+    vxy_m_s: 0.5
+  foot_force:
+    enabled: true
+    magnitude_n:
+    - 0.0
+    - 20.0
+    duration_s: 0.1
+    interval_s:
+    - 5.0
+    - 10.0
+  observation_noise:
+    enabled: true
+    distribution: gaussian
+    actor_only: true
+    std:
+      torso_ang_vel_b: 0.1
+      torso_gravity_b: 0.015
+      joint_pos: 0.005
+      joint_vel: 0.25
+evaluation:
+  backend: isaaclab
+  num_envs: 1
+  duration_s: 10.0
+deployment:
+  backend: unitree
+  mode: readonly
+  control_dt: 0.02
+machine:
+  device: cuda:0
+  runs_dir: runs
+  imports_dir: imports
+  releases_dir: releases
+  rsl_rl_dir: third_party/rsl_rl
+logging:
+  tensorboard:
+    enabled: true
+    groups:
+    - all
+  jsonl:
+    enabled: true
+    groups:
+    - all
+  console:
+    enabled: true
+    groups:
+    - all
+    metrics:
+    - Tracking/foot_position_rms_m
+    - Tracking/joint_position_rms_rad
+    - Termination/failure_episode_fraction
+    - Reset/joint_noise_amplitude_rad
+schema_version: '1.0'
+name: mimic
+collection:
+  enabled: false
