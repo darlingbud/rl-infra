@@ -4,7 +4,6 @@ from omegaconf import DictConfig, OmegaConf
 from ray.rllib.algorithms.algorithm_config import AlgorithmConfig
 from ray.rllib.algorithms.ppo import PPOConfig
 
-
 ALGORITHM_CONFIGS = {"ppo": PPOConfig}
 
 

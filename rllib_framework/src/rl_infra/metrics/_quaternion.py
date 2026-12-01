@@ -26,10 +26,14 @@ def rotate(q, v):
 def orientation_error(current, reference):
     # Input validity is checked at trajectory preflight / simulator boundaries.
     # Do not read CUDA scalars back to the CPU on every reward evaluation.
-    norms = [torch.linalg.vector_norm(q, dim=-1, keepdim=True) for q in (current, reference)]
+    norms = [
+        torch.linalg.vector_norm(q, dim=-1, keepdim=True) for q in (current, reference)
+    ]
     delta = multiply(current / norms[0], conjugate(reference / norms[1]))
     # Norm of the SO(3) log map: shortest angular distance in [0, pi].
-    angle = 2 * torch.atan2(torch.linalg.vector_norm(delta[..., 1:], dim=-1), delta[..., 0].abs())
+    angle = 2 * torch.atan2(
+        torch.linalg.vector_norm(delta[..., 1:], dim=-1), delta[..., 0].abs()
+    )
     return angle
 
 

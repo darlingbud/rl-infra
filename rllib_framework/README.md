@@ -58,10 +58,25 @@ logging:
 
 输出名称沿用旧误差名和单位（位置 mm、姿态/关节位置 deg、速度 m/s 或 rad/s），指标命名空间改为 `mimic_tracking`。每项先按 transition 计算，再对有效 transition 求均值，包含终止一步，排除 padding；不按 episode 等权平均。`valid_transition_mask` 只用于单个 episode/clip，不能跨 reset 边界累计。空统计窗口不报告为零。
 
-配置已预留 `env_runners/mimic_tracking/*`。当前尚无 MimicEnv/采集上报实现，因此 CartPole 运行不会产生这些任务指标；后续由 EnvRunner/回调将本模块输出提交给 RLlib MetricsLogger，汇总时需保留样本权重。
+配置已预留 `env_runners/mimic_tracking/*`。当前尚无 MimicEnv/采集上报实现，因此 CartPole 运行不会产生这些任务指标；后续由自定义 EnvRunner 在 GPU 上批量归约，以有效 transition 的总和及计数提交 RLlib MetricsLogger；配置须传入采集端控制计算项。具体决定见规格的“已确认：任务指标采集与汇总”。
 
 ## 模型与轨迹资产
 
 真实模型保存在 `assets/robots/`，深蹲与芭蕾步保存在 `assets/motions/go2/`。当前仅保留资产，训练入口尚未接入资产选择或仿真环境。任务需要的配置后续按需添加。
 
 轨迹数据的唯一权威契约是 [docs/contracts/trajectory.md](docs/contracts/trajectory.md)。所有 NPZ 字段、单位、坐标、名称顺序、时间和缺失语义以该文档为准；资产目录中的说明只描述文件组织，不重复定义数据语义。
+
+## 开发检查
+
+```bash
+python -m pip install -e '.[dev]'
+python scripts/check.py
+```
+
+统一命令执行 Ruff（含导入排序）、Black 格式检查与单元测试，并拒绝重复嵌套的项目目录。脚本以自身位置定位项目根目录，可以从任意工作目录调用。CI 使用同一命令，检查范围为本项目的 `src/`、`tests/`、`scripts/`；不格式化机器人资产中的上游代码。
+
+Python 规则参考 [Ray 2.60.1 的 pre-commit 配置](https://github.com/ray-project/ray/blob/ray-2.60.1/.pre-commit-config.yaml)和 [Ruff 配置](https://github.com/ray-project/ray/blob/ray-2.60.1/pyproject.toml)：Black 22.10.0、88 字符行宽、Ruff 0.8.4 的 Python 规则与导入排序。保留上游 lint 忽略项，但启用导入排序，将本项目 `rl_infra` 识别为 first-party。Ray 内部模块排序及 C++/Bazel 检查不在本项目检查范围。
+
+CI 检查代码风格与现有单元测试，不代表 Isaac Lab、GPU 采集或分布式训练验收。
+
+继续本次工作前阅读 [会话交接记录](.scratch/rllib-training-framework/handoff.md)。

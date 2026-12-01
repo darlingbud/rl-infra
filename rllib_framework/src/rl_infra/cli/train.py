@@ -55,13 +55,16 @@ def main(cfg: DictConfig) -> None:
             metrics = {key: value for key, value in result.items() if key != "config"}
             for name, value in flatten_dict(metrics, delimiter="/").items():
                 if isinstance(value, Real) and any(
-                    fnmatchcase(name, pattern) for pattern in cfg.logging.tensorboard.metrics
+                    fnmatchcase(name, pattern)
+                    for pattern in cfg.logging.tensorboard.metrics
                 ):
                     writer.add_scalar(name, value, global_step=step)
             writer.flush()
             logger.info("Training iteration %s", result["training_iteration"])
             if checkpoint_every and iteration % checkpoint_every == 0:
-                path = algorithm.save_to_path(output / "checkpoints" / f"iteration_{iteration:06d}")
+                path = algorithm.save_to_path(
+                    output / "checkpoints" / f"iteration_{iteration:06d}"
+                )
                 logger.info("Checkpoint: %s", path)
         if cfg.run.save_final:
             logger.info(

@@ -1,7 +1,7 @@
 """Numerical checks for migrated metrics and valid-transition reduction."""
 
-from dataclasses import replace
 import math
+from dataclasses import replace
 
 import pytest
 import torch
@@ -64,11 +64,15 @@ def test_rotation():
     ref = state()
     current = replace(
         ref,
-        base_quat_w=torch.tensor([[math.sqrt(0.5), 0.0, 0.0, math.sqrt(0.5)]]).repeat(2, 1),
+        base_quat_w=torch.tensor([[math.sqrt(0.5), 0.0, 0.0, math.sqrt(0.5)]]).repeat(
+            2, 1
+        ),
         keybody_pos_w=torch.tensor([[[0.0, 1.0, 0.0]]]).repeat(2, 1, 1),
     )
     values = errors(current, ref)
-    torch.testing.assert_close(values["mean_root_orientation_error_deg"], torch.full((2,), 90.0))
+    torch.testing.assert_close(
+        values["mean_root_orientation_error_deg"], torch.full((2,), 90.0)
+    )
     torch.testing.assert_close(
         values["mean_local_tracked_body_error_mm"], torch.zeros(2), atol=1e-3, rtol=0
     )

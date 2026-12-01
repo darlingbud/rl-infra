@@ -72,3 +72,15 @@ Hydra 配置可构建所选组合，完成真实采样与参数更新，记录�
 3. 批量采集优先目标：还是要求保留 GPU 数据路径后才进入完整实现
 4. checkpoint 的恢复粒度、导出目标与数值容差。
 
+
+## 已确认：任务指标采集与汇总
+
+2026-12-01：任务指标采用自定义 EnvRunner 批量汇总，不采用逐环境、逐步回调搬运标量的实现。
+
+- Hydra 配置必须传入采集端，决定需要计算哪些 `mimic_tracking` 指标。具体配置字段尚未确定，不提前添加配置体系。
+- 任务计算负责产生误差；自定义 EnvRunner 负责批量统计和提交。先在 GPU 上归约，避免每个环境每步 `.item()` 或 CPU 搬运。
+- 对有效 transition 保留总和与计数；跨批次或跨 EnvRunner 以总和/总计数计算均值，不对各批均值等权平均。
+- 终止 transition 纳入统计，padding 排除；reset 边界不得混合 episode 有效性掩码。无样本时不伪造零值。
+- 汇总结果交给 RLlib MetricsLogger，进入 Algorithm.train() 的 result，再由入口写入 TensorBoard。
+- 当前 `logging.tensorboard.metrics` 仅控制输出过滤，不控制 RLlib 内部指标采集。任务指标的配置采集尚未实现。
+- 真实交互与世界模型预测指标分开统计。自定义 EnvRunner、GPU 数据路径和多机统计均尚未验收。

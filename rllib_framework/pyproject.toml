@@ -17,3 +17,30 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"
+
+[project.optional-dependencies]
+dev = ["black==22.10.0", "ruff==0.8.4", "pytest>=8,<10"]
+
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+# Ray 2.60.1 Python rules; import sorting is enabled in the same check.
+extend-select = ["I", "B", "Q", "C4", "W"]
+ignore = [
+    "B003", "B005", "B007", "B008", "B011", "B012", "B015", "B017",
+    "B028", "C408", "C417", "E741", "B023", "B024", "B026", "B027",
+    "B904", "B905", "C419",
+]
+
+[tool.ruff.lint.flake8-quotes]
+avoid-escape = false
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+known-first-party = ["rl_infra"]

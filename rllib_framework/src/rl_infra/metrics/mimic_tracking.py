@@ -11,9 +11,10 @@ and unversioned measurements cannot be converted to this protocol.
 
 import math
 from dataclasses import dataclass
+
 import torch
 
-from rl_infra.metrics._quaternion import conjugate, rotate, orientation_error
+from rl_infra.metrics._quaternion import conjugate, orientation_error, rotate
 
 SEMANTICS = "mimic_tracking"
 
@@ -57,10 +58,14 @@ class MimicTracking:
         current: TrackingState, reference: TrackingState
     ) -> torch.Tensor:
         """Compute mean root orientation error deg per transition."""
-        return orientation_error(current.base_quat_w, reference.base_quat_w) * (180 / math.pi)
+        return orientation_error(current.base_quat_w, reference.base_quat_w) * (
+            180 / math.pi
+        )
 
     @staticmethod
-    def joint_position_rmse_deg(current: TrackingState, reference: TrackingState) -> torch.Tensor:
+    def joint_position_rmse_deg(
+        current: TrackingState, reference: TrackingState
+    ) -> torch.Tensor:
         """Compute joint position rmse deg per transition."""
         return (
             (current.joint_pos - reference.joint_pos).norm(dim=-1)
@@ -69,12 +74,18 @@ class MimicTracking:
         )
 
     @staticmethod
-    def joint_position_mae_deg(current: TrackingState, reference: TrackingState) -> torch.Tensor:
+    def joint_position_mae_deg(
+        current: TrackingState, reference: TrackingState
+    ) -> torch.Tensor:
         """Compute joint position mae deg per transition."""
-        return (current.joint_pos - reference.joint_pos).abs().mean(-1) * (180 / math.pi)
+        return (current.joint_pos - reference.joint_pos).abs().mean(-1) * (
+            180 / math.pi
+        )
 
     @staticmethod
-    def joint_velocity_rmse_rad_s(current: TrackingState, reference: TrackingState) -> torch.Tensor:
+    def joint_velocity_rmse_rad_s(
+        current: TrackingState, reference: TrackingState
+    ) -> torch.Tensor:
         """Compute joint velocity rmse rad s per transition."""
         return (current.joint_vel - reference.joint_vel).norm(dim=-1) / math.sqrt(
             current.joint_pos.shape[-1]
@@ -85,14 +96,18 @@ class MimicTracking:
         current: TrackingState, reference: TrackingState
     ) -> torch.Tensor:
         """Compute mean local tracked body error mm per transition."""
-        return (local_keypoints(current) - local_keypoints(reference)).norm(dim=-1).mean(-1) * 1000
+        return (local_keypoints(current) - local_keypoints(reference)).norm(
+            dim=-1
+        ).mean(-1) * 1000
 
     @staticmethod
     def mean_global_tracked_body_error_mm(
         current: TrackingState, reference: TrackingState
     ) -> torch.Tensor:
         """Compute mean global tracked body error mm per transition."""
-        return (current.keybody_pos_w - reference.keybody_pos_w).norm(dim=-1).mean(-1) * 1000
+        return (current.keybody_pos_w - reference.keybody_pos_w).norm(dim=-1).mean(
+            -1
+        ) * 1000
 
     @staticmethod
     def root_linear_velocity_error_m_s(
@@ -118,9 +133,15 @@ def errors(current: TrackingState, reference: TrackingState) -> dict[str, torch.
         "mean_root_orientation_error_deg": MimicTracking.mean_root_orientation_error_deg(
             current, reference
         ),
-        "joint_position_rmse_deg": MimicTracking.joint_position_rmse_deg(current, reference),
-        "joint_position_mae_deg": MimicTracking.joint_position_mae_deg(current, reference),
-        "joint_velocity_rmse_rad_s": MimicTracking.joint_velocity_rmse_rad_s(current, reference),
+        "joint_position_rmse_deg": MimicTracking.joint_position_rmse_deg(
+            current, reference
+        ),
+        "joint_position_mae_deg": MimicTracking.joint_position_mae_deg(
+            current, reference
+        ),
+        "joint_velocity_rmse_rad_s": MimicTracking.joint_velocity_rmse_rad_s(
+            current, reference
+        ),
         "mean_local_tracked_body_error_mm": MimicTracking.mean_local_tracked_body_error_mm(
             current, reference
         ),
