@@ -1,7 +1,7 @@
 """Run a reproducible Mimic task-interface integration check on project assets.
 
 Robot observations in this check are synthesized from reference trajectories.
-This validates the public task/runner/reporting seams, not a physics backend.
+This validates the public task/episode/reporting seams, not a physics backend.
 """
 
 import argparse
@@ -26,8 +26,9 @@ from rl_infra.metrics.task_diagnostics import (
     log_metric_sums,
     tensorboard_scalar_metrics,
 )
-from rl_infra.motion import MotionLibrary, ReferenceEpisodeRunner
+from rl_infra.motion import MotionLibrary
 from rl_infra.task import (
+    MimicEpisode,
     MimicTask,
     MimicTaskConfig,
     MimicTaskInputs,
@@ -188,7 +189,7 @@ def _metric_details(
 
 
 def run_validation() -> dict[str, object]:
-    """Execute assertions across config, assets, runner, task and RLlib metrics."""
+    """Execute assertions across config, assets, episode, task and RLlib metrics."""
     config = OmegaConf.load(TASK_CONFIG_PATH)
     config.motion.paths = [str(path) for path in MOTION_PATHS]
     configured_max_episode_seconds = float(config.task.max_episode_seconds)
@@ -211,7 +212,7 @@ def run_validation() -> dict[str, object]:
     task = MimicTask(task_config)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     sampling = config.motion.sampling
-    runner = ReferenceEpisodeRunner(
+    runner = MimicEpisode(
         motions,
         mode=sampling.mode,
         bin_frames=int(sampling.bin_frames),
@@ -397,7 +398,7 @@ def run_validation() -> dict[str, object]:
     )
 
     # Probe the exact final reference frame with a timeout on the same step.
-    overlap_runner = ReferenceEpisodeRunner(
+    overlap_runner = MimicEpisode(
         motions,
         mode=sampling.mode,
         bin_frames=int(sampling.bin_frames),
@@ -468,7 +469,7 @@ def run_validation() -> dict[str, object]:
         end_reasons=end_reason_masks,
         sampling_categories={
             "trajectory": (start_trajectories, len(motions)),
-            "bucket": (start_buckets, runner.bucket_count),
+            "bucket": (start_buckets, runner.sampler.bucket_count),
         },
     )
     logger = MetricsLogger()
@@ -629,12 +630,12 @@ def run_validation() -> dict[str, object]:
             "reason": "No project MimicEnv/backend integration exists.",
         },
         "data_movement": {
-            "asset_load": "NPZ arrays loaded on CPU; runner copies reference tensors to selected device.",
+            "asset_load": "NPZ arrays loaded on CPU; episode copies reference tensors to selected device.",
             "synthetic_state": "Reference-derived tensors cloned/adjusted on selected device.",
             "diagnostic_reduce": "Per-transition values reduced as device tensors.",
             "host_reporting": "Sums/counts packed then copied to CPU together for RLlib scalar logging.",
             "caveat": (
-                "Runner Python control flow still synchronizes device predicates; "
+                "Episode Python control flow still synchronizes device predicates; "
                 "no zero-copy claim is made."
             ),
         },

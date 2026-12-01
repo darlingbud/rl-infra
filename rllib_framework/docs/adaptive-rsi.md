@@ -1,7 +1,7 @@
 # Adaptive reference-start sampling
 
 `rl_infra.motion.AdaptiveRSISampler` owns the independent RSI curriculum and
-random generator. `ReferenceEpisodeRunner` uses it for episode starts and can
+random generator. `MimicEpisode` in `rl_infra.task` uses it for episode starts and can
 feed back each transition's `TaskResult.tracking_similarity` through the
 `tracking_similarities` argument to `advance()`.
 
@@ -14,7 +14,7 @@ with the uniform mix; its softmax temperature is
 `base_temperature / log(1 + bucket_count)`.
 
 When an episode ends and every executed step supplied a tracking similarity,
-the runner divides their sum by the smaller of the remaining trajectory steps
+`MimicEpisode` divides their sum by the smaller of the remaining trajectory steps
 at the episode start and the configured maximum episode steps. Steps skipped
 after an early failure contribute no score. The episode updates only its start
 bucket; episodes for the same bucket in one update batch are averaged before
@@ -28,5 +28,6 @@ sampler-level persistence only; it is not an RLlib checkpoint integration.
 The YAML defaults are in `configs/task/mimic.yaml`; `motion.paths` must be
 populated with trajectories for a concrete run.
 
-The sampler and runner tests provide independent behavior evidence. No
-simulator, RLlib EnvRunner, or training-loop integration is claimed here.
+The sampler, reference-motion query, and task episode tests provide independent
+behavior evidence. No simulator, RLlib EnvRunner, or training-loop integration
+is claimed here.

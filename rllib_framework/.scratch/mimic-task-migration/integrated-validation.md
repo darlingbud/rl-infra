@@ -4,7 +4,7 @@
 
 ## 结论
 
-- **已实现**：任务配置现在显式提供 `task.max_episode_seconds: 10.0`；增加独立验收脚本，将配置、项目轨迹/机器人资产、`ReferenceEpisodeRunner`、`MimicTask`、RSI 反馈、批量任务指标、RLlib `MetricsLogger` 和 TensorBoard 标量事件连接起来。
+- **已实现**：任务配置现在显式提供 `task.max_episode_seconds: 10.0`；增加独立验收脚本，将配置、项目轨迹/机器人资产、`ReferenceMotion`、task 下的 `MimicEpisode`、`MimicTask`、RSI 反馈、批量任务指标、RLlib `MetricsLogger` 和 TensorBoard 标量事件连接起来。
 - **独立验证通过**：在本机 CUDA 张量设备上完成了合成状态的任务接口联合运行。报告中的机器人状态均标记为 `synthetic_reference_playback`，并在 RLlib 指标路径中使用 `synthetic` source；没有将回放称为真实机器人观测。
 - **真实集成验证未通过/未验收**：没有项目 `MimicEnv` 或 Isaac Lab 状态/动作适配器。Isaac Lab/Isaac Sim 包可发现、CUDA 设备可见，但当前 RLlib 虚拟环境找不到 `omni` 模块，且 `ISAACLAB_PATH`、`ISAAC_SIM_PATH` 未设置。未启动仿真应用，也没有真实后端交互证据。
 - **不在本票验收范围**：PPO 参数更新、收敛、检查点恢复、策略导出和四种算法/后端组合。

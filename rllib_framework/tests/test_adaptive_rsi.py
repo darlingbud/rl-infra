@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 import torch
 
-from rl_infra.motion import AdaptiveRSISampler, MotionLibrary, ReferenceEpisodeRunner
+from rl_infra.motion import AdaptiveRSISampler, MotionLibrary
+from rl_infra.task import MimicEpisode
 
 
 def write_motion(path, frame_count, offset=0.0):
@@ -60,7 +61,7 @@ def test_adaptive_sampler_defaults_preserve_tail_buckets_and_valid_starts(tmp_pa
 
 
 def test_early_failure_scores_only_executed_similarity_over_available_steps(tmp_path):
-    runner = ReferenceEpisodeRunner(
+    runner = MimicEpisode(
         motion_library(tmp_path, [(8, 0.0)]),
         bin_frames=1,
         seed=5,
@@ -84,7 +85,7 @@ def test_early_failure_scores_only_executed_similarity_over_available_steps(tmp_
 
 
 def test_episode_with_missing_transition_similarity_does_not_update_rsi(tmp_path):
-    runner = ReferenceEpisodeRunner(
+    runner = MimicEpisode(
         motion_library(tmp_path, [(100, 0.0)]),
         max_episode_seconds=0.04,
         seed=7,

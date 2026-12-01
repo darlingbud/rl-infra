@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 import torch
 
-from rl_infra.motion import MotionLibrary, ReferenceEpisodeRunner, ResetPerturbation
+from rl_infra.motion import AdaptiveRSISampler, MotionLibrary
+from rl_infra.task import MimicEpisode, ResetPerturbation
 
 
 def write_motion(path, frame_count, offset=0.0):
@@ -42,9 +43,9 @@ def motion_library(tmp_path, specs):
 def test_uniform_bins_sample_only_valid_frames_and_preserve_tail_bin(tmp_path):
 
     motions = motion_library(tmp_path, [(13, 0.0), (2, 100.0)])
-    runner = ReferenceEpisodeRunner(motions, bin_frames=5, seed=7)
+    sampler = AdaptiveRSISampler(motions, bin_frames=5, seed=7)
 
-    samples = runner.sample_starts(20_000)
+    samples = sampler.sample_starts(20_000)
 
     assert set(samples.trajectory_index.unique().tolist()) == {0, 1}
     assert set(samples.frame_index.unique().tolist()) <= set(range(12)) | {0}
@@ -56,10 +57,10 @@ def test_uniform_bins_sample_only_valid_frames_and_preserve_tail_bin(tmp_path):
     assert (samples.frame_index[samples.trajectory_index == 1] == 0).all()
 
 
-def test_reference_runner_rejects_non_50_hz_control(tmp_path):
+def test_mimic_episode_rejects_non_50_hz_control(tmp_path):
 
     with pytest.raises(ValueError, match="control_hz must equal 50.0"):
-        ReferenceEpisodeRunner(
+        MimicEpisode(
             motion_library(tmp_path, [(2, 0.0)]),
             control_hz=60.0,
         )
@@ -67,7 +68,7 @@ def test_reference_runner_rejects_non_50_hz_control(tmp_path):
 
 def test_two_frame_episode_keeps_last_frame_and_pads_future_window(tmp_path):
 
-    runner = ReferenceEpisodeRunner(
+    runner = MimicEpisode(
         motion_library(tmp_path, [(2, 0.0)]),
         future_frames=3,
         max_episode_seconds=10.0,
@@ -94,7 +95,7 @@ def test_two_frame_episode_keeps_last_frame_and_pads_future_window(tmp_path):
 
 def test_long_episode_truncates_at_configured_50_hz_limit(tmp_path):
 
-    runner = ReferenceEpisodeRunner(
+    runner = MimicEpisode(
         motion_library(tmp_path, [(100, 0.0)]),
         max_episode_seconds=0.02,
         seed=13,
@@ -112,7 +113,7 @@ def test_long_episode_truncates_at_configured_50_hz_limit(tmp_path):
 
 def test_default_episode_limit_is_ten_seconds_at_50_hz(tmp_path):
 
-    runner = ReferenceEpisodeRunner(
+    runner = MimicEpisode(
         motion_library(tmp_path, [(5_000, 0.0)]),
         seed=23,
     )
@@ -132,7 +133,7 @@ def test_default_episode_limit_is_ten_seconds_at_50_hz(tmp_path):
 
 def test_completion_and_timeout_keep_both_boundary_flags(tmp_path):
 
-    runner = ReferenceEpisodeRunner(
+    runner = MimicEpisode(
         motion_library(tmp_path, [(2, 0.0)]),
         max_episode_seconds=0.02,
         seed=3,
@@ -151,7 +152,7 @@ def test_completion_and_timeout_keep_both_boundary_flags(tmp_path):
 
 
 def test_early_failure_terminates_and_never_bootstraps(tmp_path):
-    runner = ReferenceEpisodeRunner(
+    runner = MimicEpisode(
         motion_library(tmp_path, [(100, 0.0)]),
         max_episode_seconds=10.0,
         seed=17,
@@ -181,7 +182,7 @@ def test_early_failure_terminates_and_never_bootstraps(tmp_path):
 
 
 def test_timeout_without_failure_bootstraps_from_final_robot_observation(tmp_path):
-    runner = ReferenceEpisodeRunner(
+    runner = MimicEpisode(
         motion_library(tmp_path, [(100, 0.0)]),
         max_episode_seconds=0.02,
         seed=19,
@@ -201,7 +202,7 @@ def test_timeout_without_failure_bootstraps_from_final_robot_observation(tmp_pat
 
 
 def test_failure_and_timeout_overlap_without_bootstrap(tmp_path):
-    runner = ReferenceEpisodeRunner(
+    runner = MimicEpisode(
         motion_library(tmp_path, [(100, 0.0)]),
         max_episode_seconds=0.02,
         seed=29,
@@ -224,7 +225,7 @@ def test_failure_and_timeout_overlap_without_bootstrap(tmp_path):
 
 def test_reset_clears_only_selected_slot_history(tmp_path):
 
-    runner = ReferenceEpisodeRunner(
+    runner = MimicEpisode(
         motion_library(tmp_path, [(100, 0.0)]),
         num_slots=2,
         seed=4,
@@ -252,7 +253,7 @@ def test_enabled_reference_reset_perturbation_changes_only_initial_robot_state(
     tmp_path,
 ):
 
-    runner = ReferenceEpisodeRunner(
+    runner = MimicEpisode(
         motion_library(tmp_path, [(100, 0.0)]),
         reset_perturbation=ResetPerturbation(
             enabled=True,

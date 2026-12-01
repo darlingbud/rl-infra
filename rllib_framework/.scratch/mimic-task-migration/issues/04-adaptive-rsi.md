@@ -16,6 +16,6 @@ Status: ready-for-human
 
 ## Comments
 
-独立自适应 RSI 采样器已实现并接入 `ReferenceEpisodeRunner`。task 侧每步提供 `tracking_similarity` 后，runner 在结束时按起点可用完整步数归一化；未提供完整 transition 相似度的 episode 不更新课程。采样器独立管理 RNG，可独立保存恢复，并校验轨迹内容/顺序指纹及 `bin_frames`。
+独立自适应 RSI 采样器由 task 下的 `MimicEpisode` 组合使用。每步提供 `tracking_similarity` 后，MimicEpisode 在结束时按起点可用完整步数归一化；未提供完整 transition 相似度的 episode 不更新课程。采样器独立管理 RNG，可独立保存恢复，并校验轨迹内容/顺序指纹及 `bin_frames`。
 
 主智能体使用项目专用虚拟环境运行 `../.venv-rllib/bin/python scripts/check.py`：Ruff、Black 通过，53 tests passed。双轴审核未发现规格偏差；将按桶主机同步采样和逐桶更新改为设备端批量索引及 scatter 归约。真实 GPU 性能、RLlib checkpoint、仿真采集与 PPO 闭环尚未验收。

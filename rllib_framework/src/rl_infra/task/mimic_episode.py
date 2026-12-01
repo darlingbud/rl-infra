@@ -1,4 +1,4 @@
-"""Fixed-rate reference episode execution, independent of physics backends."""
+"""Mimic reference episode lifecycle and RSI feedback."""
 
 import math
 from collections.abc import Mapping, Sequence
@@ -6,22 +6,9 @@ from dataclasses import dataclass
 
 import torch
 
-from rl_infra.motion.adaptive_rsi import AdaptiveRSISampler, StartSamples
+from rl_infra.motion.adaptive_rsi import AdaptiveRSISampler
+from rl_infra.motion.reference import ReferenceMotion, ReferenceStateBatch
 from rl_infra.motion.trajectory import MotionLibrary
-
-
-@dataclass(frozen=True)
-class ReferenceStateBatch:
-    """Reference motion data for a batch of slots, never an observed robot state."""
-
-    frame_index: torch.Tensor
-    timestamp: torch.Tensor
-    joint_pos: torch.Tensor
-    joint_vel: torch.Tensor
-    body_pos_w: torch.Tensor
-    body_quat_w: torch.Tensor
-    body_lin_vel_w: torch.Tensor
-    body_ang_vel_w: torch.Tensor
 
 
 @dataclass(frozen=True)
@@ -111,7 +98,7 @@ class EpisodeOutcome:
 
 @dataclass(frozen=True)
 class EpisodeMemory:
-    """Per-slot action, reward and episode statistics owned by the runner."""
+    """Per-slot action, reward and episode statistics owned by the task."""
 
     previous_action: torch.Tensor
     previous_reward: torch.Tensor
@@ -119,8 +106,8 @@ class EpisodeMemory:
     steps: torch.Tensor
 
 
-class ReferenceEpisodeRunner:
-    """Sample and advance reference episodes without claiming robot simulation."""
+class MimicEpisode:
+    """Own Mimic episode lifecycle while querying reference motion by index."""
 
     def __init__(
         self,
@@ -166,7 +153,6 @@ class ReferenceEpisodeRunner:
         ):
             raise ValueError("num_slots must be a positive integer")
 
-        self.motions = motions
         self.bin_frames = bin_frames
         self.future_frames = future_frames
         self.max_episode_steps = int(max_episode_seconds * 50.0 + 1e-9)
@@ -188,34 +174,9 @@ class ReferenceEpisodeRunner:
             seed=seed,
             device=self.device,
         )
-        self._states = [
-            {
-                name: torch.tensor(
-                    getattr(trajectory, name), dtype=torch.float32, device=self.device
-                )
-                for name in (
-                    "joint_pos",
-                    "joint_vel",
-                    "body_pos_w",
-                    "body_quat_w",
-                    "body_lin_vel_w",
-                    "body_ang_vel_w",
-                )
-            }
-            | {
-                "timestamps": torch.tensor(
-                    trajectory.timestamps, dtype=torch.float64, device=self.device
-                )
-            }
-            for trajectory in motions
-        ]
+        self.reference_motion = ReferenceMotion(motions, device=self.device)
         self._frame_counts = torch.tensor(
             [motion.frame_count for motion in motions],
-            dtype=torch.long,
-            device=self.device,
-        )
-        self._root_indices = torch.tensor(
-            [motion.root_body_index for motion in motions],
             dtype=torch.long,
             device=self.device,
         )
@@ -243,15 +204,6 @@ class ReferenceEpisodeRunner:
         )
 
     @property
-    def bucket_count(self) -> int:
-        """Number of non-empty, trajectory-local start buckets."""
-        return self.sampler.bucket_count
-
-    def sample_starts(self, count: int) -> StartSamples:
-        """Draw bucket/frame starts with the configured RSI distribution."""
-        return self.sampler.sample_starts(count)
-
-    @property
     def memory(self) -> EpisodeMemory:
         """Read the current slot histories and episode statistics."""
         return EpisodeMemory(
@@ -264,7 +216,7 @@ class ReferenceEpisodeRunner:
     def reset(self, slot_ids: Sequence[int] | torch.Tensor) -> EpisodeReset:
         """Reset selected slots to independently sampled reference states."""
         slots = self._slots(slot_ids)
-        samples = self.sample_starts(len(slots))
+        samples = self.sampler.sample_starts(len(slots))
         self._trajectory[slots] = samples.trajectory_index
         self._start[slots] = samples.frame_index
         self._frame[slots] = samples.frame_index
@@ -276,9 +228,11 @@ class ReferenceEpisodeRunner:
         self._steps[slots] = 0
         self._tracking_similarity_sum[slots] = 0.0
         self._tracking_similarity_steps[slots] = 0
-        reference = self._gather(self._trajectory[slots], self._frame[slots])
-        future = self._future(self._trajectory[slots], self._frame[slots])
-        initial = self._initial_robot_state(reference, self._trajectory[slots])
+        reference = self.reference_motion.read(
+            self._trajectory[slots], self._frame[slots]
+        )
+        future = self._read_future(self._trajectory[slots], self._frame[slots])
+        initial = self._initial_robot_state(reference)
         return EpisodeReset(
             self._trajectory[slots].clone(),
             self._start[slots].clone(),
@@ -383,8 +337,10 @@ class ReferenceEpisodeRunner:
                 self._tracking_similarity_sum[slots][scored] / available_steps
             )
             self.sampler.update_scores(self._bucket[slots][scored], episode_scores)
-        reference = self._gather(self._trajectory[slots], self._frame[slots])
-        future = self._future(self._trajectory[slots], self._frame[slots])
+        reference = self.reference_motion.read(
+            self._trajectory[slots], self._frame[slots]
+        )
+        future = self._read_future(self._trajectory[slots], self._frame[slots])
         if robot_observations is None:
             final_observations = (None,) * count
         else:
@@ -419,45 +375,12 @@ class ReferenceEpisodeRunner:
             raise ValueError("slot_ids must be unique")
         return slots
 
-    def _gather(
-        self, trajectory_indices: torch.Tensor, frame_indices: torch.Tensor
-    ) -> ReferenceStateBatch:
-        count = len(trajectory_indices)
-        result: dict[str, torch.Tensor] = {}
-        for field in (
-            "joint_pos",
-            "joint_vel",
-            "body_pos_w",
-            "body_quat_w",
-            "body_lin_vel_w",
-            "body_ang_vel_w",
-        ):
-            shape = (count,) + tuple(self._states[0][field].shape[1:])
-            result[field] = torch.empty(shape, dtype=torch.float32, device=self.device)
-        timestamp = torch.empty(count, dtype=torch.float64, device=self.device)
-        for trajectory_index, state in enumerate(self._states):
-            selected = trajectory_indices == trajectory_index
-            frames = frame_indices[selected]
-            for field, value in result.items():
-                value[selected] = state[field][frames]
-            timestamp[selected] = state["timestamps"][frames]
-        return ReferenceStateBatch(
-            frame_indices.clone(),
-            timestamp,
-            result["joint_pos"],
-            result["joint_vel"],
-            result["body_pos_w"],
-            result["body_quat_w"],
-            result["body_lin_vel_w"],
-            result["body_ang_vel_w"],
-        )
-
     def _initial_robot_state(
-        self, reference: ReferenceStateBatch, trajectory_indices: torch.Tensor
+        self, reference: ReferenceStateBatch
     ) -> RobotInitialization:
         """Create a reset command separately from the immutable reference target."""
-        root_indices = self._root_indices[trajectory_indices]
-        rows = torch.arange(len(trajectory_indices), device=self.device)
+        root_indices = reference.root_body_index
+        rows = torch.arange(len(reference.frame_index), device=self.device)
         state = RobotInitialization(
             reference.body_pos_w[rows, root_indices].clone(),
             reference.body_quat_w[rows, root_indices].clone(),
@@ -469,7 +392,7 @@ class ReferenceEpisodeRunner:
         perturbation = self.reset_perturbation
         if not perturbation.enabled:
             return state
-        for row in range(len(trajectory_indices)):
+        for row in range(len(reference.frame_index)):
             state.root_pos_w[row] += self._uniform(perturbation.root_position_half_m)
             rotation_vector = self._uniform(perturbation.root_rotation_half_rad)
             state.root_quat_w[row] = _multiply_quaternions(
@@ -494,72 +417,13 @@ class ReferenceEpisodeRunner:
             - 1.0
         ) * half
 
-    def _future(
+    def _read_future(
         self, trajectory_indices: torch.Tensor, frame_indices: torch.Tensor
     ) -> ReferenceStateBatch:
-        count = len(frame_indices)
-        offsets = torch.arange(
-            1, self.future_frames + 1, dtype=torch.long, device=self.device
-        )
-        trajectory_frames = self._frame_counts[trajectory_indices]
-        frame_window = torch.minimum(
-            frame_indices[:, None] + offsets[None, :],
-            trajectory_frames[:, None] - 1,
-        )
-        repeated_trajectories = trajectory_indices[:, None].expand_as(frame_window)
-        if self.future_frames == 0:
-            return self._empty_reference(count)
-        flattened = self._gather(
-            repeated_trajectories.reshape(-1), frame_window.reshape(-1)
-        )
-        return ReferenceStateBatch(
-            frame_window,
-            flattened.timestamp.reshape(count, self.future_frames),
-            flattened.joint_pos.reshape(
-                count, self.future_frames, *flattened.joint_pos.shape[1:]
-            ),
-            flattened.joint_vel.reshape(
-                count, self.future_frames, *flattened.joint_vel.shape[1:]
-            ),
-            flattened.body_pos_w.reshape(
-                count, self.future_frames, *flattened.body_pos_w.shape[1:]
-            ),
-            flattened.body_quat_w.reshape(
-                count, self.future_frames, *flattened.body_quat_w.shape[1:]
-            ),
-            flattened.body_lin_vel_w.reshape(
-                count, self.future_frames, *flattened.body_lin_vel_w.shape[1:]
-            ),
-            flattened.body_ang_vel_w.reshape(
-                count, self.future_frames, *flattened.body_ang_vel_w.shape[1:]
-            ),
-        )
-
-    def _empty_reference(self, count: int) -> ReferenceStateBatch:
-        return ReferenceStateBatch(
-            torch.empty((count, 0), dtype=torch.long, device=self.device),
-            torch.empty((count, 0), dtype=torch.float64, device=self.device),
-            torch.empty(
-                (count, 0, self._states[0]["joint_pos"].shape[-1]), device=self.device
-            ),
-            torch.empty(
-                (count, 0, self._states[0]["joint_vel"].shape[-1]), device=self.device
-            ),
-            torch.empty(
-                (count, 0, *self._states[0]["body_pos_w"].shape[1:]), device=self.device
-            ),
-            torch.empty(
-                (count, 0, *self._states[0]["body_quat_w"].shape[1:]),
-                device=self.device,
-            ),
-            torch.empty(
-                (count, 0, *self._states[0]["body_lin_vel_w"].shape[1:]),
-                device=self.device,
-            ),
-            torch.empty(
-                (count, 0, *self._states[0]["body_ang_vel_w"].shape[1:]),
-                device=self.device,
-            ),
+        return self.reference_motion.read_future(
+            trajectory_indices,
+            frame_indices,
+            frame_count=self.future_frames,
         )
 
 

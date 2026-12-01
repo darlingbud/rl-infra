@@ -62,9 +62,9 @@ logging:
 
 ## Mimic 参考 episode 运行规则
 
-`rl_infra.motion.ReferenceEpisodeRunner` 提供与物理后端分离的任务运行接口。它将每条轨迹的有效起点 `0..T-2` 分别按默认 5 帧分桶，合并为不跨轨迹的桶池；每次先等概率抽桶，再在桶内均匀抽起点，保留尾桶。固定 50 Hz，每次 `advance()` 只推进一帧；到达末帧即 `terminated`，不追加停帧。episode 时长上限默认 10 秒（可配置），达到上限产生 `truncated`，重叠时两个标记都保留。未来窗口只向前取请求帧数，越过末尾的窗口项重复末帧，不延长 episode。
+`rl_infra.motion.ReferenceMotion` 只按轨迹与帧索引批量读取参考状态及未来窗口，不持有 episode 生命周期。`rl_infra.task.MimicEpisode` 组合该查询与独立的 `AdaptiveRSISampler`，负责有效起点采样、按 50 Hz 推进、episode 终止/截断及 RSI 反馈。每条轨迹的有效起点 `0..T-2` 按默认 5 帧分桶，形成不跨轨迹的桶池；先抽桶，再在桶内均匀抽起点并保留尾桶。到达末帧即 `terminated`，不追加停帧；时长上限默认 10 秒，重叠时终止和截断标记都保留。未来窗口超出末尾时重复末帧，不延长 episode。
 
-`reset(slot_ids)` 返回的 `reference` 是目标轨迹状态，`initial_robot_state` (`RobotInitialization`) 是根位姿、关节位置/速度及根速度组成的后端 reset 任务契约；它不是仿真产生的机器人观测。可通过 `ResetPerturbation(enabled=True, ...)` 显式提供初始化扰动边界；未配置时不擅自推断基准扰动幅度。`advance(..., robot_observations=...)` 仅透传调用方在 reset 前取得的最终机器人观测，`final_reference` 始终单独表示参考状态。动作历史、最近奖励、累计奖励及 episode 步数按槽位维护，局部 reset 不清除其他槽位。
+`MimicEpisode.reset(slot_ids)` 返回的 `reference` 是目标轨迹状态，`initial_robot_state` (`RobotInitialization`) 是根位姿、关节位置/速度及根速度组成的后端 reset 任务契约；它不是仿真产生的机器人观测。可通过 `ResetPerturbation(enabled=True, ...)` 显式提供初始化扰动边界；未配置时不擅自推断基准扰动幅度。`advance(..., robot_observations=...)` 仅透传调用方在 reset 前取得的最终机器人观测，`final_reference` 始终单独表示参考状态。动作历史、最近奖励、累计奖励及 episode 步数按槽位维护，局部 reset 不清除其他槽位。
 
 当前接口通过 CPU Tensor/NPZ 可独立验证运行契约，并保留 Tensor 批量状态路径；尚未连接 MimicEnv、真实机器人状态采集或 Isaac Lab reset/扰动执行，故不构成后端闭环验收。`advance(..., failure_reasons=...)` 可将任务计算产生的全部失败标记接入自然 episode 边界；提前失败与轨迹完成均为 `terminated`，时间上限为 `truncated`。`should_bootstrap` 仅在 truncated 且未 terminated 时为真；最终机器人观测仅透传后端实测值，缺失时保持 `None`。
 
