@@ -1,0 +1,61 @@
+# RLlib 训练框架
+
+本目录是新训练框架的项目根目录。当前提供 Hydra 驱动的 RLlib PPO 最小训练入口，默认 CartPole CPU 验证配置；机器人仿真后端尚未接入。
+
+所有新框架重构在本目录内开展：
+
+- `docs/`：架构、设计决策及使用文档。
+- `configs/`：Hydra 实验配置。
+- `src/rl_infra/`：Python 实现。
+- `tests/`：新框架测试。
+- `scripts/`：本项目开发与验证脚本。
+- `.scratch/`：规格、任务及验收记录。
+- `pyproject.toml`：独立依赖、打包与工具配置。
+
+规格见 [.scratch/rllib-training-framework/spec.md](.scratch/rllib-training-framework/spec.md)。
+
+父目录与 `legacy/` 是历史参考，按需迁入并调整引用。新框架不得依赖通过父目录 PYTHONPATH、旧包安装或旧配置搜索路径隐式加载历史实现。需要复用的代码与文档须明确迁入本项目；外部资产等资源通过显式路径配置引用，不要求复制大文件。
+
+已有根目录测试、依赖环境与历史验收不代表本项目已通过验证。后续安装、配置加载、测试与运行均应以本目录为项目根目录独立验证。
+
+## 运行训练入口
+
+当前采用源码 editable 安装，配置从本项目 `configs/` 加载：
+
+```bash
+cd rllib_framework
+python -m pip install -e .
+rl-infra-train run.iterations=2 run.checkpoint_every=1
+```
+
+也可使用 `python -m rl_infra.cli.train`。运行目录默认为 `outputs/日期/时间/`，包含 Hydra 配置、解析后的 `experiment.yaml`、入口日志、`metrics/` 下 TensorBoard 标量指标与检查点。Ray 自身的临时工作目录及集群诊断日志仍由 Ray 管理。`run.iterations` 是本次调用追加执行的迭代数；`checkpoint_every=0` 关闭定期保存，`save_final` 控制正常结束时保存。异常退出会释放 Algorithm 与本入口创建的 Ray runtime，不承诺保存中断现场。
+
+恢复示例（路径相对于命令启动目录解析）：
+
+```bash
+rl-infra-train run.restore=/absolute/path/to/checkpoints/final run.iterations=1
+```
+
+恢复须使用兼容的算法、环境与模型配置。入口不自动迁移配置或历史检查点。当前配置适配器仅支持 PPO；GPU 数据路径、Isaac Lab、策略导出尚未实现或验收。
+
+## TensorBoard
+
+在项目目录运行 `tensorboard --logdir outputs`。每次实验的事件文件写入其 `metrics/` 目录。记录训练结果中的数值标量，保留嵌套指标路径，横轴使用累计 `training_iteration`；不写配置、数组或媒体数据。每轮刷新，退出时关闭 writer。
+
+通过 `logging.tensorboard.metrics` 选择要记录的指标，匹配展开后的完整路径，支持 `*`、`?` 等 glob 通配符。`["*"]` 记录所有数值标量，`[]` 不记录标量；只记录实际存在的指标，尚无 episode 时相应指标可能缺失。该配置控制写入，不改变 RLlib 的指标计算。
+
+```yaml
+logging:
+  tensorboard:
+    metrics:
+      - env_runners/episode_return_mean
+      - learners/*
+```
+
+## Mimic tracking
+
+`rl_infra.metrics.mimic_tracking` 已迁入九项物理跟踪误差计算，`errors(current, reference)` 返回每个 transition 的 Tensor 指标，不执行 CPU 搬运。输入使用 `TrackingState`：SI 单位、统一关节和跟踪点顺序、wxyz 局部到世界旋转，根速度在世界坐标系表达。
+
+输出名称沿用旧误差名和单位（位置 mm、姿态/关节位置 deg、速度 m/s 或 rad/s），指标命名空间改为 `mimic_tracking`。每项先按 transition 计算，再对有效 transition 求均值，包含终止一步，排除 padding；不按 episode 等权平均。`valid_transition_mask` 只用于单个 episode/clip，不能跨 reset 边界累计。空统计窗口不报告为零。
+
+配置已预留 `env_runners/mimic_tracking/*`。当前尚无 MimicEnv/采集上报实现，因此 CartPole 运行不会产生这些任务指标；后续由 EnvRunner/回调将本模块输出提交给 RLlib MetricsLogger，汇总时需保留样本权重。
