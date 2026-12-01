@@ -6,16 +6,8 @@ from dataclasses import dataclass
 
 import torch
 
+from rl_infra.motion.adaptive_rsi import AdaptiveRSISampler, StartSamples
 from rl_infra.motion.trajectory import MotionLibrary
-
-
-@dataclass(frozen=True)
-class StartSamples:
-    """Trajectory, frame and unified-bucket indices sampled for each episode."""
-
-    trajectory_index: torch.Tensor
-    frame_index: torch.Tensor
-    bucket_index: torch.Tensor
 
 
 @dataclass(frozen=True)
@@ -134,7 +126,11 @@ class ReferenceEpisodeRunner:
         self,
         motions: MotionLibrary,
         *,
+        mode: str = "adaptive",
         bin_frames: int = 5,
+        ema_alpha: float = 0.005,
+        base_temperature: float = 1.0,
+        uniform_mix: float = 0.15,
         future_frames: int = 0,
         max_episode_seconds: float = 10.0,
         control_hz: float = 50.0,
@@ -182,7 +178,16 @@ class ReferenceEpisodeRunner:
         self._generator = torch.Generator(device=self.device)
         if seed is not None:
             self._generator.manual_seed(seed)
-        self._buckets: list[tuple[int, torch.Tensor]] = []
+        self.sampler = AdaptiveRSISampler(
+            motions,
+            mode=mode,
+            bin_frames=bin_frames,
+            ema_alpha=ema_alpha,
+            base_temperature=base_temperature,
+            uniform_mix=uniform_mix,
+            seed=seed,
+            device=self.device,
+        )
         self._states = [
             {
                 name: torch.tensor(
@@ -214,16 +219,6 @@ class ReferenceEpisodeRunner:
             dtype=torch.long,
             device=self.device,
         )
-        for trajectory_index, trajectory in enumerate(motions):
-            valid_frame_count = trajectory.frame_count - 1
-            for start in range(0, valid_frame_count, bin_frames):
-                frames = torch.arange(
-                    start,
-                    min(start + bin_frames, valid_frame_count),
-                    dtype=torch.long,
-                    device=self.device,
-                )
-                self._buckets.append((trajectory_index, frames))
         self._trajectory = torch.full(
             (num_slots,), -1, dtype=torch.long, device=self.device
         )
@@ -240,37 +235,21 @@ class ReferenceEpisodeRunner:
         )
         self._reward_sum = torch.zeros_like(self._previous_reward)
         self._steps = torch.zeros(num_slots, dtype=torch.long, device=self.device)
+        self._tracking_similarity_sum = torch.zeros(
+            num_slots, dtype=torch.float64, device=self.device
+        )
+        self._tracking_similarity_steps = torch.zeros(
+            num_slots, dtype=torch.long, device=self.device
+        )
 
     @property
     def bucket_count(self) -> int:
         """Number of non-empty, trajectory-local start buckets."""
-        return len(self._buckets)
+        return self.sampler.bucket_count
 
     def sample_starts(self, count: int) -> StartSamples:
-        """Draw buckets uniformly, then valid frames uniformly inside each bucket."""
-        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
-            raise ValueError("count must be a positive integer")
-        bucket_indices = torch.randint(
-            self.bucket_count,
-            (count,),
-            generator=self._generator,
-            device=self.device,
-        )
-        trajectory_indices = torch.empty(count, dtype=torch.long, device=self.device)
-        frame_indices = torch.empty(count, dtype=torch.long, device=self.device)
-        for bucket_index, (trajectory_index, frames) in enumerate(self._buckets):
-            selected = bucket_indices == bucket_index
-            selected_count = int(selected.sum().item())
-            if selected_count:
-                offsets = torch.randint(
-                    len(frames),
-                    (selected_count,),
-                    generator=self._generator,
-                    device=self.device,
-                )
-                frame_indices[selected] = frames[offsets]
-                trajectory_indices[selected] = trajectory_index
-        return StartSamples(trajectory_indices, frame_indices, bucket_indices)
+        """Draw bucket/frame starts with the configured RSI distribution."""
+        return self.sampler.sample_starts(count)
 
     @property
     def memory(self) -> EpisodeMemory:
@@ -295,6 +274,8 @@ class ReferenceEpisodeRunner:
         self._previous_reward[slots] = 0.0
         self._reward_sum[slots] = 0.0
         self._steps[slots] = 0
+        self._tracking_similarity_sum[slots] = 0.0
+        self._tracking_similarity_steps[slots] = 0
         reference = self._gather(self._trajectory[slots], self._frame[slots])
         future = self._future(self._trajectory[slots], self._frame[slots])
         initial = self._initial_robot_state(reference, self._trajectory[slots])
@@ -313,6 +294,7 @@ class ReferenceEpisodeRunner:
         *,
         actions: torch.Tensor | None = None,
         rewards: torch.Tensor | None = None,
+        tracking_similarities: torch.Tensor | None = None,
         failure_reasons: Mapping[str, torch.Tensor] | None = None,
         robot_observations: Sequence[object | None] | None = None,
     ) -> EpisodeOutcome:
@@ -334,6 +316,20 @@ class ReferenceEpisodeRunner:
             rewards = torch.as_tensor(rewards, dtype=torch.float32, device=self.device)
             if rewards.shape != (count,) or not torch.isfinite(rewards).all():
                 raise ValueError("rewards must be finite with shape (selected_slots,)")
+        if tracking_similarities is not None:
+            tracking_similarities = torch.as_tensor(
+                tracking_similarities, dtype=torch.float64, device=self.device
+            )
+            if (
+                tracking_similarities.shape != (count,)
+                or not torch.isfinite(tracking_similarities).all()
+                or (tracking_similarities < 0).any()
+                or (tracking_similarities > 1).any()
+            ):
+                raise ValueError(
+                    "tracking_similarities must be finite values in [0, 1] "
+                    "with shape (selected_slots,)"
+                )
         if robot_observations is not None and len(robot_observations) != count:
             raise ValueError(
                 "robot_observations must contain one value per selected slot"
@@ -355,6 +351,9 @@ class ReferenceEpisodeRunner:
         if rewards is not None:
             self._previous_reward[slots] = rewards
             self._reward_sum[slots] += rewards
+        if tracking_similarities is not None:
+            self._tracking_similarity_sum[slots] += tracking_similarities
+            self._tracking_similarity_steps[slots] += 1
 
         self._steps[slots] += 1
         last_frames = self._frame_counts[self._trajectory[slots]] - 1
@@ -368,6 +367,22 @@ class ReferenceEpisodeRunner:
         terminated = failed | completed
         truncated = self._steps[slots] >= self.max_episode_steps
         done = terminated | truncated
+        complete_similarity = (
+            self._tracking_similarity_steps[slots] == self._steps[slots]
+        ) & (self._steps[slots] > 0)
+        scored = done & complete_similarity
+        if scored.any():
+            scored_trajectories = self._trajectory[slots][scored]
+            available_steps = torch.minimum(
+                self._frame_counts[scored_trajectories]
+                - 1
+                - self._start[slots][scored],
+                torch.full_like(self._steps[slots][scored], self.max_episode_steps),
+            )
+            episode_scores = (
+                self._tracking_similarity_sum[slots][scored] / available_steps
+            )
+            self.sampler.update_scores(self._bucket[slots][scored], episode_scores)
         reference = self._gather(self._trajectory[slots], self._frame[slots])
         future = self._future(self._trajectory[slots], self._frame[slots])
         if robot_observations is None:

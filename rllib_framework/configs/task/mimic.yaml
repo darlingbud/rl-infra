@@ -1,4 +1,13 @@
 # Fixed behavioral baseline: legacy Mimic experiment, not mimic_control_transition.
+motion:
+  # Populate with one or more NPZ trajectories for the selected robot model.
+  paths: []
+  sampling:
+    mode: adaptive
+    bin_frames: 5
+    ema_alpha: 0.005
+    base_temperature: 1.0
+    uniform_mix: 0.15
 baseline:
   source:
     experiment: configs/experiment/mimic.yaml

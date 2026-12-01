@@ -1,5 +1,6 @@
 """Reference motion data loading."""
 
+from rl_infra.motion.adaptive_rsi import AdaptiveRSISampler, StartSamples
 from rl_infra.motion.runner import (
     EpisodeMemory,
     EpisodeOutcome,
@@ -8,11 +9,11 @@ from rl_infra.motion.runner import (
     ReferenceStateBatch,
     ResetPerturbation,
     RobotInitialization,
-    StartSamples,
 )
 from rl_infra.motion.trajectory import MotionLibrary, ReferenceState, Trajectory
 
 __all__ = [
+    "AdaptiveRSISampler",
     "EpisodeMemory",
     "EpisodeOutcome",
     "EpisodeReset",
