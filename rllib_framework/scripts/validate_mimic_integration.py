@@ -635,8 +635,15 @@ def run_validation() -> dict[str, object]:
             "diagnostic_reduce": "Per-transition values reduced as device tensors.",
             "host_reporting": "Sums/counts packed then copied to CPU together for RLlib scalar logging.",
             "caveat": (
-                "Episode Python control flow still synchronizes device predicates; "
-                "no zero-copy claim is made."
+                "Public episode calls default to full synchronous range, uniqueness, "
+                "active-slot and numeric-value validation so invalid inputs raise "
+                "recoverable ValueError/IndexError. Explicit validate_inputs=False is "
+                "a trusted-input fast path that skips those numeric/slot predicates "
+                "while retaining metadata checks. The legacy Python-Sequence "
+                "final-observation path and public ReferenceMotion.read range checks "
+                "may synchronize; episode queries use documented trusted batch "
+                "interfaces. Tensor final observations are cloned as snapshots. "
+                "No zero-copy claim is made."
             ),
         },
     }

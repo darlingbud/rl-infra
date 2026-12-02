@@ -86,7 +86,11 @@ class MimicTask:
     ) -> TaskResult:
         """Compute weighted tracking reward for a batch of physical transitions."""
         self._validate_required_inputs(robot, reference, inputs)
-        errors = self._tracking_errors(robot, reference)
+        local_keypoints = (
+            _base_local_positions(robot),
+            _base_local_positions(reference),
+        )
+        errors = self._tracking_errors(robot, reference, local_keypoints)
         raw_tracking = {
             name: torch.exp(-(errors[name] / scale).square())
             for name, scale in self.config.tracking_scales.items()
@@ -98,7 +102,7 @@ class MimicTask:
         tracking_similarity = torch.stack(list(weighted_tracking.values()), dim=0).sum(
             0
         ) / sum(self.config.tracking_weights.values())
-        failures = self._failure_reasons(robot, reference, inputs)
+        failures = self._failure_reasons(robot, reference, inputs, local_keypoints)
         terminated = torch.stack(list(failures.values()), dim=0).any(dim=0)
         raw_terms = dict(raw_tracking)
         raw_terms.update(self._regularizer_values(robot, inputs, terminated))
@@ -135,6 +139,7 @@ class MimicTask:
                 _tracking_state(robot),
                 _tracking_state(reference),
                 self.config.tracking_error_names,
+                local_keypoints=local_keypoints,
             )
             diagnostic_tracking_errors = {
                 name: torch.where(finite_transition, value, torch.zeros_like(value))
@@ -236,7 +241,10 @@ class MimicTask:
         }
 
     def _tracking_errors(
-        self, robot: RobotState, reference: ReferenceState
+        self,
+        robot: RobotState,
+        reference: ReferenceState,
+        local_keypoints: tuple[torch.Tensor, torch.Tensor],
     ) -> dict[str, torch.Tensor]:
         """Compute only configured tracking errors."""
         errors = {}
@@ -286,8 +294,7 @@ class MimicTask:
                 (current_velocity - reference_velocity).square().mean(-1).sqrt()
             )
         if "keybody_position" in self.config.tracking_weights:
-            robot_local = _base_local_positions(robot)
-            reference_local = _base_local_positions(reference)
+            robot_local, reference_local = local_keypoints
             squared_distances = (robot_local - reference_local).square()
             body_count = robot.keybody_pos_w.shape[-2]
             errors["keybody_position"] = (
@@ -498,12 +505,12 @@ class MimicTask:
         robot: RobotState,
         reference: ReferenceState,
         inputs: MimicTaskInputs,
+        local_keypoints: tuple[torch.Tensor, torch.Tensor],
     ) -> dict[str, torch.Tensor]:
         """Return every enabled legacy failure mask without collapsing causes."""
         batch_size = robot.base_pos_w.shape[0]
         contact = robot.base_contact_force_w.reshape(batch_size, -1, 3)
-        robot_local = _base_local_positions(robot)
-        reference_local = _base_local_positions(reference)
+        robot_local, reference_local = local_keypoints
         foot_error = torch.linalg.vector_norm(robot_local - reference_local, dim=-1)
         quaternion = robot.base_quat_w / torch.linalg.vector_norm(
             robot.base_quat_w, dim=-1, keepdim=True

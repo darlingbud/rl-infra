@@ -155,10 +155,41 @@ class AdaptiveRSISampler:
             raise ValueError("bucket_indices contain an unknown bucket")
         if not torch.isfinite(scores).all() or (scores < 0).any() or (scores > 1).any():
             raise ValueError("episode_scores must be finite values in [0, 1]")
-        sums = torch.zeros_like(self._difficulties).scatter_add_(0, buckets, scores)
-        visits = torch.zeros_like(self._difficulties).scatter_add_(
-            0, buckets, torch.ones_like(scores)
+        self._scatter_update_scores(
+            buckets, scores, torch.ones_like(scores, dtype=torch.bool)
         )
+
+    def update_scores_masked_trusted(
+        self,
+        bucket_indices: torch.Tensor,
+        episode_scores: torch.Tensor,
+        mask: torch.Tensor,
+    ) -> None:
+        """Update fixed-shape batch scores using trusted device-side metadata.
+
+        Internal batch interface: all three tensors must be matching, non-empty
+        1-D tensors on `self.device`; bucket indices must be `torch.long` and in
+        `[0, bucket_count)`, scores floating-point with finite values in `[0, 1]`
+        wherever `mask` is true, and `mask` must be boolean. Masked-out scores
+        may contain non-finite padding. No checks are performed; callers uphold
+        these invariants.
+        """
+        self._scatter_update_scores(
+            bucket_indices, episode_scores.to(dtype=torch.float64), mask
+        )
+
+    def _scatter_update_scores(
+        self,
+        buckets: torch.Tensor,
+        scores: torch.Tensor,
+        mask: torch.Tensor,
+    ) -> None:
+        active_scores = torch.where(mask, scores, torch.zeros_like(scores))
+        weights = mask.to(dtype=torch.float64)
+        sums = torch.zeros_like(self._difficulties).scatter_add_(
+            0, buckets, active_scores
+        )
+        visits = torch.zeros_like(self._difficulties).scatter_add_(0, buckets, weights)
         updated = (1 - self.ema_alpha) * self._difficulties + self.ema_alpha * (
             1 - sums / visits.clamp_min(1)
         )

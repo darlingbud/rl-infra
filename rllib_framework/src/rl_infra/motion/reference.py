@@ -66,11 +66,20 @@ class ReferenceMotion:
     ) -> ReferenceStateBatch:
         """Gather arbitrary valid frames; order and repetition are preserved."""
         trajectories, frames = self._indices(trajectory_indices, frame_indices)
-        if (trajectories < 0).any() or (trajectories >= len(self._states)).any():
-            raise IndexError("trajectory index is outside the motion library")
-        if (frames < 0).any() or (frames >= self._frame_counts[trajectories]).any():
-            raise IndexError("frame index is outside the selected trajectory")
+        self._validate_indices(trajectories, frames)
+        return self.read_trusted(trajectories, frames)
 
+    def read_trusted(
+        self, trajectories: torch.Tensor, frames: torch.Tensor
+    ) -> ReferenceStateBatch:
+        """Gather a batch whose shape, device, dtype and index range are trusted.
+
+        Internal batch interface: `trajectories` and `frames` must be matching,
+        non-empty 1-D `torch.long` tensors on `self.device`; every trajectory
+        index must address this library and every frame must address its selected
+        trajectory. No checks are performed, so callers must uphold these
+        invariants before calling.
+        """
         count = len(trajectories)
         result: dict[str, torch.Tensor] = {}
         for field in (
@@ -87,12 +96,26 @@ class ReferenceMotion:
                 device=self.device,
             )
         timestamp = torch.empty(count, dtype=torch.float64, device=self.device)
-        for trajectory_index, state in enumerate(self._states):
-            selected = trajectories == trajectory_index
-            selected_frames = frames[selected]
-            for field, value in result.items():
-                value[selected] = state[field][selected_frames]
-            timestamp[selected] = state["timestamps"][selected_frames]
+        if len(self._states) == 1:
+            state = self._states[0]
+            for field in result:
+                result[field] = state[field][frames]
+            timestamp = state["timestamps"][frames]
+        else:
+            result = {field: torch.zeros_like(value) for field, value in result.items()}
+            timestamp = torch.zeros_like(timestamp)
+            for trajectory_index, state in enumerate(self._states):
+                selected = trajectories == trajectory_index
+                for field, value in result.items():
+                    candidate = state[field][
+                        frames.clamp_max(state[field].shape[0] - 1)
+                    ]
+                    mask = selected.reshape((count,) + (1,) * (candidate.ndim - 1))
+                    result[field] = torch.where(mask, candidate, value)
+                candidate_timestamp = state["timestamps"][
+                    frames.clamp_max(state["timestamps"].shape[0] - 1)
+                ]
+                timestamp = torch.where(selected, candidate_timestamp, timestamp)
         return ReferenceStateBatch(
             self._root_indices[trajectories].clone(),
             frames.clone(),
@@ -118,11 +141,22 @@ class ReferenceMotion:
             raise ValueError("frame_count must be a nonnegative integer")
         if frame_count < 0:
             raise ValueError("frame_count must be a nonnegative integer")
-        if (trajectories < 0).any() or (trajectories >= len(self._states)).any():
-            raise IndexError("trajectory index is outside the motion library")
-        if (frames < 0).any() or (frames >= self._frame_counts[trajectories]).any():
-            raise IndexError("frame index is outside the selected trajectory")
+        self._validate_indices(trajectories, frames)
+        return self.read_future_trusted(trajectories, frames, frame_count=frame_count)
 
+    def read_future_trusted(
+        self,
+        trajectories: torch.Tensor,
+        frames: torch.Tensor,
+        *,
+        frame_count: int,
+    ) -> ReferenceStateBatch:
+        """Gather futures for trusted device indices without value validation.
+
+        Internal batch interface: indices must satisfy `read_trusted`'s matching
+        1-D long/device/range requirements and `frame_count` must be a nonnegative
+        integer. Callers must preserve these invariants.
+        """
         if frame_count == 0:
             empty_fields = {}
             for field in (
@@ -161,7 +195,7 @@ class ReferenceMotion:
             self._frame_counts[trajectories, None] - 1,
         )
         window_trajectories = trajectories[:, None].expand_as(window_frames)
-        flattened = self.read(
+        flattened = self.read_trusted(
             window_trajectories.reshape(-1), window_frames.reshape(-1)
         )
         count = len(trajectories)
@@ -181,6 +215,15 @@ class ReferenceMotion:
             reshape("body_lin_vel_w"),
             reshape("body_ang_vel_w"),
         )
+
+    def _validate_indices(
+        self, trajectories: torch.Tensor, frames: torch.Tensor
+    ) -> None:
+        """Reject invalid public query indices before indexing trajectory storage."""
+        if (trajectories < 0).any() or (trajectories >= len(self._states)).any():
+            raise IndexError("trajectory index is outside the motion library")
+        if (frames < 0).any() or (frames >= self._frame_counts[trajectories]).any():
+            raise IndexError("frame index is outside the selected trajectory")
 
     def _indices(
         self, trajectory_indices: torch.Tensor, frame_indices: torch.Tensor

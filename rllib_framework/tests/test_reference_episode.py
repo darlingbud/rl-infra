@@ -57,6 +57,24 @@ def test_uniform_bins_sample_only_valid_frames_and_preserve_tail_bin(tmp_path):
     assert (samples.frame_index[samples.trajectory_index == 1] == 0).all()
 
 
+def test_masked_trusted_score_update_ignores_nonfinite_padding(tmp_path):
+    sampler = AdaptiveRSISampler(
+        motion_library(tmp_path, [(13, 0.0)]),
+        bin_frames=5,
+        ema_alpha=1.0,
+        seed=11,
+    )
+
+    sampler.update_scores_masked_trusted(
+        torch.tensor([0, 0]),
+        torch.tensor([0.25, float("nan")], dtype=torch.float64),
+        torch.tensor([True, False]),
+    )
+
+    assert sampler.difficulties[0].item() == pytest.approx(0.75)
+    assert torch.isfinite(sampler.difficulties).all()
+
+
 def test_mimic_episode_rejects_non_50_hz_control(tmp_path):
 
     with pytest.raises(ValueError, match="control_hz must equal 50.0"):
@@ -64,6 +82,19 @@ def test_mimic_episode_rejects_non_50_hz_control(tmp_path):
             motion_library(tmp_path, [(2, 0.0)]),
             control_hz=60.0,
         )
+
+
+def test_default_slot_validation_rejects_range_and_duplicates(tmp_path):
+    runner = MimicEpisode(
+        motion_library(tmp_path, [(100, 0.0)]),
+        num_slots=2,
+        seed=5,
+    )
+
+    with pytest.raises(IndexError, match="outside the configured slot range"):
+        runner.reset([2])
+    with pytest.raises(ValueError, match="slot_ids must be unique"):
+        runner.reset([0, 0])
 
 
 def test_two_frame_episode_keeps_last_frame_and_pads_future_window(tmp_path):
@@ -247,6 +278,191 @@ def test_reset_clears_only_selected_slot_history(tmp_path):
     )
     next_slot_one = runner.advance([1])
     assert next_slot_one.frame_index.item() == reset.start_frame[1].item() + 2
+
+
+def test_tensor_final_observations_keep_batch_and_expose_done_mask(tmp_path):
+    runner = MimicEpisode(
+        motion_library(tmp_path, [(100, 0.0)]),
+        num_slots=3,
+        seed=31,
+    )
+    runner.reset([0, 1, 2])
+    observations = torch.arange(12, dtype=torch.float32).reshape(3, 4)
+
+    outcome = runner.advance(
+        [0, 1, 2],
+        failure_reasons={"base_contact": torch.tensor([True, False, False])},
+        robot_observations=observations,
+    )
+
+    assert torch.equal(outcome.final_robot_observations, observations)
+    assert outcome.final_robot_observation_mask.tolist() == [True, False, False]
+
+
+def test_vectorized_perturbation_supports_partial_reset_and_preserves_other_slots(
+    tmp_path,
+):
+    runner = MimicEpisode(
+        motion_library(tmp_path, [(100, 0.0)]),
+        num_slots=4,
+        reset_perturbation=ResetPerturbation(
+            enabled=True,
+            root_position_half_m=(0.2, 0.1, 0.0),
+            root_rotation_half_rad=(0.1, 0.1, 0.1),
+            root_linear_velocity_half_m_s=(0.5, 0.5, 0.2),
+            root_angular_velocity_half_rad_s=(0.2, 0.2, 0.2),
+            joint_position_half_rad=0.1,
+        ),
+        seed=11,
+    )
+    runner.reset([0, 1, 2, 3])
+    runner.advance(
+        [0, 1, 2, 3],
+        actions=torch.tensor([[1.0, 2.0]] * 4),
+        rewards=torch.tensor([1.0, 2.0, 3.0, 4.0]),
+    )
+    before_unselected = runner.memory
+
+    partial_reset = runner.reset([1, 3])
+    partial = partial_reset.initial_robot_state
+
+    assert partial.root_pos_w.shape == (2, 3)
+    # Position bounds are relative to each newly selected reference frame.
+    # Re-resetting slots 1 and 3 returns the matching two-row reference batch.
+    position_delta = partial.root_pos_w - partial_reset.reference.body_pos_w[:, 0]
+    assert (position_delta[:, :2].abs() <= torch.tensor([0.2, 0.1])).all()
+    assert not torch.equal(position_delta[0], position_delta[1])
+    linear_velocity_delta = (
+        partial.root_lin_vel_w - partial_reset.reference.body_lin_vel_w[:, 0]
+    )
+    assert (linear_velocity_delta.abs() <= torch.tensor([0.5, 0.5, 0.2])).all()
+    angular_velocity_delta = (
+        partial.root_ang_vel_w - partial_reset.reference.body_ang_vel_w[:, 0]
+    )
+    assert (angular_velocity_delta.abs() <= 0.2).all()
+    joint_delta = partial.joint_pos - partial_reset.reference.joint_pos
+    assert (joint_delta.abs() <= 0.1).all()
+    torch.testing.assert_close(
+        torch.linalg.vector_norm(partial.root_quat_w, dim=-1), torch.ones(2)
+    )
+    assert torch.equal(runner.memory.steps[[0, 2]], before_unselected.steps[[0, 2]])
+    assert torch.equal(
+        runner.memory.previous_action[[0, 2]], before_unselected.previous_action[[0, 2]]
+    )
+    assert torch.equal(
+        runner.memory.reward_sum[[0, 2]], before_unselected.reward_sum[[0, 2]]
+    )
+
+
+def test_default_validation_rejects_nonfinite_step_values(tmp_path):
+    runner = MimicEpisode(
+        motion_library(tmp_path, [(100, 0.0)]),
+        seed=37,
+    )
+    runner.reset([0])
+
+    with pytest.raises(ValueError, match="rewards must be finite"):
+        runner.advance([0], rewards=torch.tensor([float("nan")]))
+
+
+def test_trusted_validation_mode_skips_numeric_predicates_but_keeps_shapes(tmp_path):
+    runner = MimicEpisode(
+        motion_library(tmp_path, [(100, 0.0)]),
+        validate_inputs=False,
+        seed=39,
+    )
+    runner.reset([0, 0])
+    assert runner._slots([0, 0]).tolist() == [0, 0]
+    assert runner._slots([1]).tolist() == [1]
+
+    outcome = runner.advance(
+        [0],
+        actions=torch.tensor([[float("nan"), 0.0]]),
+        rewards=torch.tensor([float("nan")]),
+    )
+    assert outcome.frame_index.shape == (1,)
+    assert torch.isnan(runner.memory.previous_reward[0])
+
+    with pytest.raises(ValueError, match="actions must be finite with shape"):
+        runner.advance([0], actions=torch.zeros((2, 2)))
+
+    runner.advance([0], failure_reasons={"terminal": torch.tensor([True])})
+    runner.advance([0])
+
+
+def test_tensor_final_observations_are_cloned_snapshots(tmp_path):
+    runner = MimicEpisode(
+        motion_library(tmp_path, [(100, 0.0)]),
+        num_slots=1,
+        seed=43,
+    )
+    runner.reset([0])
+    observations = torch.arange(5, dtype=torch.float32).reshape(1, 5)
+
+    outcome = runner.advance(
+        [0],
+        failure_reasons={"terminal": torch.tensor([True])},
+        robot_observations=observations,
+    )
+    snapshot = outcome.final_robot_observations.clone()
+    observations.zero_()
+
+    assert torch.equal(outcome.final_robot_observations, snapshot)
+    assert outcome.final_robot_observations.data_ptr() != observations.data_ptr()
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is unavailable")
+def test_cuda_batch_advance_and_partial_perturbation_keep_slot_alignment(tmp_path):
+    device = torch.device("cuda")
+    runner = MimicEpisode(
+        motion_library(tmp_path, [(100, 0.0), (65, 200.0)]),
+        num_slots=4,
+        device=device,
+        reset_perturbation=ResetPerturbation(
+            enabled=True,
+            root_position_half_m=(0.2, 0.1, 0.0),
+            root_rotation_half_rad=(0.1, 0.1, 0.1),
+            joint_position_half_rad=0.1,
+        ),
+        seed=41,
+    )
+    runner.reset([0, 1, 2, 3])
+    runner.advance(
+        [0, 1, 2, 3],
+        actions=torch.ones((4, 2), device=device),
+        rewards=torch.ones(4, device=device),
+    )
+    observations = torch.arange(20, device=device, dtype=torch.float32).reshape(4, 5)
+
+    outcome = runner.advance(
+        [0, 1, 2, 3],
+        failure_reasons={
+            "base_contact": torch.tensor([False, True, False, False], device=device)
+        },
+        robot_observations=observations,
+    )
+    before_unselected = runner.memory
+    partial_reset = runner.reset([1, 3])
+
+    assert torch.equal(outcome.final_robot_observations, observations)
+    assert outcome.final_robot_observation_mask.tolist() == [
+        False,
+        True,
+        False,
+        False,
+    ]
+    assert torch.equal(runner.memory.steps[[0, 2]], before_unselected.steps[[0, 2]])
+    assert partial_reset.initial_robot_state.root_pos_w.shape == (2, 3)
+    assert partial_reset.reference.frame_index.is_cuda
+    position_delta = (
+        partial_reset.initial_robot_state.root_pos_w
+        - partial_reset.reference.body_pos_w[:, 0]
+    )
+    assert (position_delta.abs() <= torch.tensor([0.2, 0.1, 0.0], device=device)).all()
+    torch.testing.assert_close(
+        torch.linalg.vector_norm(partial_reset.initial_robot_state.root_quat_w, dim=-1),
+        torch.ones(2, device=device),
+    )
 
 
 def test_enabled_reference_reset_perturbation_changes_only_initial_robot_state(

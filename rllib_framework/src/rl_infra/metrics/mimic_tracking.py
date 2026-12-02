@@ -140,6 +140,8 @@ def errors(
     current: TrackingState,
     reference: TrackingState,
     names: Iterable[str] | None = None,
+    *,
+    local_keypoints: tuple[torch.Tensor, torch.Tensor] | None = None,
 ) -> dict[str, torch.Tensor]:
     """Compute selected existing tracking errors; masking belongs to reduction."""
     functions = {
@@ -176,7 +178,16 @@ def errors(
                 raise ValueError(
                     f"{name} requires {field_name} on current and reference states"
                 )
-    return {name: functions[name](current, reference) for name in selected}
+    result = {}
+    for name in selected:
+        if name == "mean_local_tracked_body_error_mm" and local_keypoints is not None:
+            current_local, reference_local = local_keypoints
+            result[name] = (current_local - reference_local).norm(dim=-1).mean(
+                -1
+            ) * 1000
+        else:
+            result[name] = functions[name](current, reference)
+    return result
 
 
 def valid_transition_mask(terminated, present=None):

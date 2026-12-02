@@ -83,7 +83,8 @@ class EpisodeOutcome:
     completed: torch.Tensor
     failure_reasons: dict[str, torch.Tensor]
     final_reference: ReferenceStateBatch
-    final_robot_observations: tuple[object | None, ...]
+    final_robot_observations: tuple[object | None, ...] | torch.Tensor
+    final_robot_observation_mask: torch.Tensor | None = None
 
     @property
     def done(self) -> torch.Tensor:
@@ -125,6 +126,7 @@ class MimicEpisode:
         seed: int | None = None,
         device: str | torch.device = "cpu",
         reset_perturbation: ResetPerturbation = ResetPerturbation(),
+        validate_inputs: bool = True,
     ):
         if (
             isinstance(bin_frames, bool)
@@ -152,6 +154,8 @@ class MimicEpisode:
             or num_slots < 1
         ):
             raise ValueError("num_slots must be a positive integer")
+        if type(validate_inputs) is not bool:
+            raise ValueError("validate_inputs must be a boolean")
 
         self.bin_frames = bin_frames
         self.future_frames = future_frames
@@ -161,6 +165,7 @@ class MimicEpisode:
         self.num_slots = num_slots
         self.device = torch.device(device)
         self.reset_perturbation = reset_perturbation
+        self.validate_inputs = validate_inputs
         self._generator = torch.Generator(device=self.device)
         if seed is not None:
             self._generator.manual_seed(seed)
@@ -202,6 +207,34 @@ class MimicEpisode:
         self._tracking_similarity_steps = torch.zeros(
             num_slots, dtype=torch.long, device=self.device
         )
+        self._perturbation_widths = {
+            "root_position": torch.tensor(
+                reset_perturbation.root_position_half_m,
+                dtype=torch.float32,
+                device=self.device,
+            ),
+            "root_rotation": torch.tensor(
+                reset_perturbation.root_rotation_half_rad,
+                dtype=torch.float32,
+                device=self.device,
+            ),
+            "root_linear_velocity": torch.tensor(
+                reset_perturbation.root_linear_velocity_half_m_s,
+                dtype=torch.float32,
+                device=self.device,
+            ),
+            "root_angular_velocity": torch.tensor(
+                reset_perturbation.root_angular_velocity_half_rad_s,
+                dtype=torch.float32,
+                device=self.device,
+            ),
+            "joint_position": torch.full(
+                (joints,),
+                reset_perturbation.joint_position_half_rad,
+                dtype=torch.float32,
+                device=self.device,
+            ),
+        }
 
     @property
     def memory(self) -> EpisodeMemory:
@@ -228,7 +261,7 @@ class MimicEpisode:
         self._steps[slots] = 0
         self._tracking_similarity_sum[slots] = 0.0
         self._tracking_similarity_steps[slots] = 0
-        reference = self.reference_motion.read(
+        reference = self.reference_motion.read_trusted(
             self._trajectory[slots], self._frame[slots]
         )
         future = self._read_future(self._trajectory[slots], self._frame[slots])
@@ -250,44 +283,75 @@ class MimicEpisode:
         rewards: torch.Tensor | None = None,
         tracking_similarities: torch.Tensor | None = None,
         failure_reasons: Mapping[str, torch.Tensor] | None = None,
-        robot_observations: Sequence[object | None] | None = None,
+        robot_observations: Sequence[object | None] | torch.Tensor | None = None,
     ) -> EpisodeOutcome:
-        """Advance selected active episodes by exactly one reference frame."""
+        """Advance selected episodes; validate values unless inputs are trusted.
+
+        `validate_inputs=True` (the default) synchronously checks slot range,
+        uniqueness, active status, and numeric value predicates, raising ordinary
+        `IndexError`/`ValueError`. Set it to `False` only for trusted batches: shape
+        and device metadata checks remain, but numeric and slot predicates are
+        skipped and caller-provided values must already satisfy the public contract.
+        """
         slots = self._slots(slot_ids)
-        if not self._active[slots].all():
+        if self.validate_inputs and not bool(self._active[slots].all()):
             raise ValueError("all selected slots must have active episodes")
         count = len(slots)
         if actions is not None:
             actions = torch.as_tensor(actions, dtype=torch.float32, device=self.device)
-            if (
-                actions.shape != self._previous_action[slots].shape
-                or not torch.isfinite(actions).all()
-            ):
+            if actions.shape != self._previous_action[slots].shape:
+                raise ValueError(
+                    "actions must be finite with shape (selected_slots, joint_count)"
+                )
+            if self.validate_inputs and not bool(torch.isfinite(actions).all()):
                 raise ValueError(
                     "actions must be finite with shape (selected_slots, joint_count)"
                 )
         if rewards is not None:
             rewards = torch.as_tensor(rewards, dtype=torch.float32, device=self.device)
-            if rewards.shape != (count,) or not torch.isfinite(rewards).all():
+            if rewards.shape != (count,):
+                raise ValueError("rewards must be finite with shape (selected_slots,)")
+            if self.validate_inputs and not bool(torch.isfinite(rewards).all()):
                 raise ValueError("rewards must be finite with shape (selected_slots,)")
         if tracking_similarities is not None:
             tracking_similarities = torch.as_tensor(
                 tracking_similarities, dtype=torch.float64, device=self.device
             )
-            if (
-                tracking_similarities.shape != (count,)
-                or not torch.isfinite(tracking_similarities).all()
-                or (tracking_similarities < 0).any()
-                or (tracking_similarities > 1).any()
+            if tracking_similarities.shape != (count,):
+                raise ValueError(
+                    "tracking_similarities must be finite values in [0, 1] "
+                    "with shape (selected_slots,)"
+                )
+            if self.validate_inputs and not bool(
+                (
+                    torch.isfinite(tracking_similarities)
+                    & (tracking_similarities >= 0)
+                    & (tracking_similarities <= 1)
+                ).all()
             ):
                 raise ValueError(
                     "tracking_similarities must be finite values in [0, 1] "
                     "with shape (selected_slots,)"
                 )
-        if robot_observations is not None and len(robot_observations) != count:
-            raise ValueError(
-                "robot_observations must contain one value per selected slot"
-            )
+        if robot_observations is not None:
+            if isinstance(robot_observations, torch.Tensor):
+                if (
+                    robot_observations.ndim < 1
+                    or robot_observations.shape[0] != count
+                    or robot_observations.device.type != self.device.type
+                    or (
+                        self.device.index is not None
+                        and robot_observations.device.index != self.device.index
+                    )
+                ):
+                    raise ValueError(
+                        "robot_observations must have one leading row per selected "
+                        "slot on the episode device"
+                    )
+            elif len(robot_observations) != count:
+                raise ValueError(
+                    "robot_observations must contain one value per selected slot"
+                )
         failure_masks = {}
         if failure_reasons is not None:
             for name, mask in failure_reasons.items():
@@ -325,32 +389,35 @@ class MimicEpisode:
             self._tracking_similarity_steps[slots] == self._steps[slots]
         ) & (self._steps[slots] > 0)
         scored = done & complete_similarity
-        if scored.any():
-            scored_trajectories = self._trajectory[slots][scored]
-            available_steps = torch.minimum(
-                self._frame_counts[scored_trajectories]
-                - 1
-                - self._start[slots][scored],
-                torch.full_like(self._steps[slots][scored], self.max_episode_steps),
-            )
-            episode_scores = (
-                self._tracking_similarity_sum[slots][scored] / available_steps
-            )
-            self.sampler.update_scores(self._bucket[slots][scored], episode_scores)
-        reference = self.reference_motion.read(
+        available_steps = torch.minimum(
+            self._frame_counts[self._trajectory[slots]] - 1 - self._start[slots],
+            torch.full_like(self._steps[slots], self.max_episode_steps),
+        )
+        episode_scores = self._tracking_similarity_sum[slots] / available_steps
+        self.sampler.update_scores_masked_trusted(
+            self._bucket[slots], episode_scores, scored
+        )
+        reference = self.reference_motion.read_trusted(
             self._trajectory[slots], self._frame[slots]
         )
         future = self._read_future(self._trajectory[slots], self._frame[slots])
         if robot_observations is None:
             final_observations = (None,) * count
+            final_observation_mask = None
+        elif isinstance(robot_observations, torch.Tensor):
+            final_observations = robot_observations.clone()
+            final_observation_mask = done
         else:
+            # Keep the legacy variable-length Python result; GPU callers should
+            # pass a batched tensor to avoid materializing this host-side mask.
             final_observations = tuple(
                 observation if is_done else None
                 for observation, is_done in zip(
-                    robot_observations, done.tolist(), strict=True
+                    robot_observations, done.detach().cpu().tolist(), strict=True
                 )
             )
-        self._active[slots[done]] = False
+            final_observation_mask = None
+        self._active[slots] &= ~done
         return EpisodeOutcome(
             self._trajectory[slots].clone(),
             self._start[slots].clone(),
@@ -363,16 +430,29 @@ class MimicEpisode:
             failure_masks,
             reference,
             final_observations,
+            final_observation_mask,
         )
 
     def _slots(self, slot_ids: Sequence[int] | torch.Tensor) -> torch.Tensor:
-        slots = torch.as_tensor(slot_ids, dtype=torch.long, device=self.device)
+        slots = torch.as_tensor(slot_ids, device=self.device)
+        integer_dtypes = {
+            torch.uint8,
+            torch.int8,
+            torch.int16,
+            torch.int32,
+            torch.int64,
+        }
         if slots.ndim != 1 or slots.numel() == 0:
             raise ValueError("slot_ids must be a non-empty one-dimensional sequence")
-        if (slots < 0).any() or (slots >= self.num_slots).any():
-            raise IndexError("slot_id is outside the configured slot range")
-        if torch.unique(slots).numel() != slots.numel():
-            raise ValueError("slot_ids must be unique")
+        if slots.dtype not in integer_dtypes:
+            raise TypeError("slot_ids must contain integers")
+        slots = slots.to(dtype=torch.long)
+        if self.validate_inputs:
+            if (slots < 0).any() or (slots >= self.num_slots).any():
+                raise IndexError("slot_id is outside the configured slot range")
+            sorted_slots = torch.sort(slots).values
+            if not torch.all(sorted_slots[1:] != sorted_slots[:-1]):
+                raise ValueError("slot_ids must be unique")
         return slots
 
     def _initial_robot_state(
@@ -392,35 +472,53 @@ class MimicEpisode:
         perturbation = self.reset_perturbation
         if not perturbation.enabled:
             return state
-        for row in range(len(reference.frame_index)):
-            state.root_pos_w[row] += self._uniform(perturbation.root_position_half_m)
-            rotation_vector = self._uniform(perturbation.root_rotation_half_rad)
-            state.root_quat_w[row] = _multiply_quaternions(
-                _rotation_vector_quaternion(rotation_vector), state.root_quat_w[row]
+        batch_size = reference.frame_index.shape[0]
+        state.root_pos_w.add_(
+            self._uniform_batch(self._perturbation_widths["root_position"], batch_size)
+        )
+        rotation_vector = self._uniform_batch(
+            self._perturbation_widths["root_rotation"], batch_size
+        )
+        state.root_quat_w.copy_(
+            _multiply_quaternions(
+                _rotation_vector_quaternion(rotation_vector), state.root_quat_w
             )
-            state.root_lin_vel_w[row] += self._uniform(
-                perturbation.root_linear_velocity_half_m_s
+        )
+        state.root_lin_vel_w.add_(
+            self._uniform_batch(
+                self._perturbation_widths["root_linear_velocity"], batch_size
             )
-            state.root_ang_vel_w[row] += self._uniform(
-                perturbation.root_angular_velocity_half_rad_s
+        )
+        state.root_ang_vel_w.add_(
+            self._uniform_batch(
+                self._perturbation_widths["root_angular_velocity"], batch_size
             )
-            if perturbation.joint_position_half_rad:
-                state.joint_pos[row] += self._uniform(
-                    (perturbation.joint_position_half_rad,) * state.joint_pos.shape[-1]
+        )
+        if perturbation.joint_position_half_rad:
+            state.joint_pos.add_(
+                self._uniform_batch(
+                    self._perturbation_widths["joint_position"], batch_size
                 )
+            )
         return state
 
-    def _uniform(self, half_widths: Sequence[float]) -> torch.Tensor:
-        half = torch.tensor(half_widths, dtype=torch.float32, device=self.device)
+    def _uniform_batch(
+        self, half_widths: torch.Tensor, batch_size: int
+    ) -> torch.Tensor:
         return (
-            2.0 * torch.rand(half.shape, generator=self._generator, device=self.device)
+            2.0
+            * torch.rand(
+                (batch_size, half_widths.numel()),
+                generator=self._generator,
+                device=self.device,
+            )
             - 1.0
-        ) * half
+        ) * half_widths
 
     def _read_future(
         self, trajectory_indices: torch.Tensor, frame_indices: torch.Tensor
     ) -> ReferenceStateBatch:
-        return self.reference_motion.read_future(
+        return self.reference_motion.read_future_trusted(
             trajectory_indices,
             frame_indices,
             frame_count=self.future_frames,
@@ -429,24 +527,28 @@ class MimicEpisode:
 
 def _rotation_vector_quaternion(rotation_vector: torch.Tensor) -> torch.Tensor:
     """Convert an axis-angle vector to an `wxyz` quaternion."""
-    angle = torch.linalg.vector_norm(rotation_vector)
+    angle = torch.linalg.vector_norm(rotation_vector, dim=-1)
     scale = torch.where(
         angle > 1e-8,
-        torch.sin(angle / 2.0) / angle,
-        torch.tensor(0.5, dtype=rotation_vector.dtype, device=rotation_vector.device),
+        torch.sin(angle / 2.0) / angle.clamp_min(1e-8),
+        0.5,
     )
-    return torch.cat((torch.cos(angle / 2.0).reshape(1), rotation_vector * scale))
+    return torch.cat(
+        (torch.cos(angle / 2.0).unsqueeze(-1), rotation_vector * scale.unsqueeze(-1)),
+        dim=-1,
+    )
 
 
 def _multiply_quaternions(left: torch.Tensor, right: torch.Tensor) -> torch.Tensor:
     """Multiply `wxyz` quaternions in world-frame left-multiplication order."""
-    lw, lx, ly, lz = left.unbind()
-    rw, rx, ry, rz = right.unbind()
+    lw, lx, ly, lz = left.unbind(-1)
+    rw, rx, ry, rz = right.unbind(-1)
     return torch.stack(
         (
             lw * rw - lx * rx - ly * ry - lz * rz,
             lw * rx + lx * rw + ly * rz - lz * ry,
             lw * ry - lx * rz + ly * rw + lz * rx,
             lw * rz + lx * ry - ly * rx + lz * rw,
-        )
+        ),
+        dim=-1,
     )

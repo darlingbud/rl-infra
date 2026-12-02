@@ -1,0 +1,181 @@
+{
+  "baseline_ref": "32013dda12714ed2a1848b4ef98b39f27e01283c",
+  "validation_modes": {
+    "baseline": "committed implementation at baseline_ref",
+    "optimized_default": "public default validate_inputs=True (full synchronous validation)",
+    "optimized_trusted": "explicit validate_inputs=False (trusted input; skips numeric/slot predicates)"
+  },
+  "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "torch": "2.7.0+cu128",
+  "frames": 2000000,
+  "warmup": 3,
+  "repetitions": 10,
+  "batch_sizes": [
+    8,
+    128
+  ],
+  "reset_ratios": [
+    0.1,
+    1.0
+  ],
+  "measurements": [
+    {
+      "operation": "reference_read",
+      "batch": 8,
+      "baseline": {
+        "cuda_event_ms_per_call": 0.333516788482666,
+        "wall_ms_per_call": 0.33451780036557466
+      },
+      "optimized_default": {
+        "cuda_event_ms_per_call": 0.13752319812774658,
+        "wall_ms_per_call": 0.1381182999466546
+      },
+      "optimized_trusted": {
+        "cuda_event_ms_per_call": 0.05234240293502808,
+        "wall_ms_per_call": 0.05284650105750188
+      }
+    },
+    {
+      "operation": "reset_with_perturbation",
+      "batch": 8,
+      "selected": 1,
+      "reset_ratio": 0.1,
+      "baseline": {
+        "cuda_event_ms_per_call": 5.427372741699219,
+        "wall_ms_per_call": 5.428585100162309
+      },
+      "optimized_default": {
+        "cuda_event_ms_per_call": 4.820479965209961,
+        "wall_ms_per_call": 4.8216831011814065
+      },
+      "optimized_trusted": {
+        "cuda_event_ms_per_call": 4.765177536010742,
+        "wall_ms_per_call": 4.76638909894973
+      }
+    },
+    {
+      "operation": "reset_with_perturbation",
+      "batch": 8,
+      "selected": 8,
+      "reset_ratio": 1.0,
+      "baseline": {
+        "cuda_event_ms_per_call": 8.232038116455078,
+        "wall_ms_per_call": 8.234062600240577
+      },
+      "optimized_default": {
+        "cuda_event_ms_per_call": 5.4615966796875,
+        "wall_ms_per_call": 5.46346899936907
+      },
+      "optimized_trusted": {
+        "cuda_event_ms_per_call": 5.4270977020263675,
+        "wall_ms_per_call": 5.430303899629507
+      }
+    },
+    {
+      "operation": "advance",
+      "batch": 8,
+      "reset_ratio": 0.0,
+      "baseline": {
+        "cuda_event_ms_per_call": 0.9856255531311036,
+        "wall_ms_per_call": 0.9867237007711083
+      },
+      "optimized_default": {
+        "cuda_event_ms_per_call": 0.5470304012298584,
+        "wall_ms_per_call": 0.547913700575009
+      },
+      "optimized_trusted": {
+        "cuda_event_ms_per_call": 0.4990975856781006,
+        "wall_ms_per_call": 0.5001807003282011
+      }
+    },
+    {
+      "operation": "mimic_task_max_abs_difference",
+      "batch": 8,
+      "max_abs_difference": 0.0
+    },
+    {
+      "operation": "mimic_episode_max_abs_difference",
+      "batch": 8,
+      "max_abs_difference": 0.0
+    },
+    {
+      "operation": "reference_read",
+      "batch": 128,
+      "baseline": {
+        "cuda_event_ms_per_call": 0.32655360698699953,
+        "wall_ms_per_call": 0.326851500722114
+      },
+      "optimized_default": {
+        "cuda_event_ms_per_call": 0.11233279705047608,
+        "wall_ms_per_call": 0.11285670043434948
+      },
+      "optimized_trusted": {
+        "cuda_event_ms_per_call": 0.05283839702606201,
+        "wall_ms_per_call": 0.053250799828674644
+      }
+    },
+    {
+      "operation": "reset_with_perturbation",
+      "batch": 128,
+      "selected": 13,
+      "reset_ratio": 0.1,
+      "baseline": {
+        "cuda_event_ms_per_call": 9.92523193359375,
+        "wall_ms_per_call": 9.927437399164774
+      },
+      "optimized_default": {
+        "cuda_event_ms_per_call": 5.54486083984375,
+        "wall_ms_per_call": 5.545997800072655
+      },
+      "optimized_trusted": {
+        "cuda_event_ms_per_call": 5.442252731323242,
+        "wall_ms_per_call": 5.444439500570297
+      }
+    },
+    {
+      "operation": "reset_with_perturbation",
+      "batch": 128,
+      "selected": 128,
+      "reset_ratio": 1.0,
+      "baseline": {
+        "cuda_event_ms_per_call": 47.97575378417969,
+        "wall_ms_per_call": 47.978514700662345
+      },
+      "optimized_default": {
+        "cuda_event_ms_per_call": 5.625439834594727,
+        "wall_ms_per_call": 5.627344798995182
+      },
+      "optimized_trusted": {
+        "cuda_event_ms_per_call": 7.51391372680664,
+        "wall_ms_per_call": 7.516300800489262
+      }
+    },
+    {
+      "operation": "advance",
+      "batch": 128,
+      "reset_ratio": 0.0,
+      "baseline": {
+        "cuda_event_ms_per_call": 0.9641216278076172,
+        "wall_ms_per_call": 0.9653922010329552
+      },
+      "optimized_default": {
+        "cuda_event_ms_per_call": 0.6285312175750732,
+        "wall_ms_per_call": 0.6307347008259967
+      },
+      "optimized_trusted": {
+        "cuda_event_ms_per_call": 0.5329919815063476,
+        "wall_ms_per_call": 0.5340128001989797
+      }
+    },
+    {
+      "operation": "mimic_task_max_abs_difference",
+      "batch": 128,
+      "max_abs_difference": 0.0
+    },
+    {
+      "operation": "mimic_episode_max_abs_difference",
+      "batch": 128,
+      "max_abs_difference": 0.0
+    }
+  ]
+}
