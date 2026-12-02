@@ -170,7 +170,7 @@ def test_diagnostic_only_nonfinite_velocity_does_not_change_task_failure_status(
     ).all()
 
 
-def test_root_position_similarity_uses_weighted_raw_kernel_and_point_two_scale():
+def test_root_position_similarity_uses_error_scale_and_preserves_legacy_value():
     robot, reference, inputs = identical_states()
     robot.base_pos_w[:, 0] = 0.025
     robot.keybody_pos_w[:, :, 0] = 0.025
@@ -288,7 +288,7 @@ def test_baseline_config_is_explicit_and_controls_enabled_reward_weights():
     robot.base_pos_w[:, 0] = 0.025
     robot.keybody_pos_w[:, :, 0] = 0.025
 
-    source["reward"]["terms"]["base_position"]["weight"] = 2.0
+    source["reward"]["tracking"]["base_position"]["weight"] = 2.0
     adjusted = MimicTaskConfig.from_mapping(source)
     result = MimicTask(adjusted).evaluate(robot, reference, inputs)
 
@@ -319,7 +319,7 @@ def test_baseline_config_rejects_applied_torque_as_a_nominal_demand_alias():
     source = OmegaConf.to_container(
         OmegaConf.load(project / "configs/task/mimic.yaml"), resolve=True
     )["baseline"]
-    source["reward"]["terms"]["joint_torque_limit"][
+    source["reward"]["penalties"]["joint_torque_limit"][
         "source"
     ] = "applied_actuator_torque"
 
@@ -356,15 +356,14 @@ def test_unenabled_velocities_and_contact_reward_inputs_are_not_required():
     torch.testing.assert_close(result.reward, torch.tensor([0.23]))
 
 
-def test_zero_weight_velocity_tracking_can_be_enabled_without_default_input_demand():
+def test_optional_velocity_tracking_can_be_enabled_without_default_input_demand():
     project = Path(__file__).resolve().parents[1]
     source = OmegaConf.to_container(
         OmegaConf.load(project / "configs/task/mimic.yaml"), resolve=True
     )["baseline"]
-    source["reward"]["terms"]["base_angular_velocity"] = {
-        "kind": "tracking",
+    source["reward"]["tracking"]["base_angular_velocity"] = {
         "weight": 0.5,
-        "sigma": 0.25,
+        "error_scale_rad_s": 0.5,
     }
     config = MimicTaskConfig.from_mapping(source)
     robot, reference, inputs = identical_states()
@@ -380,14 +379,13 @@ def test_zero_weight_velocity_tracking_can_be_enabled_without_default_input_dema
     )
 
 
-def test_zero_weight_raw_action_limit_can_be_enabled_with_its_declared_threshold():
+def test_optional_raw_action_limit_can_be_enabled_with_its_declared_threshold():
     project = Path(__file__).resolve().parents[1]
     source = OmegaConf.to_container(
         OmegaConf.load(project / "configs/task/mimic.yaml"), resolve=True
     )["baseline"]
-    source["reward"]["terms"]["raw_action_limits"] = {
-        "kind": "penalty",
-        "weight": -0.5,
+    source["reward"]["penalties"]["raw_action_limits"] = {
+        "weight": 0.5,
         "threshold": 3.0,
     }
     config = MimicTaskConfig.from_mapping(source)
@@ -400,20 +398,18 @@ def test_zero_weight_raw_action_limit_can_be_enabled_with_its_declared_threshold
     assert result.contributions["raw_action_limits"].item() == pytest.approx(-0.01)
 
 
-def test_zero_weight_contact_rewards_can_be_enabled_with_measured_inputs():
+def test_optional_contact_rewards_can_be_enabled_with_measured_inputs():
     project = Path(__file__).resolve().parents[1]
     source = OmegaConf.to_container(
         OmegaConf.load(project / "configs/task/mimic.yaml"), resolve=True
     )["baseline"]
-    source["reward"]["terms"]["feet_slip"] = {
-        "kind": "penalty",
-        "weight": -0.2,
+    source["reward"]["penalties"]["feet_slip"] = {
+        "weight": 0.2,
         "speed_scale": 0.1,
         "contact_force_threshold_n": 5.0,
     }
-    source["reward"]["terms"]["feet_contact_force"] = {
-        "kind": "penalty",
-        "weight": -0.01,
+    source["reward"]["penalties"]["feet_contact_force"] = {
+        "weight": 0.01,
         "max_force_n": 10.0,
     }
     config = MimicTaskConfig.from_mapping(source)
@@ -432,11 +428,50 @@ def test_zero_weight_contact_rewards_can_be_enabled_with_measured_inputs():
     assert result.contributions["feet_contact_force"].item() == pytest.approx(-0.0004)
 
 
-@pytest.mark.parametrize("field,value", [("norm", "l1"), ("kind", "typo")])
-def test_rejects_unsupported_enabled_reward_semantics(field, value):
+@pytest.mark.parametrize(
+    ("section", "term", "field", "value"),
+    [
+        ("penalties", "action_smoothness", "norm", "l1"),
+        ("tracking", "base_position", "aggregation", "mean"),
+        ("tracking", "base_position", "sigma", 0.05),
+        ("penalties", "action_smoothness", "kind", "penalty"),
+    ],
+)
+def test_rejects_unsupported_reward_semantics(section, term, field, value):
     source = OmegaConf.to_container(
         OmegaConf.load(Path(__file__).parents[1] / "configs/task/mimic.yaml")
     )["baseline"]
-    source["reward"]["terms"]["action_smoothness"][field] = value
+    source["reward"][section][term][field] = value
     with pytest.raises(ValueError, match=field):
+        MimicTaskConfig.from_mapping(source)
+
+
+@pytest.mark.parametrize(
+    ("section", "term", "weight"),
+    [
+        ("tracking", "base_position", 0.0),
+        ("tracking", "base_position", -1.0),
+        ("penalties", "action_smoothness", 0.0),
+        ("penalties", "action_smoothness", -0.3),
+    ],
+)
+def test_enabled_reward_weights_must_be_positive(section, term, weight):
+    source = OmegaConf.to_container(
+        OmegaConf.load(Path(__file__).parents[1] / "configs/task/mimic.yaml")
+    )["baseline"]
+    source["reward"][section][term]["weight"] = weight
+    with pytest.raises(ValueError, match="weight"):
+        MimicTaskConfig.from_mapping(source)
+
+
+def test_old_reward_schema_is_rejected_instead_of_parsed_as_a_second_entry_point():
+    source = OmegaConf.to_container(
+        OmegaConf.load(Path(__file__).parents[1] / "configs/task/mimic.yaml")
+    )["baseline"]
+    source["reward"]["kappa"] = 0.25
+    source["reward"]["terms"] = {
+        "base_position": {"kind": "tracking", "weight": 3.0, "sigma": 0.05}
+    }
+
+    with pytest.raises(ValueError, match="reward"):
         MimicTaskConfig.from_mapping(source)

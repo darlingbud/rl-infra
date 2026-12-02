@@ -1,3 +1,4 @@
+# 计算与日志契约：docs/contracts/mimic-task.md
 # Fixed behavioral baseline: legacy Mimic experiment, not mimic_control_transition.
 motion:
   # Populate with one or more NPZ trajectories for the selected robot model.
@@ -18,30 +19,39 @@ baseline:
     termination_recipe: configs/task/motion_tracking.yaml -> base_locomotion
   reward:
     control_dt_s: 0.02
-    kappa: 0.25
-    # Only nonzero baseline terms are listed. Penalty magnitudes are nonnegative;
-    # their signed weights are applied in the weighted sum.
-    terms:
-      base_position: {kind: tracking, weight: 3.0, sigma: 0.05}
-      base_orientation: {kind: tracking, weight: 3.0, sigma: 0.10}
-      joint_position: {kind: tracking, weight: 1.5, sigma: 0.10}
-      keybody_position:
-        kind: tracking
+    # 每步奖励 = control_dt_s × (跟踪项加权和 - 惩罚项加权和 + 存活奖励)。
+    # 所有 weight 均为非负数，不包含 control_dt_s。
+    tracking:
+      # completion = exp(-(error / error_scale)^2)。
+      # 误差等于 error_scale 时，完成度约为 36.8%；它不是终止阈值。
+      # 以下尺度与旧 kappa=0.25、sigma 配置数值等价。
+      base_position:
         weight: 3.0
-        sigma: 0.01
-        aggregation: power_mean_4
-      action_smoothness: {kind: penalty, weight: -0.3, norm: l2}
-      joint_acceleration: {kind: penalty, weight: -0.00001, norm: l2}
+        error_scale_m: 0.10
+      base_orientation:
+        weight: 3.0
+        error_scale_rad: 0.20
+      joint_position:
+        weight: 1.5
+        error_scale_rad: 0.20
+      keybody_position:
+        weight: 3.0
+        error_scale_m: 0.02
+    penalties:
+      # 误差坐标、聚合与范数由奖励项定义固定，不作为可切换字段。
+      action_smoothness:
+        weight: 0.3
+      joint_acceleration:
+        weight: 0.00001
       joint_torque_limit:
-        kind: penalty
-        weight: -0.1
+        weight: 0.1
         source: nominal_pd_demand
         soft_limit_factor: 0.9
       joint_position_limit:
-        kind: penalty
-        weight: -1.0
+        weight: 1.0
         source: actual_joint_position
-      survival: {kind: survival, weight: 1.0}
+    survival:
+      weight: 1.0
   termination:
     # All comparisons are strict greater-than. Reasons are deliberately not
     # mutually exclusive; each is retained on a failed transition.
@@ -74,33 +84,3 @@ baseline:
       - root_angular_velocity_error_rad_s
   robot:
     soft_joint_limit_factor: 0.9
-  physical_input_contract:
-    coordinate_convention: SI; world-frame vectors; wxyz local-to-world quaternions
-    keybody_position: world-frame link-origin positions, transformed to each base's full local frame
-    base_contact_force_w:
-      unit: N
-      source: measured base contact sensor/net contact force
-      use: current base-contact failure guard
-    joint_acceleration:
-      unit: rad/s^2
-      semantic: measured post-control-step policy-joint acceleration
-      validity: after the first control step
-    nominal_pd_demand:
-      unit: N*m
-      semantic: requested PD torque before actuator saturation or clipping
-      source: backend PD controller
-      validity: after the first control step
-    rated_effort:
-      unit: N*m
-      semantic: configured per-joint actuator effort rating
-    joint_position:
-      unit: rad
-      semantic: measured post-control-step policy-joint position
-    joint_position_bounds:
-      unit: rad
-      semantic: measured joint-position penalty bounds derived from asset limits and robot.soft_joint_limit_factor
-    action_smoothness:
-      semantic: raw policy action and its prior-step raw action, before action scaling
-    contact_rewards:
-      enabled: false
-      reason: the baseline assigns zero weight; foot force and velocity are not required

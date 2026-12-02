@@ -32,6 +32,24 @@ DEFAULT_DIAGNOSTIC_COLLECTION = (
     "tracking_errors",
 )
 DEFAULT_TRACKING_ERROR_NAMES = TRACKING_ERROR_NAMES
+TRACKING_ERROR_SCALES = {
+    "base_position": "error_scale_m",
+    "base_orientation": "error_scale_rad",
+    "base_angular_velocity": "error_scale_rad_s",
+    "base_linear_velocity": "error_scale_m_s",
+    "joint_position": "error_scale_rad",
+    "joint_velocity": "error_scale_rad_s",
+    "keybody_position": "error_scale_m",
+}
+PENALTY_PARAMETERS = {
+    "action_smoothness": set(),
+    "joint_acceleration": set(),
+    "raw_action_limits": {"threshold"},
+    "joint_torque_limit": {"source", "soft_limit_factor"},
+    "joint_position_limit": {"source"},
+    "feet_slip": {"speed_scale", "contact_force_threshold_n"},
+    "feet_contact_force": {"max_force_n"},
+}
 
 
 @dataclass(frozen=True)
@@ -81,10 +99,10 @@ class MimicTaskConfig:
     """Resolved reward and failure settings for the shared task evaluator."""
 
     control_dt_s: float
-    kappa: float
     tracking_weights: dict[str, float] = field(default_factory=dict)
-    tracking_sigmas: dict[str, float] = field(default_factory=dict)
+    tracking_scales: dict[str, float] = field(default_factory=dict)
     penalty_weights: dict[str, float] = field(default_factory=dict)
+    survival_weight: float = 1.0
     term_parameters: dict[str, dict[str, float]] = field(default_factory=dict)
     failure_thresholds: dict[str, float] = field(default_factory=dict)
     torque_soft_limit_factor: float = 0.9
@@ -96,26 +114,25 @@ class MimicTaskConfig:
         """Return the version-pinned enabled subset of the old Mimic recipe."""
         return cls(
             control_dt_s=0.02,
-            kappa=0.25,
             tracking_weights={
                 "base_position": 3.0,
                 "base_orientation": 3.0,
                 "joint_position": 1.5,
                 "keybody_position": 3.0,
             },
-            tracking_sigmas={
-                "base_position": 0.05,
-                "base_orientation": 0.10,
-                "joint_position": 0.10,
-                "keybody_position": 0.01,
+            tracking_scales={
+                "base_position": 0.10,
+                "base_orientation": 0.20,
+                "joint_position": 0.20,
+                "keybody_position": 0.02,
             },
             penalty_weights={
-                "action_smoothness": -0.3,
-                "joint_acceleration": -0.00001,
-                "joint_torque_limit": -0.1,
-                "joint_position_limit": -1.0,
-                "survival": 1.0,
+                "action_smoothness": 0.3,
+                "joint_acceleration": 0.00001,
+                "joint_torque_limit": 0.1,
+                "joint_position_limit": 1.0,
             },
+            survival_weight=1.0,
             term_parameters={},
             failure_thresholds={
                 "base_contact": 1.0,
@@ -135,93 +152,69 @@ class MimicTaskConfig:
     def from_mapping(cls, source: Mapping) -> "MimicTaskConfig":
         """Build settings from the project's explicit baseline configuration."""
         reward = source["reward"]
-        terms = reward["terms"]
-        tracking_weights = {}
-        tracking_sigmas = {}
-        penalty_weights = {}
+        expected_reward_fields = {"control_dt_s", "tracking", "penalties", "survival"}
+        reward_fields = set(reward)
+        missing_reward_fields = expected_reward_fields - reward_fields
+        if missing_reward_fields:
+            raise ValueError(
+                "reward is missing required fields: "
+                + ", ".join(sorted(missing_reward_fields))
+            )
+        unsupported_reward_fields = reward_fields - expected_reward_fields
+        if unsupported_reward_fields:
+            raise ValueError(
+                "reward contains unsupported fields: "
+                + ", ".join(sorted(unsupported_reward_fields))
+            )
+        tracking_weights: dict[str, float] = {}
+        tracking_scales: dict[str, float] = {}
+        penalty_weights: dict[str, float] = {}
         term_parameters = {}
         torque_soft_limit_factor = 0.9
-        for name, term in terms.items():
-            weight = float(term["weight"])
-            if weight == 0:
-                continue
-            tracking_names = {
-                "base_position",
-                "base_orientation",
-                "base_angular_velocity",
-                "base_linear_velocity",
-                "joint_position",
-                "joint_velocity",
-                "keybody_position",
-            }
-            expected_kind = (
-                "tracking"
-                if name in tracking_names
-                else "survival"
-                if name == "survival"
-                else "penalty"
+        for name, term in reward["tracking"].items():
+            if name not in TRACKING_ERROR_SCALES:
+                raise ValueError(f"unsupported tracking term {name}")
+            scale_field = TRACKING_ERROR_SCALES[name]
+            cls._validate_term_fields(name, term, {"weight", scale_field})
+            tracking_weights[name] = cls._positive_float(
+                term["weight"], f"{name} weight"
             )
-            if term.get("kind") != expected_kind:
-                raise ValueError(f"{name} kind must be {expected_kind}")
-            semantic_fields = {
-                "norm": "l2"
-                if name in {"action_smoothness", "joint_acceleration"}
-                else None,
-                "aggregation": "power_mean_4" if name == "keybody_position" else None,
-                "source": {
-                    "joint_torque_limit": "nominal_pd_demand",
-                    "joint_position_limit": "actual_joint_position",
-                }.get(name),
-            }
-            for semantic, expected in semantic_fields.items():
-                if semantic in term and (
-                    expected is None or term[semantic] != expected
-                ):
-                    raise ValueError(f"{name} {semantic} must be {expected}")
+            tracking_scales[name] = cls._positive_float(
+                term[scale_field], f"{name} {scale_field}"
+            )
+        for name, term in reward["penalties"].items():
+            if name not in PENALTY_PARAMETERS:
+                raise ValueError(f"unsupported penalty term {name}")
+            cls._validate_term_fields(name, term, {"weight"} | PENALTY_PARAMETERS[name])
+            penalty_weights[name] = cls._positive_float(
+                term["weight"], f"{name} weight"
+            )
+            if name == "joint_torque_limit":
+                if term["source"] != "nominal_pd_demand":
+                    raise ValueError(
+                        "joint_torque_limit requires nominal_pd_demand, not "
+                        "applied actuator torque"
+                    )
+                torque_soft_limit_factor = cls._positive_float(
+                    term["soft_limit_factor"], "joint_torque_limit soft_limit_factor"
+                )
+            if (
+                name == "joint_position_limit"
+                and term["source"] != "actual_joint_position"
+            ):
+                raise ValueError(
+                    "joint_position_limit requires measured joint position"
+                )
             parameters = {
-                key: value
+                key: cls._positive_float(value, f"{name} {key}")
                 for key, value in term.items()
-                if key
-                not in {
-                    "kind",
-                    "weight",
-                    "sigma",
-                    "aggregation",
-                    "norm",
-                    "source",
-                    "soft_limit_factor",
-                }
+                if key != "weight" and key not in {"source", "soft_limit_factor"}
             }
             if parameters:
-                term_parameters[name] = {
-                    key: float(value) for key, value in parameters.items()
-                }
-            if term["kind"] == "tracking":
-                tracking_weights[name] = weight
-                tracking_sigmas[name] = float(term["sigma"])
-                if (
-                    name == "keybody_position"
-                    and term.get("aggregation") != "power_mean_4"
-                ):
-                    raise ValueError(
-                        "keybody_position requires power_mean_4 aggregation"
-                    )
-            else:
-                penalty_weights[name] = weight
-                if name == "joint_torque_limit":
-                    if term.get("source") != "nominal_pd_demand":
-                        raise ValueError(
-                            "joint_torque_limit requires nominal_pd_demand, not "
-                            "applied actuator torque"
-                        )
-                    torque_soft_limit_factor = float(term["soft_limit_factor"])
-                if (
-                    name == "joint_position_limit"
-                    and term.get("source") != "actual_joint_position"
-                ):
-                    raise ValueError(
-                        "joint_position_limit requires measured joint position"
-                    )
+                term_parameters[name] = parameters
+        survival = reward["survival"]
+        cls._validate_term_fields("survival", survival, {"weight"})
+        survival_weight = cls._positive_float(survival["weight"], "survival weight")
         termination = source["termination"]
         diagnostics = source.get("diagnostics", {})
         thresholds = {
@@ -237,10 +230,10 @@ class MimicTaskConfig:
         }
         config = cls(
             control_dt_s=float(reward["control_dt_s"]),
-            kappa=float(reward["kappa"]),
             tracking_weights=tracking_weights,
-            tracking_sigmas=tracking_sigmas,
+            tracking_scales=tracking_scales,
             penalty_weights=penalty_weights,
+            survival_weight=survival_weight,
             term_parameters=term_parameters,
             failure_thresholds=thresholds,
             torque_soft_limit_factor=torque_soft_limit_factor,
@@ -254,48 +247,58 @@ class MimicTaskConfig:
         config.validate()
         return config
 
+    @staticmethod
+    def _validate_term_fields(name: str, term: Mapping, expected: set[str]) -> None:
+        """Reject legacy and pseudo-selection fields at the config boundary."""
+        fields = set(term)
+        missing = expected - fields
+        if missing:
+            raise ValueError(
+                f"{name} is missing required fields: " + ", ".join(sorted(missing))
+            )
+        unsupported = fields - expected
+        if unsupported:
+            raise ValueError(
+                f"{name} contains unsupported fields: " + ", ".join(sorted(unsupported))
+            )
+
+    @staticmethod
+    def _positive_float(value: object, name: str) -> float:
+        """Parse a finite positive scalar used as a reward weight or scale."""
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(f"{name} must be positive and finite") from exc
+        if not math.isfinite(number) or number <= 0:
+            raise ValueError(f"{name} must be positive and finite")
+        return number
+
     def validate(self) -> None:
         """Reject unsupported scales or an empty positive tracking objective."""
         if self.control_dt_s != 0.02:
             raise ValueError("Mimic baseline requires a 0.02 second control step")
-        if not math.isfinite(self.kappa) or self.kappa <= 0:
-            raise ValueError("kappa must be positive and finite")
         if not self.tracking_weights or any(
             not math.isfinite(weight) or weight <= 0
             for weight in self.tracking_weights.values()
         ):
             raise ValueError("at least one positive tracking term is required")
-        if set(self.tracking_weights) != set(self.tracking_sigmas):
-            raise ValueError("each enabled tracking term needs exactly one sigma")
+        if set(self.tracking_weights) != set(self.tracking_scales):
+            raise ValueError("each enabled tracking term needs exactly one error scale")
         if any(
-            not math.isfinite(sigma) or sigma <= 0
-            for sigma in self.tracking_sigmas.values()
+            not math.isfinite(scale) or scale <= 0
+            for scale in self.tracking_scales.values()
         ):
-            raise ValueError("tracking sigmas must be positive and finite")
-        if any(not math.isfinite(value) for value in self.penalty_weights.values()):
-            raise ValueError("reward weights must be finite")
-        supported_tracking = {
-            "base_position",
-            "base_orientation",
-            "base_angular_velocity",
-            "base_linear_velocity",
-            "joint_position",
-            "joint_velocity",
-            "keybody_position",
-        }
-        if set(self.tracking_weights) - supported_tracking:
+            raise ValueError("tracking error scales must be positive and finite")
+        if any(
+            not math.isfinite(value) or value <= 0
+            for value in self.penalty_weights.values()
+        ):
+            raise ValueError("penalty weights must be positive and finite")
+        if not math.isfinite(self.survival_weight) or self.survival_weight <= 0:
+            raise ValueError("survival weight must be positive and finite")
+        if set(self.tracking_weights) - set(TRACKING_ERROR_SCALES):
             raise ValueError("configuration enables an unsupported tracking term")
-        supported_penalties = {
-            "action_smoothness",
-            "joint_acceleration",
-            "raw_action_limits",
-            "joint_torque_limit",
-            "joint_position_limit",
-            "feet_slip",
-            "feet_contact_force",
-            "survival",
-        }
-        if set(self.penalty_weights) - supported_penalties:
+        if set(self.penalty_weights) - set(PENALTY_PARAMETERS):
             raise ValueError("configuration enables an unsupported penalty term")
         if (
             len(set(self.diagnostic_collection)) != len(self.diagnostic_collection)
@@ -310,14 +313,6 @@ class MimicTaskConfig:
             raise ValueError(
                 "tracking_error_names contains an unsupported tracking error"
             )
-        if self.penalty_weights.get("survival", 0.0) < 0:
-            raise ValueError("survival reward weight must be nonnegative")
-        if any(
-            weight > 0
-            for name, weight in self.penalty_weights.items()
-            if name != "survival"
-        ):
-            raise ValueError("penalty reward weights must be nonpositive")
         if (
             not math.isfinite(self.torque_soft_limit_factor)
             or not 0 < self.torque_soft_limit_factor <= 1
@@ -339,12 +334,8 @@ class MimicTaskConfig:
             raise ValueError(
                 "all enabled failure thresholds must be positive and finite"
             )
-        parameter_requirements = {
-            "raw_action_limits": {"threshold"},
-            "feet_slip": {"speed_scale", "contact_force_threshold_n"},
-            "feet_contact_force": {"max_force_n"},
-        }
-        for name, required in parameter_requirements.items():
+        for name, required in PENALTY_PARAMETERS.items():
+            required = required - {"source", "soft_limit_factor"}
             if (
                 name in self.penalty_weights
                 and set(self.term_parameters.get(name, {})) != required
@@ -392,8 +383,8 @@ class MimicTask:
         self._validate_required_inputs(robot, reference, inputs)
         errors = self._tracking_errors(robot, reference)
         raw_tracking = {
-            name: torch.exp(-self.config.kappa * errors[name] / sigma**2)
-            for name, sigma in self.config.tracking_sigmas.items()
+            name: torch.exp(-(errors[name] / scale).square())
+            for name, scale in self.config.tracking_scales.items()
         }
         weighted_tracking = {
             name: value * self.config.tracking_weights[name]
@@ -422,9 +413,14 @@ class MimicTask:
         }
         contributions.update(
             {
-                name: raw_terms[name] * weight * self.config.control_dt_s
+                name: -raw_terms[name] * weight * self.config.control_dt_s
                 for name, weight in self.config.penalty_weights.items()
             }
+        )
+        contributions["survival"] = (
+            raw_terms["survival"]
+            * self.config.survival_weight
+            * self.config.control_dt_s
         )
         reward = torch.stack(list(contributions.values()), dim=0).sum(0)
         reward = torch.where(finite_transition, reward, torch.zeros_like(reward))
@@ -540,13 +536,13 @@ class MimicTask:
         """Compute only configured tracking errors."""
         errors = {}
         if "base_position" in self.config.tracking_weights:
-            errors["base_position"] = (
-                (robot.base_pos_w - reference.base_pos_w).square().sum(-1)
+            errors["base_position"] = (robot.base_pos_w - reference.base_pos_w).norm(
+                dim=-1
             )
         if "base_orientation" in self.config.tracking_weights:
             errors["base_orientation"] = orientation_error_squared(
                 robot.base_quat_w, reference.base_quat_w
-            )
+            ).sqrt()
         if "base_angular_velocity" in self.config.tracking_weights:
             current_velocity = self._required(
                 robot.base_ang_vel_w, "robot.base_ang_vel_w"
@@ -554,8 +550,8 @@ class MimicTask:
             target_velocity = self._required(
                 reference.base_ang_vel_w, "reference.base_ang_vel_w"
             )
-            errors["base_angular_velocity"] = (
-                (current_velocity - target_velocity).square().sum(-1)
+            errors["base_angular_velocity"] = (current_velocity - target_velocity).norm(
+                dim=-1
             )
         if "base_linear_velocity" in self.config.tracking_weights:
             current_velocity = self._required(
@@ -564,21 +560,25 @@ class MimicTask:
             target_velocity = self._required(
                 reference.base_lin_vel_w, "reference.base_lin_vel_w"
             )
-            errors["base_linear_velocity"] = (
-                (current_velocity - target_velocity).square().sum(-1)
+            errors["base_linear_velocity"] = (current_velocity - target_velocity).norm(
+                dim=-1
             )
         if "joint_position" in self.config.tracking_weights:
             joint_count = robot.joint_pos.shape[-1]
             errors["joint_position"] = (
-                robot.joint_pos - reference.joint_pos
-            ).square().sum(-1) / joint_count
+                (robot.joint_pos - reference.joint_pos)
+                .square()
+                .sum(-1)
+                .div(joint_count)
+                .sqrt()
+            )
         if "joint_velocity" in self.config.tracking_weights:
             current_velocity = self._required(robot.joint_vel, "robot.joint_vel")
             reference_velocity = self._required(
                 reference.joint_vel, "reference.joint_vel"
             )
             errors["joint_velocity"] = (
-                (current_velocity - reference_velocity).square().mean(-1)
+                (current_velocity - reference_velocity).square().mean(-1).sqrt()
             )
         if "keybody_position" in self.config.tracking_weights:
             robot_local = _base_local_positions(robot)
@@ -586,8 +586,8 @@ class MimicTask:
             squared_distances = (robot_local - reference_local).square()
             body_count = robot.keybody_pos_w.shape[-2]
             errors["keybody_position"] = (
-                squared_distances.sum(-1).square().sum(-1) / body_count
-            ).sqrt()
+                (squared_distances.sum(-1).square().sum(-1) / body_count).sqrt().sqrt()
+            )
         return errors
 
     def _regularizer_values(
@@ -650,8 +650,7 @@ class MimicTask:
             values["feet_contact_force"] = (
                 torch.linalg.vector_norm(force[..., 2], dim=-1) - threshold
             ).clamp_min(0)
-        if "survival" in enabled:
-            values["survival"] = (~terminated).to(robot.joint_pos.dtype)
+        values["survival"] = (~terminated).to(robot.joint_pos.dtype)
         return values
 
     def _validate_required_inputs(
