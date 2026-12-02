@@ -24,4 +24,8 @@
 
 ### 重构边界
 
-`rl_infra/` 是重新搭建的新实现；`legacy/rl_infra/` 是历史参考，不参与包发现。仅在当前任务需要时迁入配置解析、工具或装配代码，并同步调整引用和测试。旧 `tests/` 尚未迁移，不能作为新框架已经实现的证据。
+`rllib_framework/` 是新框架的唯一项目根目录；先阅读其 `README.md`。根目录 `rl_infra/` 与 `legacy/rl_infra/` 仅作历史参考，不作为新项目落点或验收证据。
+
+### 接入与审核
+
+新增训练、采集、episode 管理或拆分实施任务时，先阅读 `rllib_framework/docs/development-workflow.md`，核对库复用、状态所有权、消费者与分层验收要求。

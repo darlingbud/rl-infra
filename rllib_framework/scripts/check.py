@@ -1,5 +1,6 @@
 """Run the same project checks locally and in CI, independently of cwd."""
 
+import ast
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,21 @@ def main() -> None:
         raise SystemExit(
             f"Unexpected nested project directory: {PROJECT / PROJECT.name}"
         )
+    banned_calls = {"_assert_async", "_assert_async_"}
+    for source in (PROJECT / "src").rglob("*.py"):
+        tree = ast.parse(source.read_text(), filename=str(source))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and node.attr in banned_calls:
+                raise SystemExit(
+                    f"{source}:{node.lineno}: asynchronous device assertions are "
+                    "not recoverable input validation"
+                )
+            if isinstance(node, ast.ImportFrom):
+                for alias in node.names:
+                    if alias.name in banned_calls:
+                        raise SystemExit(
+                            f"{source}:{node.lineno}: asynchronous assertion import forbidden"
+                        )
     commands = (
         ["ruff", "check", "src", "tests", "scripts"],
         ["black", "--check", "src", "tests", "scripts"],
