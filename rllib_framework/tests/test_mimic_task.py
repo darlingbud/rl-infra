@@ -15,6 +15,7 @@ from rl_infra.task import (
     ReferenceState,
     RobotState,
 )
+from rl_infra.task.mimic import MimicTaskConfig as MimicModuleTaskConfig
 
 
 def identical_states(batch_size=1):
@@ -52,6 +53,10 @@ def identical_states(batch_size=1):
         joint_position_upper=torch.full_like(zeros_j, 1.0),
     )
     return robot, reference, inputs
+
+
+def test_task_config_import_remains_available_from_task_module():
+    assert MimicModuleTaskConfig is MimicTaskConfig
 
 
 def test_identical_robot_and_reference_get_full_tracking_and_survival_reward():

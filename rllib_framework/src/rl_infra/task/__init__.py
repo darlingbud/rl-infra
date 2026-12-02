@@ -2,12 +2,12 @@
 
 from rl_infra.task.mimic import (
     MimicTask,
-    MimicTaskConfig,
     MimicTaskInputs,
     ReferenceState,
     RobotState,
     TaskResult,
 )
+from rl_infra.task.mimic_config import MimicTaskConfig
 from rl_infra.task.mimic_episode import (
     EpisodeMemory,
     EpisodeOutcome,
